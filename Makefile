@@ -121,8 +121,7 @@ timingtest: Filterimage Filtervideo
 	     |& grep '(_scale:'; \
 	   for i in {1..2}; do \
 	     VIDEOLOOP_PRECISE=1 $(rel_exe_dir)/Filtervideo -create 215 1920 1080 -framerate 30 \
-	       -end 7sec -start -6sec -trimend -1 \
-	       -loadvlp ~/prevproj/2013/videoloops/data/ReallyFreakinAll/out/HDgiant_loop.downscaled.vlp \
+	       -end 7sec -start -6sec -trimend -1 -loadvlp ~/data/video/HDgiant_loop.downscaled.vlp \
 	       -gdloop 5sec -noo |& grep '(_gdloop:'; \
 	   done; } \
 	  | awk '{ name = $$2; gsub(/[(_:]/, "", name); t = $$NF + 0; \
@@ -133,7 +132,7 @@ timingtest: Filterimage Filtervideo
 	             line = line sprintf("  [%s] min=%.2f", name, min[name]); } \
 	           print line; \
 	           if (k < 2) { print "timingtest: a measurement is missing." > "/dev/stderr"; exit 1; } }'
-#	GDLOOP_USE_VECTOR4=1 $(rel_exe_dir)/Filtervideo -create 215 1920 1080 -framerate 30 -end 7sec -start -5sec -trimend -1 -loadvlp ~/prevproj/2013/videoloops/data/ReallyFreakinAll/out/HDgiant_loop.vlp -gdloop 5sec -noo 2>&1 | grep '(_gdloop:'
+#	GDLOOP_USE_VECTOR4=1 $(rel_exe_dir)/Filtervideo -create 215 1920 1080 -framerate 30 -end 7sec -start -5sec -trimend -1 -loadvlp ~/data/video/HDgiant_loop.vlp -gdloop 5sec -noo 2>&1 | grep '(_gdloop:'
 
 phony_targets = all progs libs $(dirs+test) mostlyclean $(mostlyclean_dirs) clean $(clean_dirs) \
   deepclean $(deepclean_dirs) depend $(depend_dirs) debug timingtest makeall cleanall debug_path

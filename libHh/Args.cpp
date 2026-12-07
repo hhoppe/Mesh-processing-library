@@ -294,20 +294,18 @@ auto ParseArgs::match(const string& s, bool skip_options) -> const option* {
     }
     if (o.str[0] == '-' && skip_options) continue;
     if (o.str == "-" && s != "-") continue;  // Require exact match of "-".
-    // A name ending in '[' (e.g. "-toply[") accepts only itself, whereas a name like "-geom[etry" also accepts any
-    // extension of its part before the '[' (e.g. "-backcolor" for "-back[ground").
-    const bool exact_only = o.str.ends_with('[');
-    if (exact_only && s != std::string_view(o.str).substr(0, o.str.size() - 1)) continue;
-    const int lo = narrow_cast<int>(o.str.size()) - (exact_only ? 1 : 0);
-    auto i = o.str.find('[');
-    const int minfit = i != string::npos    ? narrow_cast<int>(i)
-                       : _disallow_prefixes ? narrow_cast<int>(o.str.size())
-                                            : 0;
-    int nchar = clamp(ls, 2, max(lo, ls));
-    if (minfit) nchar = minfit;
-    if (!o.str.compare(0, nchar, s, 0, nchar)) {
+    // A name like "-back[ground]" accepts "-back" through "-background", and a name ending in '[' (e.g. "-toply[")
+    // accepts only itself.  Any other name accepts its prefixes of at least two characters, or only itself if
+    // disallow_prefixes() is set.
+    const auto i = o.str.find('[');
+    string name = o.str;
+    if (i != string::npos) name.erase(i, 1);
+    if (name.ends_with(']')) name.pop_back();
+    const int lo = narrow_cast<int>(name.size());
+    const int minfit = i != string::npos ? narrow_cast<int>(i) : _disallow_prefixes ? lo : min(lo, 2);
+    if (ls >= minfit && ls <= lo && !name.compare(0, ls, s)) {
       nmatches++;
-      if (nchar == ls && lo == ls) {  // Exact match.
+      if (ls == lo) {  // Exact match.
         // Error if 2 exact matches.
         assertx(minlfound);
         minlfound = 0;

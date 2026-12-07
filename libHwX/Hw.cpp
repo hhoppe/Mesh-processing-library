@@ -141,12 +141,12 @@ bool Hw::init_aux(Array<string>& aargs) {
   bool minimize = false;
   bool hwquery = false;
   ParseArgs args(aargs, "Hw");
-  args.p("-disp[lay", display_name, "name : set DISPLAY");
-  args.p("-geom[etry", _user_geometry, "geom : set window geometry (e.g. 640x480)");
+  args.p("-disp[lay]", display_name, "name : set DISPLAY");
+  args.p("-geom[etry]", _user_geometry, "geom : set window geometry (e.g. 640x480)");
   args.f("-hwquery", hwquery, ": print the screen, work area, and window frame sizes, and exit");
-  args.f("-icon[ic", iconic, ": set initial window state");
-  args.p("-back[ground", _backcolor, "color : set backcolor (e.g. white or #5987B3)");
-  args.p("-fore[ground", _forecolor, "color : set forecolor (e.g. black)");
+  args.f("-icon[ic]", iconic, ": set initial window state");
+  args.p("-back[ground]", _backcolor, "color : set background color (e.g. white or #5987B3)");
+  args.p("-fore[ground]", _forecolor, "color : set foreground color (e.g. black)");
   args.p("-theme", _theme, "name : select default colors (auto, light, or dark)");
   args.p("-hwdebug", _hwdebug, "val : set debug level");
   args.p("-hwkey", _hwkey, "string : simulate keys");

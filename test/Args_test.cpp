@@ -127,25 +127,29 @@ void test_prefixes() {
     SHOW(unrecognized);
   }
   {
-    // A '[' requires at least the part before it (which may be extended), and a trailing '[' the exact name.
-    bool geometry = false, toply = false, topology = false;
-    ParseArgs args(V<string>("prog", "-geomx", "-toply", "-top"));
-    args.f("-geom[etry", geometry, ": abbreviable down to -geom");
+    // A '[' requires at least the part before it and accepts any longer prefix of the whole name, whereas a
+    // trailing '[' requires the exact name.
+    bool geometry = false, toply = false, topology = false, ambient = false;
+    ParseArgs args(V<string>("prog", "-geome", "-toply", "-top", "-lightamb"));
+    args.f("-geom[etry]", geometry, ": abbreviable down to -geom");
     args.f("-toply[", toply, ": not abbreviable");
     HH_ARGSF(topology, ": another flag");
-    assertx(args.parse() && geometry && toply && topology);
+    args.f("-lighta[mbient]", ambient, ": abbreviable down to -lighta");
+    assertx(args.parse() && geometry && toply && topology && ambient);
   }
   {
-    // An argument that abbreviates such an option too much, or that extends an exact name, is not recognized.
+    // An argument that abbreviates such an option too much, or that extends or deviates from its name, is not
+    // recognized, also with disallow_prefixes().
     bool geometry = false, toply = false, verbose = false;
-    ParseArgs args(V<string>("prog", "-geo", "-topl", "-toplyx", "-verbosex"));
+    ParseArgs args(V<string>("prog", "-geo", "-geomx", "-geometryx", "-topl", "-toplyx", "-verbosex"));
     args.other_options_ok();
-    args.f("-geom[etry", geometry, ": abbreviable down to -geom");
+    args.disallow_prefixes();
+    args.f("-geom[etry]", geometry, ": abbreviable down to -geom");
     args.f("-toply[", toply, ": not abbreviable");
     HH_ARGSF(verbose, ": be verbose");
     Array<string> unrecognized;
     assertx(args.parse_and_extract(unrecognized));
-    assertx(!geometry && !toply && !verbose && unrecognized.num() == 5);
+    assertx(!geometry && !toply && !verbose && unrecognized.num() == 7);
   }
 }
 

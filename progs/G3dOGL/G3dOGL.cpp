@@ -2707,10 +2707,10 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   args.p("-thickp[oint]", thickpoint, "f : size of a3d points");
   HH_ARGSP(sphereradius, "f : tagged vertices radius");
   HH_ARGSP(spherecolor, "r g b : tagged vertices color");
-  HH_ARGSP(meshcold, "r g b : mesh color diffuse");
-  HH_ARGSP(meshcols, "r g b : mesh color specular");
-  HH_ARGSP(meshcolp, "c 0 0 : mesh color phong coef");
-  HH_ARGSP(meshcola, "a : mesh color alpha");
+  args.p("-meshcold[iffuse]", meshcold, "r g b : mesh color diffuse");
+  args.p("-meshcols[pecular]", meshcols, "r g b : mesh color specular");
+  args.p("-meshcolp[hong]", meshcolp, "c 0 0 : mesh color phong coef");
+  args.p("-meshcola[lpha]", meshcola, "a : mesh color alpha");
   HH_ARGSD(texturemap, "image_filename : load texture map");
   HH_ARGSP(texturenormal, "0 | 1 : normal (not bump) map instead of rgb map");
   HH_ARGSP(texturescale, "fac : scale texture coordinates (0=no_wrap)");

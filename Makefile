@@ -113,10 +113,12 @@ debug:
 rel_exe_dir = $(if $(CONFIG:win=),bin/$(CONFIG),bin/msbuild)#  CONFIG=win instead uses release exe created by msbuild.
 
 timingtest: Filterimage Filtervideo
-# hhoppeg   win: expect 0.25 sec, 5.8 sec
-# hhoppeg mingw: expect 0.24 sec, 5.4 sec
-# hhoppeg clang: expect 0.24 sec, 5.5 sec
-# hhoppeg  unix: expect 0.31 sec, 5.8 sec
+# hhoppeg   win: expect 0.25 s, 5.8 s
+# hhoppeg mingw: expect 0.24 s, 5.4 s
+# hhoppeg clang: expect 0.24 s, 5.5 s
+# hhoppeg  unix: expect 0.31 s, 5.8 s
+# WSL unix: GLIBC_TUNABLES=glibc.malloc.mmap_threshold=0x7fffffff:glibc.malloc.trim_threshold=0x7fffffffffff
+#  ->      unix: expect 0.21 s, 4.8 s
 	@{ for i in {1..5}; do $(rel_exe_dir)/Filterimage -create 8192 8192 -scaletox 3000 -noo; done \
 	     |& grep '(_scale:'; \
 	   for i in {1..2}; do \

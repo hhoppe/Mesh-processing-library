@@ -133,6 +133,11 @@ int anisotropy = 1;
 bool noinfo;
 bool g_twosided = getenv_bool("G3D_TWOSIDED");        // No green ever.
 const int g_twolights = getenv_int("G3D_TWOLIGHTS");  // 0, 1, 2
+// Whether to draw the lit faces of an object whose back faces are visible in two one-sided passes (see
+// draw_lit_faces()) rather than with GL_LIGHT_MODEL_TWO_SIDE.  This is the default with an NVIDIA GPU, on which
+// two-sided lighting is slow (Windows, RTX 3080 Ti, Dec 2026: 7.7 ms versus 0.32 ms per frame at 1000x750);
+// G3D_TWO_PASS_LIGHTING=0 or 1 overrides it.
+bool g_two_pass_lighting;
 
 bool use_dl = true;
 Set<int> svalid_dl;
@@ -165,6 +170,7 @@ bool lshading;
 bool lsmooth;
 bool ledges;
 bool lcullface;
+bool lreverse_cull;
 int button_active;
 int num_concave;
 bool textures_loaded;
@@ -1252,6 +1258,20 @@ void enable_polygon_offset() {
 
 void disable_polygon_offset() { glDisable(GL_POLYGON_OFFSET_FILL); }
 
+// Set the material that distinguishes the back faces (unless g_twosided), which has no specular term.
+void set_back_material(GLenum face) {
+  glMaterialfv(face, GL_AMBIENT, V(0.f, 0.f, 0.f, 1.f).data());
+  glMaterialfv(face, GL_DIFFUSE, V(.15f, .15f, .15f, 1.f).data());
+  glMaterialfv(face, GL_EMISSION, concat(backfacec, V(1.f)).data());
+  glMaterialfv(face, GL_SPECULAR, V(0.f, 0.f, 0.f, 1.f).data());
+}
+
+// Specify the directions of the lights (negated if sign < 0), relative to the current model-view matrix.
+void specify_light_directions(float sign) {
+  glLightfv(GL_LIGHT0, GL_POSITION, concat(sign * (k_lightdir_eye0 * k_eye_to_gleye), V(0.f)).data());
+  if (g_twolights) glLightfv(GL_LIGHT1, GL_POSITION, concat(sign * (k_lightdir_eye1 * k_eye_to_gleye), V(0.f)).data());
+}
+
 // Must be followed by setup_ob()!
 void gl_init() {
   {  // Matrices.
@@ -1269,11 +1289,7 @@ void gl_init() {
     glLoadIdentity();
   }
   {  // Materials.
-    if (!g_twosided) {
-      glMaterialfv(GL_BACK, GL_AMBIENT, V(0.f, 0.f, 0.f, 1.f).data());
-      glMaterialfv(GL_BACK, GL_DIFFUSE, V(.15f, .15f, .15f, 1.f).data());
-      glMaterialfv(GL_BACK, GL_EMISSION, concat(backfacec, V(1.f)).data());
-    }
+    if (!g_twosided) set_back_material(GL_BACK);
     lmcad = false;
     curcol = k_color_invalid;
     matcol.d = k_color_invalid;
@@ -1409,19 +1425,10 @@ bool setup_ob(int i) {
     glLightModeli(GL_LIGHT_MODEL_LOCAL_VIEWER, perspec ? 1 : 0);
     glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, twoside);
   }
-  if (worldlight) {
-    // Rebind using current model-view matrix.
-    if (1) {
-      const Vector lightdireyegl = k_lightdir_eye0 * k_eye_to_gleye;
-      glLightfv(GL_LIGHT0, GL_POSITION, concat(lightdireyegl, V(0.f)).data());  // Directional.
-    }
-    if (g_twolights) {
-      const Vector lightdireyegl = k_lightdir_eye1 * k_eye_to_gleye;
-      glLightfv(GL_LIGHT1, GL_POSITION, concat(lightdireyegl, V(0.f)).data());  // Directional.
-    }
-  }
+  if (worldlight) specify_light_directions(1.f);  // Rebind using the current model-view matrix.
   {
     lcullface = g_xobs.cullface[i];
+    lreverse_cull = g_xobs.reverse_cull[i];
     if (g_xobs.cullface[i]) {
       glEnable(GL_CULL_FACE);
       glCullFace(!g_xobs.reverse_cull[i] ? GL_BACK : GL_FRONT);
@@ -1446,6 +1453,38 @@ bool setup_ob(int i) {
   }
   if (ledges || strip_lines) enable_polygon_offset();
   return true;
+}
+
+// Draw the faces with draw_faces(), with the lighting and material state already set up.  If the back faces are
+// visible (and therefore lit by GL_LIGHT_MODEL_TWO_SIDE, as set in setup_ob()), g_two_pass_lighting, and the faces are
+// drawn from buffer objects or into a display list (in immediate mode, drawing them twice costs more than it saves),
+// draw them instead in up to two one-sided passes: first the front faces, and then the back faces with the back
+// material and the light directions negated.  Since the back material has no specular term, negating the light
+// directions lights the back faces exactly as negating their normals does in two-sided lighting.  (With g_twosided,
+// the back faces would need the specular term of the front material, so its lighting is unchanged.)
+void draw_lit_faces(bool from_buffers, const auto& draw_faces) {
+  const bool twoside = !lcullface || lreverse_cull;
+  if (!(twoside && g_two_pass_lighting && !g_twosided && lmcad && (from_buffers || defining_dl))) {
+    draw_faces();
+    return;
+  }
+  glPushAttrib(GL_LIGHTING_BIT | GL_POLYGON_BIT);
+  glLightModeli(GL_LIGHT_MODEL_TWO_SIDE, 0);
+  glEnable(GL_CULL_FACE);
+  if (!lcullface) {
+    glCullFace(GL_BACK);
+    draw_faces();
+  }
+  glCullFace(GL_FRONT);
+  glDisable(GL_COLOR_MATERIAL);  // The back material ignores the colors.
+  set_back_material(GL_FRONT);
+  glPushMatrix();
+  if (!worldlight) glLoadIdentity();  // The lights are specified in eye coordinates, as in gl_init().
+  specify_light_directions(-1.f);
+  glPopMatrix();
+  draw_faces();
+  glPopAttrib();
+  initialize_unlit(), initialize_lit();  // Re-synchronize the cached material colors.
 }
 
 // If points_are_uncolored (all the nodes are black points), the points are drawn in the foreground color of the theme.
@@ -1852,10 +1891,173 @@ void render_sphere(const Point& center, float radius, int slices, int stacks) {
   glEnd();
 }
 
-void draw_mesh(GMesh& mesh) {
-  mesh_init(mesh);
+// Draw the faces of the mesh, with the shading and material state set up by draw_mesh().
+void draw_mesh_faces(GMesh& mesh, bool cannot_strip) {
   const int buffer_ntriangles = g_is_ati ? std::numeric_limits<int>::max() : 32;
   const int buffer_nquads = g_is_ati ? std::numeric_limits<int>::max() : 32;
+  int ii = lquickmode ? quicki : 0;
+  // On ATI, display_list creation is unacceptably slow for many triangle strip primitives.
+  // It is reasonably fast if given large buffers of GL_TRIANGLES.
+  // Rendering performance is good except on meshes with vertex colors,
+  //  where presumably the mesh connectivity is not reconstructed.
+  // On NVIDIA, display_list creation is fast for small buffers of GL_TRIANGLE_STRIP.
+  //
+  // Set this variable for overlapped faces (lapped textures) to ensure all faces are rendered in same order and
+  // with same vertex order.
+  static const bool strict_mesh_order = getenv_bool("STRICT_MESH_ORDER");
+  if (strict_mesh_order || (defining_dl && g_is_ati)) {
+    int ntriangles = 0;
+    int nquads = 0;
+    for (Face f : mesh.ordered_faces()) {
+      if (ii) {
+        if (!--ii)
+          ii = quicki;
+        else
+          continue;
+      }
+      int nv = mesh.num_vertices(f);
+      // It appears that on some platforms, use of GL_QUADS results in GL_INVALID_OPERATION even
+      // though the rendering succeeds.  Instead we use GL_POLYGON to be safe.
+      const bool replace_quads_by_polygons = true;
+      if (replace_quads_by_polygons && nv == 4) nv = -1;
+      switch (nv) {
+        case 3:
+          if (nquads) {
+            glEnd();
+            nquads = 0;
+          }
+          if (ntriangles == buffer_ntriangles) {
+            glEnd();
+            ntriangles = 0;
+          }
+          if (!ntriangles) glBegin(GL_TRIANGLES);
+          ntriangles++;
+          break;
+        case 4:
+          if (ntriangles) {
+            glEnd();
+            ntriangles = 0;
+          }
+          if (nquads == buffer_nquads) {
+            glEnd();
+            nquads = 0;
+          }
+          if (!nquads) glBegin(GL_QUADS);
+          nquads++;
+          break;
+        default:
+          if (ntriangles) {
+            glEnd();
+            ntriangles = 0;
+          }
+          if (nquads) {
+            glEnd();
+            nquads = 0;
+          }
+          glBegin(GL_POLYGON);
+      }
+      render_face(mesh, f);
+      if (!ntriangles && !nquads) glEnd();  // GL_POLYGON
+    }
+    if (ntriangles) glEnd();  // GL_TRIANGLES
+    if (nquads) glEnd();      // GL_QUADS
+  } else if (defining_dl && !lquickmode && !cannot_strip) {
+    // Invest time to form triangle strips.
+    HH_STAT_NP(Sstriplen);
+    if (getenv_bool("STRIPS_DEBUG")) Sstriplen.set_print(true);
+    // Toggle visited flag (to avoid a pass to clear all the flags).
+    static const FlagMask mflag_fvisited = Mesh::allocate_flag();
+    static const FlagMask fflag_visited = Mesh::allocate_Face_flag();
+    const bool vis_new_state = !mesh.gflags().flag(mflag_fvisited);
+    mesh.gflags().flag(mflag_fvisited) = vis_new_state;
+    if (k_debug)
+      for (Face f : mesh.faces()) assertw(mesh.flags(f).flag(fflag_visited) != vis_new_state);
+    for (Face f : mesh.faces()) {
+      if (mesh.flags(f).flag(fflag_visited) == vis_new_state) continue;
+      mesh.flags(f).flag(fflag_visited) = vis_new_state;
+      if (!mesh.is_triangle(f)) {
+        glBegin(GL_POLYGON);
+        render_face(mesh, f);
+        glEnd();
+        continue;
+      }
+      // Start a triangle strip at face f.
+      glBegin(GL_TRIANGLE_STRIP);
+      int striplen = 1;
+      int vi = 0;
+      Vec3<Vertex> va = mesh.triangle_vertices(f);
+      for_int(i, 3) {
+        Face fn = mesh.opp_face(va[i], f);
+        if (!fn || !mesh.is_triangle(fn) || mesh.flags(fn).flag(fflag_visited) == vis_new_state ||
+            !edge_continuous(mesh, mesh.opp_edge(va[i], f)))
+          continue;
+        vi = i;
+      }
+      setup_face(mesh, f);
+      for_int(i, 3) {
+        Vertex v = va[mod3(vi + i)];
+        render_corner(mesh, mesh.corner(v, f));
+      }
+      int pivot = 1;
+      Face ff = f;
+      for (;;) {
+        Face fn = mesh.opp_face(va[vi], ff);
+        if (!fn || !mesh.is_triangle(fn) || mesh.flags(fn).flag(fflag_visited) == vis_new_state ||
+            !edge_continuous(mesh, mesh.opp_edge(va[vi], ff)))
+          break;
+        static const int max_striplen = getenv_int("MAX_STRIPLEN");
+        if (striplen == max_striplen) break;
+        ff = fn;
+        mesh.flags(ff).flag(fflag_visited) = vis_new_state;
+        striplen++;
+        Vertex vwaspiv = va[mod3(vi + pivot)];
+        va = mesh.triangle_vertices(ff);
+        vi = index(va, vwaspiv);
+        if (texture_active && !texture_lit) {
+        } else {
+          if (!lsmooth) glNormal3fv(f_pnor(ff).data());
+          if (mesh.flags(ff).flag(fflag_color)) maybe_update_mat_diffuse(f_color(ff));
+        }
+        Vertex v = va[mod3(vi + pivot)];
+        render_corner(mesh, mesh.corner(v, ff));
+        pivot = 3 - pivot;
+      }
+      glEnd();
+      Sstriplen.enter(striplen);
+    }
+  } else {
+    int ntriangles = 0;
+    for (Face f : mesh.faces()) {
+      // The value quicki not ideal here since it can beat against the number of entries per list in the id_face Map.
+      if (ii) {
+        if (!--ii)
+          ii = quicki;
+        else
+          continue;
+      }
+      if (mesh.is_triangle(f)) {
+        if (ntriangles == buffer_ntriangles) {
+          glEnd();
+          ntriangles = 0;
+        }
+        if (!ntriangles) glBegin(GL_TRIANGLES);
+        ntriangles++;
+      } else {
+        if (ntriangles) {
+          glEnd();
+          ntriangles = 0;
+        }
+        glBegin(GL_POLYGON);
+      }
+      render_face(mesh, f);
+      if (!ntriangles) glEnd();  // GL_POLYGON.
+    }
+    if (ntriangles) glEnd();  // GL_TRIANGLES.
+  }
+}
+
+void draw_mesh(GMesh& mesh) {
+  mesh_init(mesh);
   const int buffer_nedges = g_is_ati ? std::numeric_limits<int>::max() : 128;
   if (!ledges || lshading) {
     const bool has_f_color = mesh.gflags().flag(mflag_f_colors);
@@ -1886,165 +2088,7 @@ void draw_mesh(GMesh& mesh) {
         if (texturenormal > 0) normalmap_deactivate();
       }
     }
-    int ii = lquickmode ? quicki : 0;
-    // On ATI, display_list creation is unacceptably slow for many triangle strip primitives.
-    // It is reasonably fast if given large buffers of GL_TRIANGLES.
-    // Rendering performance is good except on meshes with vertex colors,
-    //  where presumably the mesh connectivity is not reconstructed.
-    // On NVIDIA, display_list creation is fast for small buffers of GL_TRIANGLE_STRIP.
-    //
-    // Set this variable for overlapped faces (lapped textures) to ensure all faces are rendered in same order and
-    // with same vertex order.
-    static const bool strict_mesh_order = getenv_bool("STRICT_MESH_ORDER");
-    if (strict_mesh_order || (defining_dl && g_is_ati)) {
-      int ntriangles = 0;
-      int nquads = 0;
-      for (Face f : mesh.ordered_faces()) {
-        if (ii) {
-          if (!--ii)
-            ii = quicki;
-          else
-            continue;
-        }
-        int nv = mesh.num_vertices(f);
-        // It appears that on some platforms, use of GL_QUADS results in GL_INVALID_OPERATION even
-        // though the rendering succeeds.  Instead we use GL_POLYGON to be safe.
-        const bool replace_quads_by_polygons = true;
-        if (replace_quads_by_polygons && nv == 4) nv = -1;
-        switch (nv) {
-          case 3:
-            if (nquads) {
-              glEnd();
-              nquads = 0;
-            }
-            if (ntriangles == buffer_ntriangles) {
-              glEnd();
-              ntriangles = 0;
-            }
-            if (!ntriangles) glBegin(GL_TRIANGLES);
-            ntriangles++;
-            break;
-          case 4:
-            if (ntriangles) {
-              glEnd();
-              ntriangles = 0;
-            }
-            if (nquads == buffer_nquads) {
-              glEnd();
-              nquads = 0;
-            }
-            if (!nquads) glBegin(GL_QUADS);
-            nquads++;
-            break;
-          default:
-            if (ntriangles) {
-              glEnd();
-              ntriangles = 0;
-            }
-            if (nquads) {
-              glEnd();
-              nquads = 0;
-            }
-            glBegin(GL_POLYGON);
-        }
-        render_face(mesh, f);
-        if (!ntriangles && !nquads) glEnd();  // GL_POLYGON
-      }
-      if (ntriangles) glEnd();  // GL_TRIANGLES
-      if (nquads) glEnd();      // GL_QUADS
-    } else if (defining_dl && !lquickmode && !cannot_strip) {
-      // Invest time to form triangle strips.
-      HH_STAT_NP(Sstriplen);
-      if (getenv_bool("STRIPS_DEBUG")) Sstriplen.set_print(true);
-      // Toggle visited flag (to avoid a pass to clear all the flags).
-      static const FlagMask mflag_fvisited = Mesh::allocate_flag();
-      static const FlagMask fflag_visited = Mesh::allocate_Face_flag();
-      const bool vis_new_state = !mesh.gflags().flag(mflag_fvisited);
-      mesh.gflags().flag(mflag_fvisited) = vis_new_state;
-      if (k_debug)
-        for (Face f : mesh.faces()) assertw(mesh.flags(f).flag(fflag_visited) != vis_new_state);
-      for (Face f : mesh.faces()) {
-        if (mesh.flags(f).flag(fflag_visited) == vis_new_state) continue;
-        mesh.flags(f).flag(fflag_visited) = vis_new_state;
-        if (!mesh.is_triangle(f)) {
-          glBegin(GL_POLYGON);
-          render_face(mesh, f);
-          glEnd();
-          continue;
-        }
-        // Start a triangle strip at face f.
-        glBegin(GL_TRIANGLE_STRIP);
-        int striplen = 1;
-        int vi = 0;
-        Vec3<Vertex> va = mesh.triangle_vertices(f);
-        for_int(i, 3) {
-          Face fn = mesh.opp_face(va[i], f);
-          if (!fn || !mesh.is_triangle(fn) || mesh.flags(fn).flag(fflag_visited) == vis_new_state ||
-              !edge_continuous(mesh, mesh.opp_edge(va[i], f)))
-            continue;
-          vi = i;
-        }
-        setup_face(mesh, f);
-        for_int(i, 3) {
-          Vertex v = va[mod3(vi + i)];
-          render_corner(mesh, mesh.corner(v, f));
-        }
-        int pivot = 1;
-        Face ff = f;
-        for (;;) {
-          Face fn = mesh.opp_face(va[vi], ff);
-          if (!fn || !mesh.is_triangle(fn) || mesh.flags(fn).flag(fflag_visited) == vis_new_state ||
-              !edge_continuous(mesh, mesh.opp_edge(va[vi], ff)))
-            break;
-          static const int max_striplen = getenv_int("MAX_STRIPLEN");
-          if (striplen == max_striplen) break;
-          ff = fn;
-          mesh.flags(ff).flag(fflag_visited) = vis_new_state;
-          striplen++;
-          Vertex vwaspiv = va[mod3(vi + pivot)];
-          va = mesh.triangle_vertices(ff);
-          vi = index(va, vwaspiv);
-          if (texture_active && !texture_lit) {
-          } else {
-            if (!lsmooth) glNormal3fv(f_pnor(ff).data());
-            if (mesh.flags(ff).flag(fflag_color)) maybe_update_mat_diffuse(f_color(ff));
-          }
-          Vertex v = va[mod3(vi + pivot)];
-          render_corner(mesh, mesh.corner(v, ff));
-          pivot = 3 - pivot;
-        }
-        glEnd();
-        Sstriplen.enter(striplen);
-      }
-    } else {
-      int ntriangles = 0;
-      for (Face f : mesh.faces()) {
-        // The value quicki not ideal here since it can beat against the number of entries per list in the id_face Map.
-        if (ii) {
-          if (!--ii)
-            ii = quicki;
-          else
-            continue;
-        }
-        if (mesh.is_triangle(f)) {
-          if (ntriangles == buffer_ntriangles) {
-            glEnd();
-            ntriangles = 0;
-          }
-          if (!ntriangles) glBegin(GL_TRIANGLES);
-          ntriangles++;
-        } else {
-          if (ntriangles) {
-            glEnd();
-            ntriangles = 0;
-          }
-          glBegin(GL_POLYGON);
-        }
-        render_face(mesh, f);
-        if (!ntriangles) glEnd();  // GL_POLYGON.
-      }
-      if (ntriangles) glEnd();  // GL_TRIANGLES.
-    }
+    draw_lit_faces(false, [&] { draw_mesh_faces(mesh, cannot_strip); });
   }
   if (texture_active) {
     glDisable(GL_TEXTURE_2D);
@@ -2875,6 +2919,10 @@ void HB::draw_space() {
     if (getenv_bool("OPENGL_DEBUG")) SHOW(extensions);
     g_is_ati = extensions.contains("GL_ATI_envmap_bumpmap");
     if (getenv_bool("OPENGL_DEBUG")) SHOW(g_is_ati);
+    const char* vendor = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+    const bool is_nvidia = vendor && std::string_view(vendor).contains("NVIDIA");
+    g_two_pass_lighting = getenv_int("G3D_TWO_PASS_LIGHTING", is_nvidia ? 1 : 0) != 0;
+    if (getenv_bool("OPENGL_DEBUG")) SHOW(vendor, g_two_pass_lighting);
   }
   space_init();
   if (movie_nframes) {
@@ -3237,6 +3285,7 @@ void HB::segment_morph_mesh(int segn, float finterp) {
   lsmooth = g_xobs.smooth[segn];
   ledges = g_xobs.edges[segn];
   lcullface = g_xobs.cullface[segn];
+  lreverse_cull = g_xobs.reverse_cull[segn];
   if (!lshading && ledges) lsmooth = false;  // Cheaper.
   assertx(g_xobs[segn]._mesh);               // LOD mode requires that each object be a mesh.
   g_xobs[segn].morph(finterp);
@@ -3826,10 +3875,12 @@ void PmState::draw() {
     }
     // A material without "rgb" has the mesh color.
     if (wmesh.ogl_material_colors().empty()) wmesh.ogl_process_materials(mesh_color.d);
-    if (use_buffers)
-      draw_faces_from_buffers(texture_active);
-    else
-      draw_faces_immediate(texture_active);
+    draw_lit_faces(use_buffers, [&] {
+      if (use_buffers)
+        draw_faces_from_buffers(texture_active);
+      else
+        draw_faces_immediate(texture_active);
+    });
     initialize_unlit(), initialize_lit();  // Re-synchronize.
   }
   if (texture_active) {
@@ -5579,10 +5630,12 @@ void PlyState::draw() {
       set_light_ambient(0.f);
       if (texturenormal > 0) normalmap_activate();
     }
-    if (use_buffers)
-      draw_from_buffers(true, has_rgb);
-    else
-      draw_faces_immediate();
+    draw_lit_faces(use_buffers, [&] {
+      if (use_buffers)
+        draw_from_buffers(true, has_rgb);
+      else
+        draw_faces_immediate();
+    });
     initialize_unlit(), initialize_lit();  // Re-synchronize.
   }
   if (texture_active) {

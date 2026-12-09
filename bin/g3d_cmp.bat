@@ -15,6 +15,8 @@ setlocal EnableExtensions EnableDelayedExpansion
 ::: in which case the command waits for the windows to close and returns the status of the last window.
 ::: The windows synchronize the level of detail of progressive meshes by the position of the logarithmic LOD slider
 ::: rather than by the number of vertices, unless the environment variable G3D_OUTPUT_LOD_LOG is set to 0.
+::: The first of several windows completes each frame on the GPU (environment variable HW_GL_FINISH, unless set to 0)
+::: so that the windows share the GPU evenly; Windows otherwise gives the focused window nearly all of it.
 ::: This is the Windows counterpart of the bash script g3d_cmp; its arguments cannot contain exclamation marks or
 ::: carets.
 :::
@@ -140,15 +142,20 @@ for /l %%c in (%c0%,1,%c1%) do (
 :: Center the grid of windows within the work area.
 set /a "x0=wx+(ww-nc*(ws+dx)-(nc-1)*sep)/2-ox, y0=wy+(wh-nr*(ws+dy)-(nr-1)*sep)/2-oy, last=n-1"
 
-:: Build the pipeline of windows, in which each window sends its output to the window of the next object.
+:: Build the pipeline of windows, in which each window sends its output to the window of the next object.  The first
+::  of several windows gets HW_GL_FINISH through a parenthesized "set", which runs in the child cmd.exe of the pipe.
 if %n%==1 set "gopts=!gopts! -key O"
+set "finish=1"
+if defined HW_GL_FINISH set "finish=!HW_GL_FINISH!"
 for /l %%k in (0,1,%last%) do (
   set "opts=!winm!"
   if %%k==0 (set "opts=!winf!") else if %%k==%last% set "opts=!winl!"
   set /a "kk=%%k, x=x0+kk%%nc*(ws+dx+sep), y=y0+kk/nc*(ws+dy+sep), kp=kk+1"
   for %%p in (!kp!) do set "extra=!winx%%p!"
   set "stage=!g3d! "!ob%%k!" -geom !ws!x!ws!+!x!+!y! !opts! !extra! !gopts!"
-  if %%k==0 (set "pipeline=!stage! <nul") else (set "pipeline=!pipeline! | !stage!")
+  if %%k==0 (
+    if %n%==1 (set "pipeline=!stage! <nul") else (set "pipeline=(set "HW_GL_FINISH=!finish!"&& !stage! <nul)")
+  ) else (set "pipeline=!pipeline! | !stage!")
 )
 
 :: The pipeline is expanded with %...% (not !...!) so that cmd.exe parses its "|" characters. The background

@@ -721,6 +721,11 @@ void Hw::draw_it() {
     } else {
       glFlush();
     }
+    // With HW_GL_FINISH, wait until the GPU completes the frame, so that timings include the GPU work, and so that
+    //  this process leaves the GPU idle between its frames.  In g3d_cmp, this lets the windows of other processes
+    //  draw, whereas Windows otherwise gives the focused window nearly all of the GPU (e.g., 86 versus 14 fps).
+    static const bool gl_finish = getenv_bool("HW_GL_FINISH");
+    if (gl_finish) glFinish();
     _frame_presented = true;
   } else {
     soft_discard();

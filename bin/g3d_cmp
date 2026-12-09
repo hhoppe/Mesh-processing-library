@@ -15,6 +15,8 @@ The windows run in the background, unless the environment variable G3D_CMP_FOREG
 in which case the command waits for all windows to close and fails if any of them fails.
 The windows synchronize the level of detail of progressive meshes by the position of the logarithmic LOD slider
 rather than by the number of vertices, unless the environment variable G3D_OUTPUT_LOD_LOG is set to 0.
+The first of several windows completes each frame on the GPU (environment variable HW_GL_FINISH, unless set to 0)
+so that the windows share the GPU evenly; Windows otherwise gives the focused window nearly all of it.
 The script g3d_cmp.bat provides the same command for the Windows command prompt.
 
 Examples:
@@ -140,7 +142,9 @@ launch() {
   if ((k == 0)); then opts=("${winf[@]}"); elif ((k == n - 1)); then opts=("${winl[@]}"); fi
   if ((n == 1)); then set -- "$@" -key O; fi
   local x=$((x0 + k % nc * (ws + dx + sep))) y=$((y0 + k / nc * (ws + dy + sep)))
-  local cmd=("${g3d[@]}" "${ob[k]}" -geom ${ws}x${ws}+${x}+${y} "${opts[@]}" ${winx[k + 1]} "$@")
+  local env=()  # The first window waits for the GPU after each frame (see the usage text above).
+  if ((k == 0 && n > 1)); then env=(env "HW_GL_FINISH=${HW_GL_FINISH-1}"); fi
+  local cmd=("${env[@]}" "${g3d[@]}" "${ob[k]}" -geom ${ws}x${ws}+${x}+${y} "${opts[@]}" ${winx[k + 1]} "$@")
   if ((k == n - 1)); then
     "${cmd[@]}"
   else

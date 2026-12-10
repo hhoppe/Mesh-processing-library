@@ -4879,6 +4879,27 @@ void do_removeinfo() {
   do_removesharp();
 }
 
+// Print the number of legal edge collapses (for testing, e.g. as a reference for MeshToPm).
+void do_count_legal() {
+  perhaps_initialize();
+  int nlegal = 0;
+  for (Edge e : mesh.edges())
+    if (try_ecol(e, false).result == R_success) nlegal++;
+  showf("legal edges: %d of %d\n", nlegal, mesh.num_edges());
+}
+
+// Write the cost of each edge collapse (for testing): the ids of its vertices, then the cost (BIGFLOAT if illegal).
+void do_print_costs(Args& args) {
+  perhaps_initialize();
+  WFile fi(args.get_filename());
+  string str;
+  for (Edge e : mesh.edges()) {
+    const int id1 = mesh.vertex_id(mesh.vertex1(e)), id2 = mesh.vertex_id(mesh.vertex2(e));
+    const EcolResult r = try_ecol(e, false);
+    fi() << csform(str, "%d %d %.9g\n", min(id1, id2), max(id1, id2), r.result == R_success ? r.cost : BIGFLOAT);
+  }
+}
+
 void write_original_indices() {
   const Array<int> base_mesh_indices{mesh.ordered_vertices() |
                                      views::transform([&](Vertex v) { return mesh.vertex_id(v); })};
@@ -4980,6 +5001,8 @@ int main(int argc, const char** argv) {
   HH_ARGSP(maxvalence, "val : prevent ecols creating verts > valence");
   HH_ARGSF(poszfacenormal, ": prevent facenormal from having nor_z < 0");
   HH_ARGSP(original_indices, "file.txt : output original vertex indices in creation order");
+  HH_ARGSD(count_legal, ": print the number of legal edge collapses (<unlisted>)");
+  HH_ARGSD(print_costs, "file : write the cost of each edge collapse (<unlisted>)");
   {
     Args targs{"1"};
     do_verb(targs);

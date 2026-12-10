@@ -151,8 +151,8 @@ void ParseArgs::common_construction() {
   _header = create_header();
   if (_argv0 != "") {
     iadd(option{"-?", 0, &ParseArgs::fquestion, nullptr, ": print available options (also --help, --version)"});
-    iadd(option{"--help", 0, &ParseArgs::fquestion, nullptr, ": (<unlisted>) show help"});
-    iadd(option{"--version", 0, &ParseArgs::fversion, nullptr, ": (<unlisted>) show version"});
+    iadd(option{"--help", 0, &ParseArgs::fquestion, nullptr, ": show help (<unlisted>)"});
+    iadd(option{"--version", 0, &ParseArgs::fversion, nullptr, ": show version (<unlisted>)"});
   }
 }
 

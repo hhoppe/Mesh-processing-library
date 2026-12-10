@@ -323,8 +323,8 @@ int main(int argc, const char** argv) {
   HH_ARGSF(nooutput, ": do not write the progressive mesh on stdout");
   args.f("-toply[", toply_flag, ": output final mesh as ply rather than the pm");
   HH_ARGSD(roundtrip_check, ": verify that the progressive mesh reproduces its full mesh");
-  HH_ARGSD(count_legal, ": print the number of legal edge collapses");
-  HH_ARGSD(print_costs, "file : write the cost of each edge collapse");
+  HH_ARGSD(count_legal, ": print the number of legal edge collapses (<unlisted>)");
+  HH_ARGSD(print_costs, "file : write the cost of each edge collapse (<unlisted>)");
   HH_ARGSP(verb, "i : verbosity level (1=avg, 2=more)");
   const string arg0 = args.num() ? args.peek_string() : "";
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);

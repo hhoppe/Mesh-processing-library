@@ -104,23 +104,34 @@ void show_call_stack_internal() { std::cerr << "Call stack is not available in t
 
 #if defined(_WIN32)
 
-std::string utf8_from_utf16(const std::wstring& wstr) {
+std::string utf8_from_utf16(std::wstring_view wstr) {
+  if (wstr.empty()) return {};  // The conversion functions reject a zero length.
   const unsigned flags = WC_ERR_INVALID_CHARS;
-  // By specifying cchWideChar == -1, we include the null terminating character in nchars.
-  const int nchars = WideCharToMultiByte(CP_UTF8, flags, wstr.data(), -1, nullptr, 0, nullptr, nullptr);
+  const int nwchars = narrow_cast<int>(wstr.size());
+  // Convert in one pass into an upper-bound buffer: each UTF-16 code unit yields at most 3 UTF-8 bytes.
+  const int max_nchars = narrow_cast<int>(wstr.size() * 3);
+  string str;
+  int nchars = 0;
+  str.resize_and_overwrite(max_nchars, [&](char* p, size_t) noexcept {
+    nchars = WideCharToMultiByte(CP_UTF8, flags, wstr.data(), nwchars, p, max_nchars, nullptr, nullptr);
+    return size_t(nchars);  // It is 0 on failure.
+  });
   assertx(nchars > 0);
-  string str(nchars - 1, '\0');  // Does allocate space for an extra null-terminating character.
-  assertx(WideCharToMultiByte(CP_UTF8, flags, wstr.data(), -1, str.data(), nchars, nullptr, nullptr));
   return str;
 }
 
-std::wstring utf16_from_utf8(const std::string& str) {
+std::wstring utf16_from_utf8(std::string_view str) {
+  if (str.empty()) return {};  // The conversion functions reject a zero length.
   const unsigned flags = MB_ERR_INVALID_CHARS;
-  // By specifying str.size() + 1, we include the null terminating character in nwchars.
-  const int nwchars = MultiByteToWideChar(CP_UTF8, flags, str.data(), int(str.size() + 1), nullptr, 0);
+  const int nchars = narrow_cast<int>(str.size());
+  // Convert in one pass into an upper-bound buffer: each UTF-8 byte yields at most one UTF-16 code unit.
+  std::wstring wstr;
+  int nwchars = 0;
+  wstr.resize_and_overwrite(nchars, [&](wchar_t* p, size_t) noexcept {
+    nwchars = MultiByteToWideChar(CP_UTF8, flags, str.data(), nchars, p, nchars);
+    return size_t(nwchars);  // It is 0 on failure.
+  });
   assertx(nwchars > 0);
-  std::wstring wstr(nwchars - 1, wchar_t{0});
-  assertx(MultiByteToWideChar(CP_UTF8, flags, str.data(), int(str.size() + 1), wstr.data(), nwchars));
   return wstr;
 }
 
@@ -760,42 +771,38 @@ double to_double(const char* s0) {
   return value;
 }
 
-#if defined(_WIN32)
-
-static void unsetenv(const char* name) {
-  // Note: In Unix, deletion would use sform("%s", name).
-  string str;
-  const char* s = make_unique_c_string(csform(str, "%s=", name)).release();  // Never deleted.
-  assertx(!HH_POSIX(putenv)(s));  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
-}
-
-static void setenv(const char* name, const char* value, int change_flag) {
-  assertx(change_flag);
-  assertx(value);
-  if (!value) {
-    // Note: In Unix, deletion would use sform("%s", name).
-    unsetenv(name);
-  } else {
-    string str;
-    const char* s = make_unique_c_string(csform(str, "%s=%s", name, value)).release();  // Never deleted.
-    assertx(!HH_POSIX(putenv)(s));  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
-  }
-}
-
-#endif  // defined(_WIN32)
-
 void my_setenv(const string& name, const string& value) {
   assertx(name != "");
+#if defined(_WIN32)
+  // The wide CRT environment keeps the UTF-8 encoding; the narrow one would interpret it in the ANSI code page.
+  // An empty value removes the variable; the CRT copies the strings and keeps _environ and _wenviron in sync.
+  assertx(!_wputenv_s(utf16_from_utf8(name).c_str(), utf16_from_utf8(value).c_str()));
+#else
   if (value == "")
     unsetenv(name.c_str());
   else
     setenv(name.c_str(), value.c_str(), 1);
+#endif
 }
 
 namespace {
 
 // The time of the static initialization of this file, before main().
 const std::chrono::steady_clock::time_point k_timeline_start = std::chrono::steady_clock::now();
+
+// Return the UTF-8 value of an environment variable, or nullopt if the variable is undefined.
+[[nodiscard]] std::optional<string> getenv_utf8(const string& name) {
+#if defined(_WIN32)
+  // The narrow getenv() would return the value converted to the ANSI code page rather than UTF-8.
+  const wchar_t* const s = _wgetenv(utf16_from_utf8(name).c_str());
+  if (!s) return {};
+  return utf8_from_utf16(s);
+#else
+  const char* const s = getenv(name.c_str());
+  if (!s) return {};
+  return s;
+#endif
+}
 
 }  // namespace
 
@@ -810,37 +817,39 @@ void stamp_timeline(const char* label) {
 }
 
 bool getenv_bool(const string& name, bool vdefault, bool warn) {
-  const char* s = getenv(name.c_str());
+  const std::optional<string> s = getenv_utf8(name);
   if (!s) return vdefault;
-  if (!*s) return true;
-  assertx(check_bool(s));
-  if (warn) showf("Environment variable '%s=%s' overrides default value '%d'\n", name.c_str(), s, vdefault);
-  return !strcmp(s, "1") || !strcmp(s, "true");
+  if (*s == "") return true;
+  assertx(check_bool(s->c_str()));
+  if (warn) showf("Environment variable '%s=%s' overrides default value '%d'\n", name.c_str(), s->c_str(), vdefault);
+  return *s == "1" || *s == "true";
 }
 
 int getenv_int(const string& name, int vdefault, bool warn) {
-  const char* s = getenv(name.c_str());
+  const std::optional<string> s = getenv_utf8(name);
   if (!s) return vdefault;
-  if (!*s) return 1;
-  const int v = to_int(s);
+  if (*s == "") return 1;
+  const int v = to_int(s->c_str());
   if (warn) showf("Environment variable '%s=%d' overrides default value '%d'\n", name.c_str(), v, vdefault);
   return v;
 }
 
 float getenv_float(const string& name, float vdefault, bool warn) {
-  const char* s = getenv(name.c_str());
+  const std::optional<string> s = getenv_utf8(name);
   if (!s) return vdefault;
-  const float v = to_float(s);
+  const float v = to_float(s->c_str());
   // static std::unordered_map<string, int> map; if (warn && !map[name]++) ..
   if (warn) showf("Environment variable '%s=%g' overrides default value '%g'\n", name.c_str(), v, vdefault);
   return v;
 }
 
 string getenv_string(const string& name, const string& vdefault, bool warn) {
-  const char* s = getenv(name.c_str());
+  const std::optional<string> s = getenv_utf8(name);
   if (!s) return vdefault;
-  if (warn) showf("Environment variable '%s=%s' overrides default value '%s'\n", name.c_str(), s, vdefault.c_str());
-  return s;
+  if (warn) {
+    showf("Environment variable '%s=%s' overrides default value '%s'\n", name.c_str(), s->c_str(), vdefault.c_str());
+  }
+  return *s;
 }
 
 void show_possible_win32_error() {

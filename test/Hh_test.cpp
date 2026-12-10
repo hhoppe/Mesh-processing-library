@@ -715,6 +715,25 @@ line2)";
     assertx(!getenv(name.c_str()) && getenv_type<bool>(name, true));
   }
   {
+    // UTF-8 strings with 2-, 3-, and 4-byte characters ("ë", "中", and "\U0001F600") survive a round trip
+    // through the environment and, on Windows, through UTF-16.
+    const string value = "t\xC3\xABst_\xE4\xB8\xAD_\xF0\x9F\x98\x80";  // A hex escape ends at "s".
+    const string name = "HH_TEST_ENV_VAR_\xC3\xAB";
+    my_setenv(name, value);
+    assertx(getenv_string(name) == value);
+    my_setenv(name, "");
+    assertx(getenv_string(name, "undefined") == "undefined");
+#if defined(_WIN32)
+    const std::wstring wvalue = utf16_from_utf8(value);
+    assertx(wvalue.size() == 9);  // The 4-byte character becomes a surrogate pair.
+    assertx(wvalue[1] == 0x00EB && wvalue[5] == 0x4E2D && wvalue[7] == 0xD83D && wvalue[8] == 0xDE00);
+    assertx(utf8_from_utf16(wvalue) == value);
+    assertx(utf16_from_utf8("").empty() && utf8_from_utf16(L"").empty());
+    const string with_null("a\0b", 3);  // An embedded null is converted like any other character.
+    assertx(utf8_from_utf16(utf16_from_utf8(with_null)) == with_null);
+#endif
+  }
+  {
     // assertt() throws an exception, rather than aborting the program.
     try {
       assertt(g_unoptimized_zero == 1);

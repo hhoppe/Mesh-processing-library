@@ -714,11 +714,11 @@ void hh_at_clean_up(void (*function)());
 void hh_clean_up();
 
 #if defined(_WIN32)
-// Convert Windows UTF-16 std::wstring to UTF-8 std::string.
-[[nodiscard]] std::string utf8_from_utf16(const std::wstring& wstr);
+// Convert Windows UTF-16 to a UTF-8 std::string.
+[[nodiscard]] std::string utf8_from_utf16(std::wstring_view wstr);
 
-// Convert UTF-8 std::string to Windows UTF-16 std::wstring.
-[[nodiscard]] std::wstring utf16_from_utf8(const std::string& str);
+// Convert UTF-8 to a Windows UTF-16 std::wstring.
+[[nodiscard]] std::wstring utf16_from_utf8(std::string_view str);
 #endif
 
 // E.g. SHOW(type_name<T>()); await C++26 reflection.

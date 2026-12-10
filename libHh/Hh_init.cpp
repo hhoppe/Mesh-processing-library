@@ -315,12 +315,11 @@ void set_utf8_locale() {
   // To enable UTF-8 mode, use ".UTF8" as the code page when using setlocale.
   //
   // Note that if we use FindFirstFileA() (with WIN32_FIND_DATAA), we do not get UTF8-encoded strings!
-  // The setlocale(LC_ALL, ".UTF8") only applies to the CRT functions, not the Win32 functions.
+  // The setlocale(LC_CTYPE, ".UTF8") only applies to the CRT functions, not the Win32 functions.
   // It works; it allows some changes (not that many) in FileIO.cpp, and one change in Hh_main.cpp.
-  //
-  // A separate problem is that CONFIG=mingw uses a custom CRT which does not support UTF8 (see
-  // https://www.perlmonks.org/?node_id=11153441), so for now we leave this disabled.
-  assertx(setlocale(LC_ALL, ".UTF8"));  // Or "en_US.UTF8".
+  // It is disabled; see hh_init().
+  // LC_CTYPE alone selects the code page; LC_ALL would also make LC_NUMERIC follow the user's region.
+  assertx(setlocale(LC_CTYPE, ".UTF8"));
 #endif
 }
 
@@ -430,6 +429,9 @@ void hh_init() {
   setup_exception_hooks();
   use_standard_exponent_format_in_io();
   use_binary_io();
+  // We do not set the LC_CTYPE locale to ".UTF8" on Windows: it covers only the narrow CRT functions (not the Win32
+  // "A" functions, nor the CRT environment, which converts through the ANSI code page), it is process-wide state
+  // shared with other code, and libHh instead keeps UTF-8 in std::string and calls the wide APIs explicitly.
   if (0) set_utf8_locale();
   unsynchronize_stream_and_stdio();
   untie_cin_and_cout();

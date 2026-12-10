@@ -106,6 +106,8 @@ CheckOptions:
   bugprone-empty-catch.IgnoreCatchWithKeywords: '@TODO;@FIXME;@INTENTIONAL'
   bugprone-implicit-widening-of-multiplication-result.IgnoreConstantIntExpr: true
   performance-move-const-arg.CheckTriviallyCopyableMove: false
+  # These Win32 functions take an explicit length, so the string_view data() need not be null-terminated.
+  bugprone-suspicious-stringview-data-usage.AllowedCallees: 'MultiByteToWideChar;WideCharToMultiByte'
   # Loop elements of range adaptors (e.g. the tuple from views::enumerate) are cheap to copy.
   performance-for-range-copy.AllowedTypes: '^std::ranges::'
   # Views (like pointers), scope guards, and file handles are not made const.  (Requires LLVM 21.)

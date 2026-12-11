@@ -4,6 +4,7 @@
 #include "libHh/A3dStream.h"
 #include "libHh/Args.h"
 #include "libHh/Array.h"
+#include "libHh/ArrayOp.h"  // median()
 #include "libHh/Bbox.h"
 #include "libHh/BinarySearch.h"
 #include "libHh/Facedistance.h"
@@ -130,6 +131,23 @@ float spbf = 1.f;
 // A vertex spring, on mag2(v - average(neighbors of v)), penalizes bending rather than size; on the boundary, the
 // neighbors are the two adjacent boundary vertices.
 float vspring = 0.f;
+// During fgfit, the vertex spring of each vertex can be multiplied by a weight that grows (up to a cap) in three
+// independent situations, each enabled by setting its cap > 1; the weight is the largest of the boosts:
+// - vsprsparse: few points project onto the faces of the vertex's 2-ring (fewer than half the average number);
+// - vsprincoherent: the normals of those points disagree (their coherence, see compute_vspring_weights(), is below
+//   .95), as for grazing scans of narrow creases or points from two facing surfaces;
+// - vsprcrumple: the mesh is crumpled at the vertex (its normal deviates by more than 10 degrees from the average of
+//   its neighbors' normals); as this measures the current fit, it acts from a second fgfit on.
+float vsprsparse = 0.f;
+float vsprincoherent = 0.f;
+float vsprcrumple = 0.f;
+// With datanorangle > 0, fgfit ignores each point whose normal deviates by more than datanorangle degrees from the
+// normal of the face onto which it projects at the start, such as a point of a facing surface across a narrow crease.
+float datanorangle = 0.f;
+// With datarobust k > 0, fgfit gives each point the weight 1 if its distance d to the mesh is at most k sigma and
+// (k sigma / d)^2 otherwise, where sigma = 1.4826 median(d) at the start, so that outliers (e.g., mixed pixels at
+// depth discontinuities of range scans) pull less; the pull of a point beyond k sigma decreases with its distance.
+float datarobust = 0.f;
 // A normal spring, on each edge of a face, penalizes the component of the edge along the sum s of the normals of the
 // points projecting onto the face: mag(s) * dot(normalized(s), edge)^2.  It is a spring along the data normal only.
 float nspring = 0.f;
@@ -277,10 +295,49 @@ float edge_dihedral_energy(Edge e) {
                               mesh.point(vs2));
 }
 
+// During fgfit with datanorangle or datarobust, the weights of the points in the data energy, fixed at the start so
+// that the energy stays smooth.
+std::optional<Array<float>> g_point_weight;
+
+float point_weight(int i) { return g_point_weight ? (*g_point_weight)[i] : 1.f; }
+
 double get_edis() {
   double edis = 0.;
-  for_int(i, pt.co.num()) edis += dist2(pt.co[i], pt.clp[i]);
+  for_int(i, pt.co.num()) edis += point_weight(i) * dist2(pt.co[i], pt.clp[i]);
   return edis;
+}
+
+// Computes the weights of the points for datanorangle and datarobust.
+Array<float> compute_point_weights() {
+  Array<float> weights(pt.co.num(), 1.f);
+  if (datarobust > 0.f) {
+    Array<float> dists(pt.co.num());
+    for_int(i, pt.co.num()) dists[i] = dist(pt.co[i], pt.clp[i]);
+    const float threshold = datarobust * 1.4826f * median(dists);
+    int num_downweighted = 0;
+    for_int(i, pt.co.num()) {
+      if (dists[i] > threshold) {
+        weights[i] = square(threshold / dists[i]);
+        num_downweighted++;
+      }
+    }
+    if (verb >= 1)
+      showdf("datarobust: threshold %g; downweighting %d of %d points\n", threshold, num_downweighted, pt.co.num());
+  }
+  if (datanorangle == 0.f) return weights;
+  assertx(pt.nor.num());
+  const float min_cos = std::cos(rad_from_deg(datanorangle));
+  int num_ignored = 0;
+  for_int(i, pt.co.num()) {
+    const Vec3<Point> tri = mesh.triangle_points(pt.cmf[i]);
+    const Vector fnor = normalized(cross(tri[0], tri[1], tri[2]));
+    if (dot(fnor, pt.nor[i]) < min_cos) {
+      weights[i] = 0.f;
+      num_ignored++;
+    }
+  }
+  if (verb >= 1) showdf("datanorangle: ignoring %d of %d points\n", num_ignored, pt.co.num());
+  return weights;
 }
 
 // Calls func(w) for each neighbor w of v that enters its vertex spring.
@@ -305,10 +362,74 @@ std::pair<Vector, float> vspring_vector(Vertex v) {
   return {sum * -fac, fac};
 }
 
+// During fgfit with vsprsparse, vsprincoherent, or vsprcrumple, the per-vertex weights of the vertex springs, fixed
+// at the start (like the face data normals below) so that the energy stays a smooth function of the vertex positions.
+std::optional<Map<Vertex, float>> g_vspring_weight;
+
+float vspring_weight(Vertex v) { return g_vspring_weight ? g_vspring_weight->get(v) : 1.f; }
+
+// Computes the weights of the vertex springs from the points currently projecting onto the faces and from the mesh.
+Map<Vertex, float> compute_vspring_weights() {
+  // For each vertex, the number of points projecting onto the faces of its 2-ring, and the coherence of their
+  // normals: mag(sum of the normals) / count, which is 1 if all the normals are equal and decreases as they disagree
+  // (e.g., about .7 for normals spread over a 90-degree cone); it is 1 when there are no points or normals.
+  Map<Vertex, int> counts;
+  Map<Vertex, float> coherences;
+  Set<Face> ring2;
+  for (Vertex v : mesh.vertices()) {
+    ring2.clear();
+    for (Vertex w : mesh.vertices(v))
+      for (Face f : mesh.faces(w)) ring2.add(f);
+    int count = 0;
+    Vector sum_nor(0.f, 0.f, 0.f);
+    for (Face f : ring2)
+      for (const int pi : f_setpts(f)) {
+        count++;
+        if (pt.nor.num()) sum_nor += pt.nor[pi];
+      }
+    counts.enter(v, count);
+    coherences.enter(v, pt.nor.num() && count ? mag(sum_nor) / count : 1.f);
+  }
+  const double mean_count = mean<double>(counts.values());
+  // For each vertex, its unit normal (the sum of the face normals weighted by area).
+  Map<Vertex, Vector> vnors;
+  for (Vertex v : mesh.vertices()) {
+    Vector sum(0.f, 0.f, 0.f);
+    for (Face f : mesh.faces(v)) {
+      const Vec3<Point> tri = mesh.triangle_points(f);
+      sum += cross(tri[0], tri[1], tri[2]);
+    }
+    vnors.enter(v, normalized(sum));
+  }
+  constexpr float k_coherent = .95f, k_incoherent = .6f;
+  const float cos_smooth = std::cos(rad_from_deg(10.f)), cos_crumpled = std::cos(rad_from_deg(30.f));
+  Map<Vertex, float> weights;
+  int num_boosted = 0;
+  for (Vertex v : mesh.vertices()) {
+    // Each boost ramps from 0 (no boost) to 1 (the full cap).
+    const float sparse = max(0.f, 1.f - float(counts.get(v) / (.5 * mean_count)));
+    const float incoherent = std::clamp((k_coherent - coherences.get(v)) / (k_coherent - k_incoherent), 0.f, 1.f);
+    Vector sum_nbr_nor(0.f, 0.f, 0.f);
+    for (Vertex w : mesh.vertices(v)) sum_nbr_nor += vnors.get(w);
+    const float cos_nbr = dot(vnors.get(v), normalized(sum_nbr_nor));
+    const float crumpled = std::clamp((cos_smooth - cos_nbr) / (cos_smooth - cos_crumpled), 0.f, 1.f);
+    float extra = 0.f;  // The weight minus 1.
+    if (vsprsparse > 1.f) extra = max(extra, (vsprsparse - 1.f) * square(sparse));
+    if (vsprincoherent > 1.f) extra = max(extra, (vsprincoherent - 1.f) * square(incoherent));
+    if (vsprcrumple > 1.f) extra = max(extra, (vsprcrumple - 1.f) * square(crumpled));
+    weights.enter(v, 1.f + extra);
+    if (extra > 0.f) num_boosted++;
+  }
+  if (verb >= 1)
+    showdf("vspring weights: mean 2-ring support %.1f points; %d of %d vertices boosted\n", mean_count, num_boosted,
+           mesh.num_vertices());
+  return weights;
+}
+
 double get_evspr() {
   if (vspring == 0.f) return 0.;
   double sum = 0.;
-  for (Vertex v : mesh.vertices()) sum += mag2(vspring_vector(v).first);
+  for (Vertex v : mesh.vertices()) sum += vspring_weight(v) * mag2(vspring_vector(v).first);
   return sum * vspring;
 }
 
@@ -859,6 +980,11 @@ void do_fgfit(Args& args) {
       Array<Contribution> contributions(pt.co.num());
       parallel_for({.cycles_per_elem = 300}, range(pt.co.num()), [&](const int i) {
         Contribution& contribution = contributions[i];
+        const float weight = point_weight(i);
+        if (!weight) {
+          contribution.num = 0;
+          return;
+        }
         Bary bary;
         Point clp;
         project_point(pt.co[i], pt.cmf[i], bary, clp);
@@ -869,7 +995,7 @@ void do_fgfit(Args& args) {
           const float baryk = k < 3 ? bary[k] : 1.f - sum<float>(bary);
           const int* pvi = _mvi.find_ptr(v);
           contribution.vi[k] = pvi ? *pvi : -1;
-          contribution.vd[k] = vtop * (-2.f * baryk);
+          contribution.vd[k] = vtop * (-2.f * weight * baryk);
           k++;
         }
         contribution.num = k;
@@ -899,7 +1025,7 @@ void do_fgfit(Args& args) {
       if (vspring) {
         for (Vertex v : mesh.vertices()) {
           const auto [h, fac] = vspring_vector(v);
-          const Vector vd = h * (2.f * vspring);
+          const Vector vd = h * (2.f * vspring * vspring_weight(v));
           add_grad(v, vd);
           const Vector vd_neighbor = vd * -fac;
           for_vspring_neighbors(v, [&](Vertex w) { add_grad(w, vd_neighbor); });
@@ -933,6 +1059,9 @@ void do_fgfit(Args& args) {
     }
     g_frozen_face_nor = std::move(frozen);
   }
+  if (vspring && (vsprsparse > 1.f || vsprincoherent > 1.f || vsprcrumple > 1.f))
+    g_vspring_weight = compute_vspring_weights();
+  if (datanorangle > 0.f || datarobust > 0.f) g_point_weight = compute_point_weights();
   EvalGrad eval_grad;
   eval_grad._niter = niter;
   if (getenv_string("NLOPT_DEBUG") == "") my_setenv("NLOPT_DEBUG", "1");
@@ -956,6 +1085,8 @@ void do_fgfit(Args& args) {
     });
   assertw(opt.solve());
   g_frozen_face_nor.reset();
+  g_vspring_weight.reset();
+  g_point_weight.reset();
   mesh.record_changes(os);
   if (0) eval_grad.unpack_vertices();  // Unnecessary because _x was the last state evaluated using EvalGrad::feval().
   if (verb >= 2) show_energies("end    ");
@@ -1822,6 +1953,11 @@ int main(int argc, const char** argv) {
   HH_ARGSC("", ":");
   HH_ARGSP(spring, "tension : set spring constant");
   HH_ARGSP(vspring, "tension : set vertex spring constant (fgfit only)");
+  HH_ARGSP(vsprsparse, "cap : boost vspring up to cap where data is sparse");
+  HH_ARGSP(vsprincoherent, "cap : boost vspring where data normals disagree");
+  HH_ARGSP(vsprcrumple, "cap : boost vspring where the mesh is crumpled");
+  HH_ARGSP(datanorangle, "deg : in fgfit, ignore points with normal off face's");
+  HH_ARGSP(datarobust, "k : in fgfit, Huber-weight points beyond k sigma");
   HH_ARGSP(nspring, "tension : set normal spring constant (fgfit only)");
   HH_ARGSP(dihfac, "val : set edge dihedral energy factor");
   HH_ARGSP(dihpower, "pow : set edge dihedral energy exponent");

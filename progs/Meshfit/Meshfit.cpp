@@ -330,8 +330,8 @@ Array<float> compute_point_weights() {
   int num_ignored = 0;
   for_int(i, pt.co.num()) {
     const Vec3<Point> tri = mesh.triangle_points(pt.cmf[i]);
-    const Vector fnor = normalized(cross(tri[0], tri[1], tri[2]));
-    if (dot(fnor, pt.nor[i]) < min_cos) {
+    Vector fnor = cross(tri[0], tri[1], tri[2]);
+    if (fnor.normalize() && dot(fnor, pt.nor[i]) < min_cos) {  // (A degenerate face has no normal.)
       weights[i] = 0.f;
       num_ignored++;
     }
@@ -391,15 +391,18 @@ Map<Vertex, float> compute_vspring_weights() {
     coherences.enter(v, pt.nor.num() && count ? mag(sum_nor) / count : 1.f);
   }
   const double mean_count = mean<double>(counts.values());
-  // For each vertex, its unit normal (the sum of the face normals weighted by area).
+  // For each vertex, its unit normal (the sum of the face normals weighted by area), or zero if that sum is zero,
+  // which happens when the vertex is folded: the sum is twice the vector area of the polygon of its neighbors.
   Map<Vertex, Vector> vnors;
-  for (Vertex v : mesh.vertices()) {
-    Vector sum(0.f, 0.f, 0.f);
-    for (Face f : mesh.faces(v)) {
-      const Vec3<Point> tri = mesh.triangle_points(f);
-      sum += cross(tri[0], tri[1], tri[2]);
+  if (vsprcrumple > 1.f) {
+    for (Vertex v : mesh.vertices()) {
+      Vector sum(0.f, 0.f, 0.f);
+      for (Face f : mesh.faces(v)) {
+        const Vec3<Point> tri = mesh.triangle_points(f);
+        sum += cross(tri[0], tri[1], tri[2]);
+      }
+      vnors.enter(v, ok_normalized(sum));
     }
-    vnors.enter(v, normalized(sum));
   }
   constexpr float k_coherent = .95f, k_incoherent = .6f;
   const float cos_smooth = std::cos(rad_from_deg(10.f)), cos_crumpled = std::cos(rad_from_deg(30.f));
@@ -409,14 +412,17 @@ Map<Vertex, float> compute_vspring_weights() {
     // Each boost ramps from 0 (no boost) to 1 (the full cap).
     const float sparse = max(0.f, 1.f - float(counts.get(v) / (.5 * mean_count)));
     const float incoherent = std::clamp((k_coherent - coherences.get(v)) / (k_coherent - k_incoherent), 0.f, 1.f);
-    Vector sum_nbr_nor(0.f, 0.f, 0.f);
-    for (Vertex w : mesh.vertices(v)) sum_nbr_nor += vnors.get(w);
-    const float cos_nbr = dot(vnors.get(v), normalized(sum_nbr_nor));
-    const float crumpled = std::clamp((cos_smooth - cos_nbr) / (cos_smooth - cos_crumpled), 0.f, 1.f);
     float extra = 0.f;  // The weight minus 1.
     if (vsprsparse > 1.f) extra = max(extra, (vsprsparse - 1.f) * square(sparse));
     if (vsprincoherent > 1.f) extra = max(extra, (vsprincoherent - 1.f) * square(incoherent));
-    if (vsprcrumple > 1.f) extra = max(extra, (vsprcrumple - 1.f) * square(crumpled));
+    if (vsprcrumple > 1.f) {
+      Vector sum_nbr_nor(0.f, 0.f, 0.f);
+      for (Vertex w : mesh.vertices(v)) sum_nbr_nor += vnors.get(w);
+      // A folded vertex (zero normal), or one whose neighbors' normals cancel, is fully crumpled.
+      const float cos_nbr = sum_nbr_nor.normalize() ? dot(vnors.get(v), sum_nbr_nor) : -1.f;
+      const float crumpled = std::clamp((cos_smooth - cos_nbr) / (cos_smooth - cos_crumpled), 0.f, 1.f);
+      extra = max(extra, (vsprcrumple - 1.f) * square(crumpled));
+    }
     weights.enter(v, 1.f + extra);
     if (extra > 0.f) num_boosted++;
   }

@@ -133,12 +133,14 @@ float spbf = 1.f;
 float vspring = 0.f;
 // During fgfit, the vertex spring of each vertex can be multiplied by a weight that grows (up to a cap) in three
 // independent situations, each enabled by setting its cap > 1; the weight is the largest of the boosts:
-// - vsprsparse: few points project onto the faces of the vertex's 2-ring (fewer than half the average number);
+// - vsprsparse: few points project onto the faces of the vertex's 2-ring (fewer than vsprsparsefrac times the
+//   average number), counting only points whose normal (if any) does not oppose the face normal;
 // - vsprincoherent: the normals of those points disagree (their coherence, see compute_vspring_weights(), is below
 //   .95), as for grazing scans of narrow creases or points from two facing surfaces;
 // - vsprcrumple: the mesh is crumpled at the vertex (its normal deviates by more than 10 degrees from the average of
 //   its neighbors' normals); as this measures the current fit, it acts from a second fgfit on.
 float vsprsparse = 0.f;
+float vsprsparsefrac = .5f;
 float vsprincoherent = 0.f;
 float vsprcrumple = 0.f;
 // With datanorangle > 0, fgfit ignores each point whose normal deviates by more than datanorangle degrees from the
@@ -382,11 +384,16 @@ Map<Vertex, float> compute_vspring_weights() {
       for (Face f : mesh.faces(w)) ring2.add(f);
     int count = 0;
     Vector sum_nor(0.f, 0.f, 0.f);
-    for (Face f : ring2)
+    for (Face f : ring2) {
+      const Vec3<Point> tri = mesh.triangle_points(f);
+      const Vector fnor = cross(tri[0], tri[1], tri[2]);
       for (const int pi : f_setpts(f)) {
-        count++;
+        // As in face_data_normal(), a point whose normal opposes the face normal (typically from the other side of
+        // a thin structure) does not count as support.
+        if (!pt.nor.num() || dot(pt.nor[pi], fnor) > 0.f) count++;
         if (pt.nor.num()) sum_nor += pt.nor[pi];
       }
+    }
     counts.enter(v, count);
     coherences.enter(v, pt.nor.num() && count ? mag(sum_nor) / count : 1.f);
   }
@@ -410,7 +417,7 @@ Map<Vertex, float> compute_vspring_weights() {
   int num_boosted = 0;
   for (Vertex v : mesh.vertices()) {
     // Each boost ramps from 0 (no boost) to 1 (the full cap).
-    const float sparse = max(0.f, 1.f - float(counts.get(v) / (.5 * mean_count)));
+    const float sparse = max(0.f, 1.f - float(counts.get(v) / (vsprsparsefrac * mean_count)));
     const float incoherent = std::clamp((k_coherent - coherences.get(v)) / (k_coherent - k_incoherent), 0.f, 1.f);
     float extra = 0.f;  // The weight minus 1.
     if (vsprsparse > 1.f) extra = max(extra, (vsprsparse - 1.f) * square(sparse));
@@ -1960,6 +1967,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(spring, "tension : set spring constant");
   HH_ARGSP(vspring, "tension : set vertex spring constant (fgfit only)");
   HH_ARGSP(vsprsparse, "cap : boost vspring up to cap where data is sparse");
+  HH_ARGSP(vsprsparsefrac, "f : sparse means below f * mean 2-ring count");
   HH_ARGSP(vsprincoherent, "cap : boost vspring where data normals disagree");
   HH_ARGSP(vsprcrumple, "cap : boost vspring where the mesh is crumpled");
   HH_ARGSP(datanorangle, "deg : in fgfit, ignore points with normal off face's");

@@ -3,8 +3,10 @@
 #define MESH_PROCESSING_LIBHH_NONLINEAROPTIMIZATION_H_
 
 #include <functional>  // std::function
+#include <optional>
 
 #include "libHh/Array.h"
+#include "libHh/ConsoleProgress.h"
 #include "libHh/MathOp.h"  // my_mod()
 #include "libHh/Matrix.h"
 
@@ -37,7 +39,15 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   // Set a function called after each successful line search, when _x holds the new iterate; the most recent call
   //  to eval was at that _x.  It is not called for the trial points rejected by the line search.
   void set_iteration_callback(std::function<void()> callback) { _iteration_callback = std::move(callback); }
-  [[nodiscard]] bool solve() { return solve_i(); }  // Returns success.
+  // Show the progress on the console, as a fraction of the maximum number of evaluations, or, for the stopping
+  //  criterion of set_min_relative_decrease(), as an estimate of how close the relative decrease is to tol.
+  void set_progress(string task_name) { _progress.emplace(std::move(task_name)); }
+  [[nodiscard]] bool solve() {  // Returns success.
+    const bool success = solve_i();
+    if (_progress) _progress->clear();
+    return success;
+  }
+
  private:
   // ** Approach-independent:
   ArrayView<double> _x;  // View of the user-supplied vector; stores the initial estimate and final solution.
@@ -48,8 +58,33 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   std::function<void()> _iteration_callback;
   double _min_relative_decrease{0.};
   int _relative_decrease_window{1};
+  std::optional<ConsoleProgress> _progress;
+  double _first_relative_decrease{0.};  // Relative decrease over the first complete window, for the progress.
   void show_debug(const string& s, int iter, int neval, double f, double magg) {
     showf("NonlinearOptimization %s iter=%-3d neval=%-3d f=%.12g mag(g)=%.12g\n", s.c_str(), iter, neval, f, magg);
+  }
+  // Given the function values fs at the start and after each prior iteration, and the new value f.
+  void update_progress(CArrayView<double> fs, double f, int neval) {
+    if (!_progress) return;
+    double progress = _max_neval > 0 ? double(neval) / _max_neval : 0.;
+    if (_min_relative_decrease) {
+      // The relative decrease r over the window fell roughly as the inverse square of the elapsed time in the fgfit
+      // of Meshfit (Dec 2026, six surface reconstructions), so sqrt(1 / r) advances nearly uniformly; the first
+      // window, before r is defined, gets a fixed share.  The progress was within .12 of the fraction of
+      // evaluations, versus .33 for a logarithmic scale.
+      constexpr double initial_share = .15;
+      const int window = _relative_decrease_window, k = fs.num();  // k iterations are complete.
+      double estimate = initial_share * k / window;
+      if (k >= window) {
+        const double r = (fs[k - window] - f) / abs(f), tol = _min_relative_decrease;
+        if (!_first_relative_decrease) _first_relative_decrease = r;
+        const double r0 = _first_relative_decrease;
+        const double t = r0 > tol && r > tol ? (std::sqrt(r0 / r) - 1.) / (std::sqrt(r0 / tol) - 1.) : 1.;
+        estimate = initial_share + (1. - initial_share) * clamp(t, 0., 1.);
+      }
+      progress = max(progress, estimate);
+    }
+    _progress->update(float(progress));
   }
 
   // ** Approach-dependent:
@@ -128,6 +163,7 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
         return false;
       }
       if (_iteration_callback) _iteration_callback();
+      update_progress(fs, f, neval);
       if (_max_neval >= 0 && neval >= _max_neval) {  // Reached the maximum number of function evaluations?
         if (_debug >= 1) show_debug("max_neval", iter, neval, f, mag(_g));
         return true;

@@ -938,6 +938,7 @@ void do_fgfit(Args& args) {
   if (getenv_string("NLOPT_DEBUG") == "") my_setenv("NLOPT_DEBUG", "1");
   const auto func_eval = [&](ArrayView<double> ret_grad) { return eval_grad.feval(ret_grad); };
   NonlinearOptimization opt(eval_grad._x, func_eval);
+  opt.set_progress("fgfit");
   assertx(niter >= 0);
   if (niter) {
     opt.set_max_neval(niter + 1);

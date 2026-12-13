@@ -26,11 +26,11 @@ for f in {nefertiti,washington,fangyilid}{.points.ply,.poisson.ply,.truth.ply,.s
 done
 
 # Simulated scans of known surfaces, with spring weights from estimate_postfit_params.py.
-"$dir/run_postfit.sh" nefertiti "$data" "$out" .3,.38,.78,.75 .002
+"$dir/run_postfit.sh" nefertiti "$data" "$out" .39,.38,.735,.75 .002
 "$dir/run_postfit.sh" washington "$data" "$out" .33,0,.67,.4 .002
-"$dir/run_postfit.sh" fangyilid "$data" "$out" .15,.42,.55,.75 .002
+"$dir/run_postfit.sh" fangyilid "$data" "$out" .19,.40,.53,.80 .002
 
 # Real scans, with spring weights chosen visually (see README.md).
-"$dir/run_postfit.sh" bunny "$data" "$out" .05,.03,.55,.45 .002 '-vspring 10 -nspring 3'
-"$dir/run_postfit.sh" eagle "$data" "$out" .28,.05,.72,.5 .002 '-vspring 3 -nspring 3'
-"$dir/run_postfit.sh" torso "$data" "$out" .3,.15,.62,.47 .002 '-vspring 100 -nspring 3'
+"$dir/run_postfit.sh" bunny "$data" "$out" .09,.15,.43,.55 .002 '-vspring 10 -nspring 3'
+"$dir/run_postfit.sh" eagle "$data" "$out" .28,.05,.544,.46 .002 '-vspring 3 -nspring 3'
+"$dir/run_postfit.sh" torso "$data" "$out" .308,.15,.55,.47 .002 '-vspring 100 -nspring 3'

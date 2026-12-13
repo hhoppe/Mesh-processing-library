@@ -12,7 +12,7 @@ diagonal of the truth's bounding box).  The Meshfit spring weights are those of 
 unless given as spring_weights, e.g. "-vspring 3 -nspring 3".  All outputs are written to out_dir.
 
 Examples:
-run_postfit.sh nefertiti data results .3,.38,.78,.75 .002
+run_postfit.sh nefertiti data results .39,.38,.735,.75 .002
 run_postfit.sh torso data results .3,.15,.62,.47 .002 '-vspring 100 -nspring 3'
 END_USAGE_EXAMPLES
 
@@ -65,5 +65,5 @@ for name in poisson postfit; do
 
   # The signed-error map.
   "$python" "$tools" errors "$truth" "$mesh" "$scale" "$out/$model.$name.errors.ply"
-  image "$out/$model.$name.errors.ply" $name.errors
+  image "$out/$model.$name.errors.ply" $name.errors -lightambient .6 -lightsource .4  # Softer shading.
 done

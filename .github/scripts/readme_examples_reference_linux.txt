@@ -15,12 +15,12 @@ bfab6ef7_1.png 225.05 63.33 162.32 106.34 148.26 121.30
 4c5a220c_1.png 203.87 71.87 204.55 70.85 203.87 71.87
 # Recon demos/data/curve1.pts -samplingd 0.06 -grid 30 | (screenshot 1)
 da8d483d_1.png 254.87 4.80 254.67 7.11 254.51 9.12
-# Meshfit -mfile distcap.recon.m -file demos/data/distcap.pts -crep 1e-5 -reconstruct | (screenshot 1)
-c3298c38_1.png 195.86 78.81 195.86 78.81 196.19 78.53
+# Meshfit -file demos/data/distcap.pts -mfile distcap.recon.m -crep 1e-5 -reconstruct | (screenshot 1)
+dd49ebcc_1.png 195.86 78.81 195.86 78.81 196.19 78.53
 # Filtermesh demos/data/blob5.orig.m -randpts 10000 -vertexpts | (screenshot 1)
-c520f53d_1.png 207.04 66.76 207.04 66.76 207.45 66.26
-# Meshfit -mfile distcap.recon.m -file demos/data/distcap.pts (screenshot 1)
-5a7ea2ef_1.png 195.82 78.84 195.82 78.84 196.15 78.56
+dcc7cfce_1.png 207.04 66.76 207.04 66.76 207.45 66.26
+# Meshfit -file demos/data/distcap.pts -mfile distcap.recon.m (screenshot 1)
+84b70ebe_1.png 195.82 78.84 195.82 78.84 196.15 78.56
 # Polyfit -pfile curve1.a3d -file demos/data/curve1.pts -crep 3e-4 -spring 1 -reconstruct | (screenshot 1)
 5e0f6f3e_1.png 254.37 10.61 254.37 10.61 254.37 10.61
 # G3dOGL distcap.sub0.m "Subdivfit -mf distcap.sub0.m -nsub 2 -outn |" (screenshot 1)

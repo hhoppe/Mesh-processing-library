@@ -628,7 +628,9 @@ void do_filename(Args& args) {
   HH_TIMER("_filename");
   assertx(!pt.co.num());
   RFile fi(args.get_filename());
-  const PointSet point_set = PointsInput(fi()).read();
+  PointsInput input(fi());
+  input.echo_provenance();  // Record the provenance of the points (e.g., lost in a mesh reconstructed from them).
+  const PointSet point_set = input.read();
   for_int(i, point_set.points.num()) {
     pt.enter(point_set.points[i]);
     pt.nor.push(point_set.normals.num() ? point_set.normals[i] : Vector(0.f, 0.f, 0.f));
@@ -1759,6 +1761,13 @@ void apply_schedule() {
   }
 }
 
+// Refit a given mesh, e.g., a surface reconstruction, with one fgfit pass.  (A second pass, which refreezes the face
+// data normals from the first pass's projections, was more accurate on simulated scans with exact point normals, but
+// on real scans (Dec 2026) it sharpened the scan seams into creases.)
+void do_postfit() {
+  do_fgfit(Args{"0"}.use());  // -fgfit 0
+}
+
 void do_reconstruct() {
   HH_TIMER("reconstruct");
   if (!spring) spring = k_spring_sched[0];
@@ -1831,6 +1840,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(outlierdelete, "dist : remove points farther than dist from initial mesh");
   HH_ARGSD(gfit, "niter : do global fit (0=until convergence)");
   HH_ARGSD(fgfit, "neval : do L-BFGS global fit (0=until convergence)");
+  HH_ARGSD(postfit, ": refit a mesh: -fgfit 0");
   HH_ARGSD(stoc, ": do local stochastic mesh operations");
   HH_ARGSP(batch, "n : edges tried concurrently (affects result)");
   HH_ARGSP(affect, "i : edges retried after a change (0=none..4)");

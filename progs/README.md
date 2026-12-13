@@ -177,7 +177,7 @@ Given an initial mesh and a list of 3D points, this program optimizes both the m
 geometry to improve the fit, i.e., to minimize the squared distances from the points to the surface.
 For example,
 ```shell
-Meshfit -mfile distcap.recon.m -file demos/data/distcap.pts -crep 1e-5 -reconstruct |
+Meshfit -file demos/data/distcap.pts -mfile distcap.recon.m -crep 1e-5 -reconstruct |
   tee distcap.opt.m | G3dOGL -st demos/data/distcap.s3d -key DmDe
 ```
 - reads the previously reconstructed mesh and the original list of points,
@@ -189,13 +189,13 @@ Meshfit -mfile distcap.recon.m -file demos/data/distcap.pts -crep 1e-5 -reconstr
 The input points can also be sampled from an existing surface, for example:
 ```shell
 Filtermesh demos/data/blob5.orig.m -randpts 10000 -vertexpts |
-  Meshfit -mfile demos/data/blob5.orig.m -file - -crep 1e-6 -simplify |
+  Meshfit -file - -mfile demos/data/blob5.orig.m -crep 1e-6 -simplify |
   G3dOGL -st demos/data/blob5.s3d -key DmDe
 ```
 
 To view the real-time fitting optimization,
 ```shell
-Meshfit -mfile distcap.recon.m -file demos/data/distcap.pts \
+Meshfit -file demos/data/distcap.pts -mfile distcap.recon.m \
   -crep 1e-5 -record - -nooutput -reconstruct |
   G3dOGL -st demos/data/distcap.s3d -key DmDeDC -async -terse
 ```
@@ -718,12 +718,14 @@ colors).
 In `Filtermesh`, `Meshfit`, `MinCycles`, `MeshToPm`, and `FilterPM`, the option `-toply`, anywhere among the
 options, makes the final output on stdout such a PLY file instead of the mesh (or, for `MeshToPm` and `FilterPM`,
 the progressive mesh), so that PLY input becomes PLY output without a conversion to text, e.g.
-`Meshfit -mfile recon.ply -file points.ply -crep 1e-5 -simplify -toply >refit.ply` or
+`Meshfit -file points.ply -mfile recon.ply -crep 1e-5 -simplify -toply >refit.ply` or
 `MeshToPm mesh.ply -nfaces 10000 -toply >mesh.nf10000.ply` (which simplifies without recording a progressive
 mesh).  `MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`.
 The PLY files written by these programs (and by `SphereParam`) record their provenance in
 `comment` header lines, just as the `#` header lines of a mesh file do, and the programs that read them echo those
 lines with a `|` prefix.
+`Recon` and `Meshfit` likewise echo the header lines of their points file, so that a refit keeps the provenance of
+its points even if its initial mesh (e.g., from an external reconstruction program) has lost it.
 
 ### Wavefront OBJ (`*.obj`)
 

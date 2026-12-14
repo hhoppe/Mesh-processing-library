@@ -4,7 +4,7 @@ read -r -d '' usage << 'END_USAGE_EXAMPLES' || true
 Usage: run_postfit.sh model data_dir out_dir [crop [error_scale [spring_weights]]]
 
 Refit the PoissonRecon surface data_dir/model.poisson.ply to the points data_dir/model.points.ply with
-"Meshfit -postfit", after simplifying it to half its faces.  Render the points and both surfaces from the view
+"Meshfit -postfit", after simplifying it to half as many faces.  Render the points and both surfaces from the view
 data_dir/model.s3d (2000x2000 images, and JPEG close-ups of the crop x0,y0,x1,y1, in fractions of the image).
 If the ground truth data_dir/model.truth.ply exists, also compare both surfaces with it: accuracy (MeshDistance
 PSNR), SSIM of the crop of the renderings, and signed-error maps (saturated at error_scale, a fraction of the
@@ -36,8 +36,8 @@ image() {  # image mesh.ply name [G3dOGL_args]: the rendering out/model.name.png
   "$python" "$tools" crop "$out/$model.$2.png" "$crop" "$out/$model.$2.jpg"
 }
 
-# Simplify the PoissonRecon surface to half its faces, which yields better-shaped triangles.
-nfaces=$(head -c 4000 "$data/$model.poisson.ply" | grep -a -m1 '^element face' | cut -d' ' -f3)
+# Simplify the PoissonRecon surface to half as many faces, which yields better-shaped triangles.
+nfaces=$(head -c 8000 "$data/$model.poisson.ply" | grep -a -m1 '^element face' | cut -d' ' -f3)
 MeshToPm "$data/$model.poisson.ply" -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >"$out/$model.half.ply" \
   2>"$out/$model.half.log"
 

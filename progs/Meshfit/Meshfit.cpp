@@ -711,10 +711,9 @@ void remove_layer_outliers(float thickness_factor) {
     Vector fnor = cross(mesh.point(va[0]), mesh.point(va[1]), mesh.point(va[2]));
     if (!fnor.normalize()) return;
     Array<Point> layer;
-    int num_candidates = 0;
-    for (const auto [j, d2] : SpatialSearch<int>(&spatial, pt.clp[i] * xform)) {
+    SpatialSearch<int> ss(&spatial, pt.clp[i] * xform);
+    for (const auto [j, d2] : ss | truncate(max_candidates)) {
       dummy_use(d2);
-      if (++num_candidates > max_candidates) break;
       if (pt.nor.num() && dot(pt.nor[j], fnor) < cos_max_angle * mag(pt.nor[j])) continue;
       layer.push(pt.co[j]);
       if (layer.num() == k) break;

@@ -106,7 +106,7 @@ template <typename T> class PointSpatial : public details::BasePointSpatial {
 class IPointSpatial : public Spatial {
  public:
   explicit IPointSpatial(int gridn, CArrayView<Point> arp);
-  ~IPointSpatial() override { clear(); }
+  ~IPointSpatial() override { IPointSpatial::clear(); }
   void clear() override;
 
  private:

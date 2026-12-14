@@ -95,7 +95,7 @@ MeshToPm nefertiti.poisson.ply -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >
 
 Derive the spring weight from the points and the simplified mesh:
 ```bash
-params=$(estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply)
+params=$(estimate_postfit_params.py nefertiti.points.ply nefertiti.half.ply)
 echo $params  # -vspring 63.91
 ```
 

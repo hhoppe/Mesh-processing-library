@@ -10,6 +10,8 @@ It moves the mesh vertices to minimize the squared distances from the points to 
 regularized by springs whose weights are derived from the data.
 The result is visibly cleaner and at least as accurate geometrically, with only half as many faces.
 
+Here are example results for three models (`washington`, `fangyilid`, and `bunny`):
+
 <!-- The thumbnail images link to full-resolution renderings stored as release assets. -->
 
 | Points | PoissonRecon | Postfit |
@@ -17,7 +19,7 @@ The result is visibly cleaner and at least as accurate geometrically, with only 
 | [<img src="images/washington.points.jpg" width="250" alt="washington points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.points.png) | [<img src="images/washington.poisson.jpg" width="250" alt="washington poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.png) | [<img src="images/washington.postfit.jpg" width="250" alt="washington postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) |
 | 100k points (simulated scans) | 56.4 dB; SSIM 0.621 | **56.6 dB**; **SSIM 0.707** |
 | [<img src="images/fangyilid.points.jpg" width="250" alt="fangyilid points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.points.png) | [<img src="images/fangyilid.poisson.jpg" width="250" alt="fangyilid poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.png) | [<img src="images/fangyilid.postfit.jpg" width="250" alt="fangyilid postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.png) |
-| 100k points (simulated scans) | 47.5 dB; SSIM 0.285 | **52.5 dB**; **SSIM 0.338** |
+| 100k points (simulated scans) | 47.5 dB; SSIM 0.285 | **52.1 dB**; **SSIM 0.338** |
 | [<img src="images/bunny.points.jpg" width="250" alt="bunny points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.points.png) | [<img src="images/bunny.poisson.jpg" width="250" alt="bunny poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.poisson.png) | [<img src="images/bunny.postfit.jpg" width="250" alt="bunny postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.postfit.png) |
 | 362k points (Stanford range scans) | (no ground truth) | (no ground truth) |
 
@@ -40,14 +42,13 @@ Our processing pipeline is as follows:
 2. **[MeshToPm](../../progs/README.md#prog_MeshToPm)** simplifies that mesh to half as many faces, which yields
    better-shaped triangles.
 3. **estimate_postfit_params.py** measures the noise of the points, the curvature of the mesh, and the number
-   of points per vertex, and from these derives the spring weights for Meshfit.
-4. **[Meshfit -postfit](../../progs/README.md#prog_Meshfit)** optimizes the vertex positions (holding
-   connectivity fixed) to minimize
-   - the squared distances from the points to the surface,
+   of points per vertex, and from these derives the spring weight for Meshfit.
+4. **[Meshfit -postfit](../../progs/README.md#prog_Meshfit)** removes the
+   [outlier points](#rejection-of-outlier-points) and optimizes the vertex positions (holding connectivity fixed)
+   to minimize
+   - the squared distances from the points to the surface, and
    - *vertex springs* (`-vspring`): for each vertex, its squared distance from the average of its neighbors,
-     which penalizes bending, and
-   - *normal springs* (`-nspring`): for each face, the squared components of its edges along the average
-     normal of the points projecting onto it, which flattens the surface only along the data normals.
+     which penalizes bending.
 
 ## Running example
 
@@ -91,10 +92,10 @@ nfaces=$(head -c 8000 nefertiti.poisson.ply | grep -a -m1 '^element face' | cut 
 MeshToPm nefertiti.poisson.ply -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >nefertiti.half.ply
 ```
 
-Derive the spring weights from the points and the simplified mesh:
+Derive the spring weight from the points and the simplified mesh:
 ```bash
 params=$(estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply)
-echo $params  # -vspring 26.99 -nspring 0
+echo $params  # -vspring 26.99
 ```
 
 Refit the mesh to the points:
@@ -188,16 +189,29 @@ limited-memory quasi-Newton method with a backtracking line search
 At each evaluation, every point is projected anew onto the surface, by a local search from its previous
 closest face, and the gradient treats the closest points as fixed, which is exact because the distance is
 stationary with respect to the position of its closest point on the surface.
-The normal springs act only on the faces onto which points project.
-Each such face has a *data normal*, the sum of the normals of its points, excluding those that point away from
-the face; its edges are penalized along the direction of that sum, with a weight proportional to its length,
-i.e., roughly to the number of points.
-The data normals are computed once, at the start, and then held fixed.
-With fewer points than faces, as for the simulated scans, many faces have no normal spring.
-With normals estimated from the points, as for real scans, the normal springs do not improve the result
-(`-nspring 0`), except to hold flat the folds that strong misregistration can create (e.g., the torso).
 The optimization stops when the energy has decreased by less than 1% over the last 10 iterations
 (after 35 to 85 iterations on the models below), and it shows its progress on the console.
+
+## Rejection of outlier points
+
+Before the refit, `Meshfit -postfit` removes the points that lie outside the local layer of points where they
+project onto the mesh.
+For each point, the 32 points nearest its closest point on the mesh, among those whose normals are within 60° of
+the face normal there, define a local layer through their principal components.
+The point is removed if its offset along the layer normal exceeds 5 times the layer thickness (the standard
+deviation along that normal), i.e., if it lies outside a tubular neighborhood of the layer.
+The test uses only local statistics, so it adapts to nonuniform sampling and noise;
+`-outlierlayer f` sets the factor, which defaults to 5, and `-outlierlayer 0` disables the rejection.
+
+Such outliers arise where the PoissonRecon surface does not pass through valid data.
+The scapula of the torso is a thin plate scanned on both sides, but PoissonRecon reconstructs only its front
+sheet faithfully, so the points of its back side project onto the front sheet and, without rejection, pull it
+into narrow folds.
+This cross-section of the torso shows the points (gray), the PoissonRecon surface (blue), and the rejected points
+(red), which are 1.2% of all the points of the torso; for the other models, the rejection removes at most 0.1% of
+the points:
+
+<img src="images/torso.slab_outliers.png" width="500" alt="torso cross-section with rejected points">
 
 ## Detailed results
 
@@ -211,21 +225,30 @@ Simulated scans (all thumbnails link to full-size images, the small ones to the 
 | [<img src="images/washington.truth.jpg" width="250" alt="washington truth">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.truth.png) | [<img src="images/washington.poisson.jpg" width="250" alt="washington poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.png) | [<img src="images/washington.postfit.jpg" width="250" alt="washington postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) |
 | | 56.4 dB; SSIM 0.621 [<img src="images/washington.poisson.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.errors.png) | **56.6 dB**; **SSIM 0.707** [<img src="images/washington.postfit.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.errors.png) |
 | [<img src="images/fangyilid.truth.jpg" width="250" alt="fangyilid truth">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.truth.png) | [<img src="images/fangyilid.poisson.jpg" width="250" alt="fangyilid poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.png) | [<img src="images/fangyilid.postfit.jpg" width="250" alt="fangyilid postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.png) |
-| | 47.5 dB; SSIM 0.285 [<img src="images/fangyilid.poisson.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.errors.png) | **52.5 dB**; **SSIM 0.338** [<img src="images/fangyilid.postfit.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.errors.png) |
+| | 47.5 dB; SSIM 0.285 [<img src="images/fangyilid.poisson.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.errors.png) | **52.1 dB**; **SSIM 0.338** [<img src="images/fangyilid.postfit.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.errors.png) |
 
 Real scans:
 
 | PoissonRecon | Postfit |
 | --- | --- |
 | [<img src="images/eagle.poisson.jpg" width="380" alt="eagle poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/eagle.poisson.png) | [<img src="images/eagle.postfit.jpg" width="380" alt="eagle postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/eagle.postfit.png) |
-| eagle (797k points) | `-vspring 3 -nspring 3` |
+| eagle (797k points) | `-vspring 3` |
 | [<img src="images/torso.poisson.jpg" width="380" alt="torso poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.poisson.png) | [<img src="images/torso.postfit.jpg" width="380" alt="torso postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit.png) |
-| torso (3.5M points) | `-vspring 100 -nspring 3` |
+| torso (3.5M points) | `-vspring 50` |
 
-The spring weights for the fangyi lid (`-vspring 11 -nspring 0`) and of the real scans, including the bunny
-(`-vspring 20 -nspring 0`), were chosen visually (see [Limitations](#limitations)).
+The trimmed PoissonRecon surface of the eagle has boundaries, which let us see through to its backfacing side,
+shown in green.
 
-With `-v`, `estimate_postfit_params.py` also prints the statistics from which it derives the spring weights:
+The spring weights for the fangyi lid (`-vspring 11`) and of the real scans, including the bunny
+(`-vspring 20`), were chosen visually (see [Limitations](#limitations)).
+
+The torso with weaker and stronger vertex springs:
+
+| `-vspring 25` | `-vspring 50` | `-vspring 100` |
+| --- | --- | --- |
+| [<img src="images/torso.postfit_v25.jpg" width="250" alt="torso postfit_v25">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit_v25.png) | [<img src="images/torso.postfit.jpg" width="250" alt="torso postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit.png) | [<img src="images/torso.postfit_v100.jpg" width="250" alt="torso postfit_v100">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit_v100.png) |
+
+With `-v`, `estimate_postfit_params.py` also prints the statistics from which it derives the spring weight:
 ```bash
 estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply
 # points: 100006
@@ -235,27 +258,27 @@ estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply
 # relative noise sigma/s: 0.3703
 # relative mesh curvature kappa*s: 0.06159
 # points per vertex n_p: 0.4412
--vspring 26.99 -nspring 0
+-vspring 26.99
 ```
 
-| Model | Points | Vertices | σ/s | κs | n<sub>p</sub> | `-vspring` | `-nspring` |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| nefertiti | 100k | 227k | 0.370 | 0.062 | 0.44 | 27.0 | 0 |
-| washington | 100k | 265k | 0.360 | 0.072 | 0.38 | 22.8 | 0 |
-| fangyilid | 100k | 262k | 0.347 | 0.069 | 0.38 | 22.1 (used 11) | 0 |
-| bunny | 362k | 346k | 0.352 | 0.029 | 1.05 | 39.5 (used 20) | 0 |
-| eagle | 797k | 994k | 0.161 | 0.128 | 0.80 | 0.76 (used 3) | 0 (used 3) |
-| torso | 3.49M | 544k | 0.602 | 0.043 | 6.41 | 9.47 (used 100) | 0 (used 3) |
+| Model | Points | Vertices | σ/s | κs | n<sub>p</sub> | `-vspring` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| nefertiti | 100k | 227k | 0.370 | 0.062 | 0.44 | 27.0 |
+| washington | 100k | 265k | 0.360 | 0.072 | 0.38 | 22.8 |
+| fangyilid | 100k | 262k | 0.347 | 0.069 | 0.38 | 22.1 (used 11) |
+| bunny | 362k | 346k | 0.352 | 0.029 | 1.05 | 39.5 (used 20) |
+| eagle | 797k | 994k | 0.161 | 0.128 | 0.80 | 0.76 (used 3) |
+| torso | 3.49M | 544k | 0.602 | 0.043 | 6.41 | 9.47 (used 50) |
 
 The script [`run_postfit_all.sh`](run_postfit_all.sh) downloads the data and reproduces all these results, listing
 the crop, error scale, and any tuned spring weights of each model.
 
 ## Limitations
 
-- The spring weights of `estimate_postfit_params.py` are only a starting point.
+- The spring weight of `estimate_postfit_params.py` is only a starting point.
   Its noise estimate, from neighboring points, misses errors that are correlated over whole scans, so it
   underestimates the vertex-spring weight for strongly misregistered scans (eagle and torso: 0.76 and 9.5
-  instead of 3 and 100); conversely, it overestimates it for the fangyi lid and the bunny (22 and 40 instead of
+  instead of 3 and 50); conversely, it overestimates it for the fangyi lid and the bunny (22 and 40 instead of
   11 and 20).
 - Misregistered scans can leave thin creases along their seams (e.g., on the neck of the bunny).
 - Regions that the scans barely see, such as the recesses of the eyes and ears of Nefertiti, have few
@@ -273,11 +296,10 @@ the crop, error scale, and any tuned spring weights of each model.
   binary.
 - The mesh must consist of triangles; it may have boundaries, as a trimmed PoissonRecon mesh does (e.g., the
   eagle).
-- To tune the spring weights, start from `estimate_postfit_params.py` and adjust by factors of about 2:
+- To tune the spring weight, start from `estimate_postfit_params.py` and adjust by factors of about 2:
   - remaining noise or bumps, or thin creases along the seams between scans, call for a larger `-vspring`;
   - lost detail, or thin parts that become thinner, call for a smaller `-vspring`;
-  - crack-like folds on flat regions of strongly misregistered scans call for adding normal springs (e.g.,
-    `-nspring 3`).
+  - folds where the surface misses parts of the data call for a smaller `-outlierlayer` factor (e.g., 3).
 
 ## Requirements
 

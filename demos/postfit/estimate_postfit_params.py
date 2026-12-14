@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Usage: estimate_postfit_params.py [-v] points.ply mesh.ply
 
-Print the Meshfit spring weights, as the options "-vspring v -nspring n", suited to refitting
+Print the Meshfit vertex-spring weight, as the option "-vspring v", suited to refitting
 mesh.ply (e.g., a simplified PoissonRecon surface) to the oriented points of points.ply with
 "Meshfit -postfit".
 
-The spring weights follow the formula
-  vspring = 0.608 (sigma/s)^2.00 (kappa*s)^-1.78 / n_p,   nspring = 0,
+The weight follows the formula
+  vspring = 0.608 (sigma/s)^2.00 (kappa*s)^-1.78 / n_p,
 where s is the median distance from a point to its nearest neighbor, sigma/s estimates the noise
 (from the offsets of the 3 nearest neighbors of each point along its normal), kappa*s estimates the
 curvature of mesh.ply (the median over vertices of the mean normal change per edge length), and n_p
@@ -14,8 +14,8 @@ is the number of points per mesh vertex.  With -v, these statistics are also rep
 
 The form of the vspring formula was fitted to the most accurate refits of simulated point sets of
 known surfaces (noise up to 0.8 point spacing, 50k to 400k points, simplification factors 1 to 4).
-With normals estimated from the points (as in real scans) rather than exact, normal springs do not
-help, and the visually best refits of simulated scans (by SSIM) have about 4 times its vspring.
+With normals estimated from the points (as in real scans), the visually best refits of simulated
+scans (by SSIM) have about 4 times its vspring.
 
 Examples:
 estimate_postfit_params.py -v bunny.points.ply bunny.half.ply
@@ -137,7 +137,6 @@ def main():
   kappa_s = mesh_curvature(mesh, faces) * spacing
   n_p = len(pos) / len(mesh)
   vspring = 0.608 * sigma_rel**2.0 * kappa_s**-1.78 / n_p
-  nspring = 0.0
   if verbose:
     for label, value in [
         ('points', len(pos)),
@@ -149,7 +148,7 @@ def main():
         ('points per vertex n_p', n_p),
     ]:
       print(f'# {label}: {value if isinstance(value, int) else f"{value:.4g}"}', file=sys.stderr)
-  print(f'-vspring {vspring:.4g} -nspring {nspring:.4g}')
+  print(f'-vspring {vspring:.4g}')
 
 
 if __name__ == '__main__':

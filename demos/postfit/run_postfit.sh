@@ -8,12 +8,12 @@ Refit the PoissonRecon surface data_dir/model.poisson.ply to the points data_dir
 data_dir/model.s3d (2000x2000 images, and JPEG close-ups of the crop x0,y0,x1,y1, in fractions of the image).
 If the ground truth data_dir/model.truth.ply exists, also compare both surfaces with it: accuracy (MeshDistance
 PSNR), SSIM of the crop of the renderings, and signed-error maps (saturated at error_scale, a fraction of the
-diagonal of the truth's bounding box).  The Meshfit spring weights are those of estimate_postfit_params.py
-unless given as spring_weights, e.g. "-vspring 3 -nspring 3".  All outputs are written to out_dir.
+diagonal of the truth's bounding box).  The Meshfit spring weight is that of estimate_postfit_params.py
+unless given as spring_weights, e.g. "-vspring 3".  All outputs are written to out_dir.
 
 Examples:
 run_postfit.sh nefertiti data results .39,.38,.735,.75 .002
-run_postfit.sh torso data results .3,.15,.62,.47 .002 '-vspring 100 -nspring 3'
+run_postfit.sh torso data results .308,.15,.55,.47 .002 '-vspring 50'
 END_USAGE_EXAMPLES
 
 if [[ $1 == --help || $# -lt 3 ]]; then echo "$usage"; exit 0; fi
@@ -41,7 +41,7 @@ nfaces=$(head -c 8000 "$data/$model.poisson.ply" | grep -a -m1 '^element face' |
 MeshToPm "$data/$model.poisson.ply" -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >"$out/$model.half.ply" \
   2>"$out/$model.half.log"
 
-# Refit it to the points, with the given spring weights or else those derived from the points and the mesh.
+# Refit it to the points, with the given spring weight or else that derived from the points and the mesh.
 params=${spring_weights:-$("$python" "$dir/estimate_postfit_params.py" -v "$points" "$out/$model.half.ply")}
 echo "$model: $params"
 Meshfit -fi "$points" -mf "$out/$model.half.ply" $params -postfit -toply >"$out/$model.postfit.ply" \

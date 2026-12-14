@@ -21,9 +21,11 @@
 #include "libHh/Ply.h"
 #include "libHh/PointsInput.h"
 #include "libHh/Polygon.h"
+#include "libHh/Principal.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
 #include "libHh/Set.h"
+#include "libHh/Spatial.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
 #include "libHh/TriangleFaceSpatial.h"
@@ -130,6 +132,7 @@ float spbf = 1.f;
 // A vertex spring, on mag2(v - average(neighbors of v)), penalizes bending rather than size; on the boundary, the
 // neighbors are the two adjacent boundary vertices.
 float vspring = 0.f;
+float outlierlayer = 5.f;  // In -postfit, remove the points beyond this many local layer thicknesses (0: none).
 // A normal spring, on each edge of a face, penalizes the component of the edge along the sum s of the normals of the
 // points projecting onto the face: mag(s) * dot(normalized(s), edge)^2.  It is a spring along the data normal only.
 float nspring = 0.f;
@@ -305,10 +308,19 @@ std::pair<Vector, float> vspring_vector(Vertex v) {
   return {sum * -fac, fac};
 }
 
+// Optional per-vertex factors on the vertex springs, from the key "vspring_factor" of the input mesh's vertex strings
+// (EXPERIMENTAL, Dec 2026: adaptive regularization); vertices without the key have factor 1.
+Map<Vertex, float> g_vspring_factor;
+
+float vspring_factor(Vertex v) {
+  const float* p = g_vspring_factor.find_ptr(v);
+  return p ? *p : 1.f;
+}
+
 double get_evspr() {
   if (vspring == 0.f) return 0.;
   double sum = 0.;
-  for (Vertex v : mesh.vertices()) sum += mag2(vspring_vector(v).first);
+  for (Vertex v : mesh.vertices()) sum += vspring_factor(v) * mag2(vspring_vector(v).first);
   return sum * vspring;
 }
 
@@ -616,6 +628,12 @@ void do_mfilename(Args& args) {
     }
   }
   if (num_normals) showdf("Removed %d vertex or corner normals from the input mesh\n", num_normals);
+  for (Vertex v : mesh.vertices()) {
+    string str;
+    if (const char* s = GMesh::string_key(str, mesh.get_string(v), "vspring_factor"))
+      g_vspring_factor.enter(v, to_float(s));
+  }
+  if (!g_vspring_factor.empty()) showdf("Read %d vertex-spring factors (vspring_factor)\n", g_vspring_factor.num());
   for (Face f : mesh.faces()) {
     const int nv = mesh.num_vertices(f);
     assertx(nv <= 4);
@@ -665,6 +683,60 @@ void do_outlierdelete(Args& args) {
   if (pt.nor.num()) ar_nor = Array<Vector>{ar_pi | views::transform([](int i) { return pt.nor[i]; })};
   showdf("Removing %d outlier points (dist>%g): #pts reduced from %d to %d\n",  //
          pt.co.num() - ar_pt.num(), vdist, pt.co.num(), ar_pt.num());
+  pt.clear();
+  for (const Point& p : ar_pt) pt.enter(p);
+  pt.nor = std::move(ar_nor);
+  initial_projection();
+}
+
+// Remove the points that lie outside the local layer of points where they project onto the mesh.  For each point,
+// the k points nearest its closest point on the mesh, among those whose normals are within 60 degrees of the face
+// normal there, define a layer by their principal components.  The point is removed if its offset along the layer
+// normal exceeds thickness_factor times the layer thickness (the standard deviation along that normal), i.e., if it
+// lies outside a tubular neighborhood of the layer.  Such points, e.g. from the back side of a thin plate that the
+// initial mesh does not reconstruct, would otherwise pull the surface into folds.
+void remove_layer_outliers(float thickness_factor) {
+  perhaps_initialize();
+  HH_TIMER("_outlierlayer");
+  constexpr int k = 32, max_candidates = 96;
+  constexpr float cos_max_angle = .5f;
+  const int npts = pt.co.num();
+  const Array<Point> pts_cube{pt.co | views::transform([](const Point& p) { return p * xform; })};
+  const int gridn = clamp(int(std::cbrt(npts / 4.f)), 10, 300);
+  const IPointSpatial spatial(gridn, pts_cube);
+  Array<bool> remove(npts, false);
+  parallel_for({.cycles_per_elem = 30'000}, range(npts), [&](const int i) {
+    InlinedArray<Vertex, 4> va;
+    for (Vertex v : mesh.vertices(assertx(pt.cmf[i]))) va.push(v);
+    Vector fnor = cross(mesh.point(va[0]), mesh.point(va[1]), mesh.point(va[2]));
+    if (!fnor.normalize()) return;
+    Array<Point> layer;
+    int num_candidates = 0;
+    for (const auto [j, d2] : SpatialSearch<int>(&spatial, pt.clp[i] * xform)) {
+      dummy_use(d2);
+      if (++num_candidates > max_candidates) break;
+      if (pt.nor.num() && dot(pt.nor[j], fnor) < cos_max_angle * mag(pt.nor[j])) continue;
+      layer.push(pt.co[j]);
+      if (layer.num() == k) break;
+    }
+    if (layer.num() < 4) return;
+    Frame frame;
+    Vec3<float> eimag;
+    principal_components(layer, frame, eimag);
+    Vector layer_normal = frame.v(2);
+    if (!layer_normal.normalize()) return;
+    if (abs(dot(pt.co[i] - frame.p(), layer_normal)) > thickness_factor * eimag[2]) remove[i] = true;
+  });
+  Array<int> ar_pi;
+  for_int(i, npts) {
+    if (!remove[i]) ar_pi.push(i);
+    point_change_face(i, nullptr);
+  }
+  const Array<Point> ar_pt{ar_pi | views::transform([](int i) { return pt.co[i]; })};
+  Array<Vector> ar_nor;
+  if (pt.nor.num()) ar_nor = Array<Vector>{ar_pi | views::transform([](int i) { return pt.nor[i]; })};
+  showdf("Removing %d points outside the local layers (offset > %g thicknesses): #pts reduced from %d to %d\n",
+         npts - ar_pt.num(), thickness_factor, npts, ar_pt.num());
   pt.clear();
   for (const Point& p : ar_pt) pt.enter(p);
   pt.nor = std::move(ar_nor);
@@ -901,7 +973,7 @@ void do_fgfit(Args& args) {
       if (vspring) {
         for (Vertex v : mesh.vertices()) {
           const auto [h, fac] = vspring_vector(v);
-          const Vector vd = h * (2.f * vspring);
+          const Vector vd = h * (2.f * vspring * vspring_factor(v));
           add_grad(v, vd);
           const Vector vd_neighbor = vd * -fac;
           for_vspring_neighbors(v, [&](Vertex w) { add_grad(w, vd_neighbor); });
@@ -1765,6 +1837,7 @@ void apply_schedule() {
 // data normals from the first pass's projections, was more accurate on simulated scans with exact point normals, but
 // on real scans (Dec 2026) it sharpened the scan seams into creases.)
 void do_postfit() {
+  if (outlierlayer) remove_layer_outliers(outlierlayer);
   do_fgfit(Args{"0"}.use());  // -fgfit 0
 }
 
@@ -1841,6 +1914,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(gfit, "niter : do global fit (0=until convergence)");
   HH_ARGSD(fgfit, "neval : do L-BFGS global fit (0=until convergence)");
   HH_ARGSD(postfit, ": refit a mesh: -fgfit 0");
+  HH_ARGSP(outlierlayer, "f : in postfit, drop points > f layer widths");
   HH_ARGSD(stoc, ": do local stochastic mesh operations");
   HH_ARGSP(batch, "n : edges tried concurrently (affects result)");
   HH_ARGSP(affect, "i : edges retried after a change (0=none..4)");

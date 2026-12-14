@@ -6,16 +6,23 @@ mesh.ply (e.g., a simplified PoissonRecon surface) to the oriented points of poi
 "Meshfit -postfit".
 
 The weight follows the formula
-  vspring = 0.608 (sigma/s)^2.00 (kappa*s)^-1.78 / n_p,
-where s is the median distance from a point to its nearest neighbor, sigma/s estimates the noise
-(from the offsets of the 3 nearest neighbors of each point along its normal), kappa*s estimates the
-curvature of mesh.ply (the median over vertices of the mean normal change per edge length), and n_p
-is the number of points per mesh vertex.  With -v, these statistics are also reported on stderr.
+  vspring = 0.302 (sigma_v/s)^2 (kappa_c*s)^-1.78,
+where s is the median distance from a point to its nearest neighbor.  Both other statistics are
+measured against a coarse version of mesh.ply, simplified by MeshToPm to about 7 points per vertex,
+whose shape is little affected by the noise:
+- kappa_c*s, its curvature (the median over vertices of the mean normal change per edge length);
+- sigma_v/s, the noise at the scale of a vertex of mesh.ply: at random points, the signed distance
+  to the coarse mesh averaged over the max(1, round(n_p)) nearest points on the same side (n_p is
+  the number of points per vertex of mesh.ply), minus its average over the 256 nearest, which
+  removes the coarse mesh's own deviation from the shape.  The median (1.4826 times the median
+  absolute value) ignores the heavy tail of bad regions such as misregistered seams.
+Averaging over a vertex's points measures the noise that the vertex sees, including noise that is
+correlated among neighboring points.  With -v, the statistics are also reported on stderr.
 
-The form of the vspring formula was fitted to the most accurate refits of simulated point sets of
-known surfaces (noise up to 0.8 point spacing, 50k to 400k points, simplification factors 1 to 4).
-With normals estimated from the points (as in real scans), the visually best refits of simulated
-scans (by SSIM) have about 4 times its vspring.
+The constant was fitted to the visually best refits (by SSIM over six views) of simulated scans with
+estimated normals (100k points, sensor noise 0.1 and misregistration 0.15 or 0.3 point spacings, and
+coarser meshes with up to 7 points per vertex).  With stronger noise that erases fine detail, the
+best weight is higher (up to 3 times), since then only smoothing helps.
 
 Examples:
 estimate_postfit_params.py -v bunny.points.ply bunny.half.ply
@@ -23,10 +30,16 @@ Meshfit -fi bunny.points.ply -mf bunny.half.ply \\
   $(estimate_postfit_params.py bunny.points.ply bunny.half.ply) -postfit -toply >bunny.postfit.ply
 """
 
+import pathlib
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 import scipy.spatial
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import postfit_tools  # noqa: E402
 
 PLY_TYPES = {
     'char': 'i1', 'int8': 'i1', 'uchar': 'u1', 'uint8': 'u1', 'short': 'i2', 'int16': 'i2',
@@ -81,15 +94,47 @@ def unit(v):
   return v / np.where(n > 0, n, 1)
 
 
-def noise_relative(pos, nor, k=3):
-  """Returns (sigma/s, s): the noise estimated from the offsets of the k nearest neighbors of each
-  point along its normal (a robust rms, 1.4826 times the median absolute offset, divided by sqrt 2
-  since both points are noisy), relative to the median nearest-neighbor spacing s."""
-  d, nb = scipy.spatial.cKDTree(pos).query(pos, k=k + 1)
-  offsets = np.einsum('nkj,nj->nk', pos[nb[:, 1:]] - pos[:, None, :], nor)
-  spacing = float(np.median(d[:, 1]))
-  sigma = 1.4826 * np.median(np.abs(offsets)) / np.sqrt(2)
-  return sigma / spacing, spacing
+def coarse_mesh(mesh_path, num_points):
+  """Returns (positions, faces) of the mesh simplified by MeshToPm to about 7 points per vertex
+  (num_points / 3.5 faces), or of the mesh itself if it is already that coarse."""
+  mv, faces = read_ply(mesh_path)
+  target = int(num_points / 3.5)
+  if len(faces) > target:
+    with tempfile.TemporaryDirectory() as tmp:
+      out = pathlib.Path(tmp) / 'coarse.ply'
+      with open(out, 'wb') as f:
+        subprocess.run(
+            ['MeshToPm', str(mesh_path), '-nfaces', str(target), '-toply'],
+            stdout=f,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            check=True,
+        )
+      mv, faces = read_ply(out)
+  return np.stack([mv['x'], mv['y'], mv['z']], 1).astype(np.float64), faces
+
+
+def vertex_noise(pos, nor, coarse, kv, num_queries=50_000, k_big=256, chunk=5_000):
+  """Returns the median vertex-scale noise: at random points, the signed distance to the coarse mesh
+  averaged over the kv nearest same-side points, minus its average over the k_big nearest."""
+  tree = scipy.spatial.cKDTree(pos)
+  rng = np.random.default_rng(1)
+  queries = rng.choice(len(pos), min(num_queries, len(pos)), replace=False)
+  k = min(3 * k_big, len(pos))
+  values = []
+  for i0 in range(0, len(queries), chunk):
+    q = queries[i0 : i0 + chunk]
+    _, nb = tree.query(pos[q], k=k)
+    same = np.einsum('nkj,nj->nk', nor[nb], nor[q]) > 0.5
+    count = np.cumsum(same, axis=1)
+    idx, inverse = np.unique(nb, return_inverse=True)
+    r = postfit_tools.signed_distances(pos[idx], *coarse)[inverse.reshape(nb.shape)]
+    small, big = same & (count <= kv), same & (count <= k_big)
+    values.append(
+        (r * small).sum(1) / np.maximum(small.sum(1), 1)
+        - (r * big).sum(1) / np.maximum(big.sum(1), 1)
+    )
+  return float(1.4826 * np.median(np.abs(np.concatenate(values))))
 
 
 def mesh_curvature(p, faces):
@@ -133,19 +178,22 @@ def main():
   if faces is None:
     sys.exit(f'{mesh_path}: no faces')
   mesh = np.stack([mv['x'], mv['y'], mv['z']], 1)
-  sigma_rel, spacing = noise_relative(pos, nor)
-  kappa_s = mesh_curvature(mesh, faces) * spacing
+  pos = pos.astype(np.float64)
+  spacing = float(np.median(scipy.spatial.cKDTree(pos).query(pos, k=2)[0][:, 1]))
   n_p = len(pos) / len(mesh)
-  vspring = 0.608 * sigma_rel**2.0 * kappa_s**-1.78 / n_p
+  coarse = coarse_mesh(mesh_path, len(pos))
+  kappa_s = mesh_curvature(*coarse) * spacing
+  sigma_v = vertex_noise(pos, nor, coarse, max(1, round(n_p)))
+  vspring = 0.302 * (sigma_v / spacing) ** 2 * kappa_s**-1.78
   if verbose:
     for label, value in [
         ('points', len(pos)),
         ('mesh vertices', len(mesh)),
-        ('point spacing s (median nearest-neighbor distance)', spacing),
-        ('point noise sigma (along the normals)', sigma_rel * spacing),
-        ('relative noise sigma/s', sigma_rel),
-        ('relative mesh curvature kappa*s', kappa_s),
         ('points per vertex n_p', n_p),
+        ('point spacing s (median nearest-neighbor distance)', spacing),
+        ('coarse mesh faces', len(coarse[1])),
+        ('relative coarse-mesh curvature kappa_c*s', kappa_s),
+        ('relative vertex-scale noise sigma_v/s', sigma_v / spacing),
     ]:
       print(f'# {label}: {value if isinstance(value, int) else f"{value:.4g}"}', file=sys.stderr)
   print(f'-vspring {vspring:.4g}')

@@ -1913,7 +1913,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(gfit, "niter : do global fit (0=until convergence)");
   HH_ARGSD(fgfit, "neval : do L-BFGS global fit (0=until convergence)");
   HH_ARGSD(postfit, ": refit a mesh: -fgfit 0");
-  HH_ARGSP(outlierlayer, "f : in postfit, drop points > f layer widths");
+  HH_ARGSP(outlierlayer, "f : in postfit, drop points > f layer thicknesses");
   HH_ARGSD(stoc, ": do local stochastic mesh operations");
   HH_ARGSP(batch, "n : edges tried concurrently (affects result)");
   HH_ARGSP(affect, "i : edges retried after a change (0=none..4)");

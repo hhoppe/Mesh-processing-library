@@ -148,7 +148,7 @@ done
 The script [`run_postfit.sh`](run_postfit.sh) performs all the above pipeline steps for a model;
 it saves all the views rather than opening interactive windows by using `G3D_IMAGE=<file.png> G3dOGL <args>`:
 ```bash
-run_postfit.sh nefertiti . results .39,.38,.735,.75 .002
+run_postfit.sh nefertiti . results .39,.38,.735,.75 .002  # Close-up crop x0,y0,x1,y1; error-map scale.
 ```
 
 ## Input point sets
@@ -182,34 +182,47 @@ For the torso, `--samplesPerNode 5` avoids the noise that depth 11 otherwise res
 
 ## Meshfit optimization
 
-`Meshfit -postfit` minimizes its energy over all the vertex coordinates jointly, with L-BFGS, a
-limited-memory quasi-Newton method with a backtracking line search
-([`libHh/NonlinearOptimization.h`](../../libHh/NonlinearOptimization.h)).
-(The 1993 paper instead alternated between projecting the points and solving a linear least-squares problem.)
+`Meshfit -postfit` differs from the 1993 paper in three ways:
+- Its regularization is the vertex springs, which penalize bending, rather than the edge springs of the paper
+  (`Meshfit -spring`), which penalize squared edge lengths and so pull the surface toward minimal area.
+- It minimizes the energy with L-BFGS, a limited-memory quasi-Newton method with a backtracking line search
+  ([`libHh/NonlinearOptimization.h`](../../libHh/NonlinearOptimization.h)), rather than by alternating between
+  projecting the points and solving a linear least-squares problem.
+- It holds the mesh connectivity fixed, whereas the paper also optimized it by edge collapses, splits, and swaps.
+
 At each evaluation, every point is projected anew onto the surface, by a local search from its previous
 closest face, and the gradient treats the closest points as fixed, which is exact because the distance is
 stationary with respect to the position of its closest point on the surface.
 The optimization stops when the energy has decreased by less than 1% over the last 10 iterations
-(after 35 to 85 iterations on the models below), and it shows its progress on the console.
+(after 35 to 85 iterations on the models below).
 
 ## Rejection of outlier points
 
-Before the refit, `Meshfit -postfit` removes the points that lie outside the local layer of points where they
-project onto the mesh.
+An elegant aspect of Poisson surface reconstruction is that it considers all the input points together, in a
+single global linear solution.
+That same global coupling becomes a weakness on real scans, whose points are both incomplete and inconsistent.
+Where the surface is occluded, the reconstruction is underdetermined and may balloon outward, away from the data,
+potentially leaving isolated islands of points with no surface through them.
+And, misregistered scans can introduce parallel layers of points, which no single surface can interpolate;
+the reconstruction follows one layer or passes between them.
+
+The refit, in contrast, is local: each point pulls on the surface at its closest point.
+So a point that lies off the layer of data around its closest point pulls the surface toward data that belongs
+elsewhere.
+For the torso, which is shown in cross-section below with its points (gray) and PoissonRecon surface (blue), the
+scapula (at left) is a thin plate whose back side is such an island: PoissonRecon reconstructs only its front
+sheet, and the points of the back side (red), which could pull that sheet into narrow folds, should be
+classified as outliers.
+
+To detect such outliers before the refit, `Meshfit -postfit` tests each point against the local layer of points
+where it projects onto the mesh.
 For each point, the 32 points nearest its closest point on the mesh, among those whose normals are within 60° of
 the face normal there, define a local layer through their principal components.
 The point is removed if its offset along the layer normal exceeds 5 times the layer thickness (the standard
 deviation along that normal), i.e., if it lies outside a tubular neighborhood of the layer.
 The test uses only local statistics, so it adapts to nonuniform sampling and noise;
 `-outlierlayer f` sets the factor, which defaults to 5, and `-outlierlayer 0` disables the rejection.
-
-Such outliers arise where the PoissonRecon surface does not pass through valid data.
-The scapula of the torso is a thin plate scanned on both sides, but PoissonRecon reconstructs only its front
-sheet faithfully, so the points of its back side project onto the front sheet and, without rejection, pull it
-into narrow folds.
-This cross-section of the torso shows the points (gray), the PoissonRecon surface (blue), and the rejected points
-(red), which are 1.2% of all the points of the torso; for the other models, the rejection removes at most 0.1% of
-the points:
+It removes 1.2% of the points of the torso, and at most 0.1% of the points of the other models:
 
 <img src="images/torso.slab_outliers.png" width="500" alt="torso cross-section with rejected points">
 
@@ -217,8 +230,10 @@ the points:
 
 All the data files, including the Postfit meshes (e.g., `nefertiti.postfit.ply`), can be downloaded from the
 page https://github.com/hhoppe/Mesh-processing-library/releases/tag/postfit-data.
+All thumbnails link to full-size images in this same directory;
+the small thumbnails link to signed-error maps.
 
-Simulated scans (all thumbnails link to full-size images, the small ones to the signed-error maps):
+Simulated scans:
 
 | Ground truth | PoissonRecon | Postfit |
 | --- | --- | --- |
@@ -312,6 +327,8 @@ the crop, error scale, and any tuned spring weights of each model.
 - For the renderings by `G3dOGL`, OpenGL (a GPU driver or Mesa's software renderer) and a window system,
   which on a Linux machine without a display can be the virtual X server `Xvfb`
   (e.g., `xvfb-run -a run_postfit.sh ...`).
+- To run postfit on your own points, [PoissonRecon](https://www.cs.jhu.edu/~misha/Code/PoissonRecon/)
+  (Windows executables or source code); the demo downloads precomputed PoissonRecon meshes.
 
 ## Data credits
 

@@ -41,7 +41,7 @@ Our processing pipeline is as follows:
    indicator function whose gradient matches the point normals, and extracts an isosurface.
 2. **[MeshToPm](../../progs/README.md#prog_MeshToPm)** simplifies that mesh to half as many faces, which yields
    better-shaped triangles.
-3. **estimate_postfit_params.py** derives the spring weight for Meshfit from two measurements: the noise of
+3. **estimate_postfit_params.py** derives the spring weight for Meshfit from two statistics: the noise of
    the points (their scatter about the surface, averaged over the few points near each mesh vertex), and the
    curvature of the surface (measured on a simplified copy of the mesh, so that the noise does not inflate it).
 4. **[Meshfit -postfit](../../progs/README.md#prog_Meshfit)** removes the
@@ -134,10 +134,8 @@ done  # 0.6563 (poisson); 0.8541 (postfit)
 The slightly lower distance PSNR of Postfit, despite its visibly better surface, is a weakness of that measure
 (see [Accuracy measures](#accuracy-measures)).
 
-We visualize geometric accuracy by measuring the signed distance of each surface to the ground truth (blue
-inside, red outside, saturated at 0.2% of the diagonal).
-We see that Postfit removes noise from the PoissonRecon surface.
-Errors remain in the recesses of the eyes and ears, which are largely occluded in the simulated scans:
+Visualize the geometric accuracy by measuring the signed distance of each surface to the ground truth (blue
+inside, red outside, saturated at 0.2% of the diagonal):
 ```bash
 for f in poisson postfit; do
   postfit_tools.py errors nefertiti.truth.ply nefertiti.$f.ply .002 nefertiti.$f.errors.ply
@@ -148,6 +146,9 @@ done
 | PoissonRecon error | Postfit error |
 | --- | --- |
 | [<img src="images/nefertiti.poisson.errors.jpg" width="300" alt="nefertiti poisson errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.poisson.errors.png) | [<img src="images/nefertiti.postfit.errors.jpg" width="300" alt="nefertiti postfit errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.postfit.errors.png) |
+
+Postfit removes the noise of the PoissonRecon surface.
+Errors remain in the recesses of the eyes and ears, which are largely occluded in the simulated scans.
 
 The script [`run_postfit.sh`](run_postfit.sh) performs all the above pipeline steps for a model;
 it saves all the views rather than opening interactive windows by using `G3D_IMAGE=<file.png> G3dOGL <args>`:
@@ -180,9 +181,9 @@ Each surface was reconstructed by `PoissonRecon --in X.points.ply --out X.poisso
 | eagle | `--depth 10 --density`, then `SurfaceTrimmer --in X.poisson.ply --trim 7 --out X.poisson.ply` |
 | torso | `--depth 11 --degree 2 --samplesPerNode 5 --pointWeight 1 --confidence` |
 
-For the simulated scans, these settings were among the most accurate ones found; after the refit,
-`--pointWeight` 0, 1, or 4 gives nearly the same result.
-For the torso, `--samplesPerNode 5` avoids the noise that depth 11 otherwise resolves.
+For the simulated scans, these settings were among the most accurate ones found, and the refit gives nearly
+the same result whether PoissonRecon uses `--pointWeight` 0, 1, or 4.
+For the torso, depth 11 is fine enough to reconstruct the noise, which `--samplesPerNode 5` averages away.
 
 ## Meshfit optimization
 
@@ -251,9 +252,9 @@ page https://github.com/hhoppe/Mesh-processing-library/releases/tag/postfit-data
 All thumbnails link to full-size images in this same directory;
 the small thumbnails link to signed-error maps.
 The script [`run_postfit_all.sh`](run_postfit_all.sh) downloads the data and reproduces all the results of this
-section, listing the crop and error scale of each model.
+page.
 
-Simulated scans:
+### Simulated scans
 
 | Ground truth | PoissonRecon | Postfit |
 | --- | --- | --- |
@@ -262,7 +263,7 @@ Simulated scans:
 | [<img src="images/fangyilid.truth.jpg" width="250" alt="fangyilid truth">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.truth.png) | [<img src="images/fangyilid.poisson.jpg" width="250" alt="fangyilid poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.png) | [<img src="images/fangyilid.postfit.jpg" width="250" alt="fangyilid postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.png) |
 | | 47.5 dB; SSIM 0.285 [<img src="images/fangyilid.poisson.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.errors.png) | **52.3 dB**; **SSIM 0.338** [<img src="images/fangyilid.postfit.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.errors.png) |
 
-Real scans:
+### Real scans
 
 | PoissonRecon | Postfit |
 | --- | --- |
@@ -279,6 +280,8 @@ The torso with its default and stronger vertex springs:
 | `-vspring 27.7` (default) | `-vspring 50` | `-vspring 100` |
 | --- | --- | --- |
 | [<img src="images/torso.postfit.jpg" width="250" alt="torso postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit.png) | [<img src="images/torso.postfit_v50.jpg" width="250" alt="torso postfit v50">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit_v50.png) | [<img src="images/torso.postfit_v100.jpg" width="250" alt="torso postfit v100">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit_v100.png) |
+
+### Automatic parameter estimation
 
 With `-v`, `estimate_postfit_params.py` also prints the statistics from which it derives the spring weight:
 ```bash
@@ -302,7 +305,9 @@ estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply
 | eagle | 797k | 994k | 0.80 | 0.285 | 0.069 | 2.84 |
 | torso | 3.49M | 544k | 6.41 | 0.601 | 0.045 | 27.7 |
 
-Run times in seconds (wall clock) of the four steps of the [Overview](#overview), on an AMD Ryzen 9 5900X
+### Run times
+
+Wall-clock times in seconds of the four steps of the [Overview](#overview), on an AMD Ryzen 9 5900X
 (12 cores, 24 threads) under Ubuntu 26.04 in WSL, with this library built in release mode by clang 21.1
 (`CONFIG=unix`) and the Windows executable of PoissonRecon 18.76 (followed by SurfaceTrimmer for the eagle);
 Faces counts the PoissonRecon mesh, which postfit simplifies to half:
@@ -315,6 +320,22 @@ Faces counts the PoissonRecon mesh, which postfit simplifies to half:
 | bunny | 362k | 1.38M | 8.1 | 2.6 | 5.8 | 16 | 32 |
 | eagle | 797k | 3.97M | 31 | 7.4 | 12 | 51 | 102 |
 | torso | 3.49M | 2.18M | 79 | 4.0 | 19 | 52 | 154 |
+
+## Comparison with mesh smoothing
+
+Postfit is not merely a smoothing of the PoissonRecon surface.
+Taubin smoothing is a standard low-pass filter that avoids shrinkage.
+Applied to the same simplified mesh (`Filtermesh washington.half.ply -taubinsmooth 100`),
+it removes the fine noise but not the larger bumps:
+it ignores the points, so it cannot distinguish noise from shape, whereas Postfit pulls the surface onto the points.
+
+| PoissonRecon | Taubin smoothing (100 iterations) | Postfit |
+| --- | --- | --- |
+| [<img src="images/washington.poisson.jpg" width="250" alt="washington poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.png) | [<img src="images/washington.taubin.jpg" width="250" alt="washington taubin">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.taubin.png) | [<img src="images/washington.postfit.jpg" width="250" alt="washington postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) |
+| 56.4 dB; SSIM 0.565 | 56.3 dB; SSIM 0.651 | **57.0 dB**; **SSIM 0.658** |
+
+Over 1 to 300 iterations on the three simulated scans, Taubin smoothing never improves the PSNR of the normals,
+changes the PSNR of the distance by at most 0.1 dB, and remains below the SSIM of Postfit.
 
 ## Limitations
 
@@ -386,6 +407,12 @@ Faces counts the PoissonRecon mesh, which postfit simplifies to half:
   Symposium on Geometry Processing 2006.
 - M. Kazhdan, H. Hoppe. [Screened Poisson surface reconstruction](https://hhoppe.com/proj/screenedpoisson/).
   ACM Transactions on Graphics 32(3), 2013.
+- G. Taubin. [A signal processing approach to fair surface design](https://doi.org/10.1145/218380.218473).
+  ACM SIGGRAPH 1995.
+- M. Garland, P. S. Heckbert.
+  [Surface simplification using quadric error metrics](https://doi.org/10.1145/258734.258849). ACM SIGGRAPH 1997.
+- H. Hoppe. [New quadric metric for simplifying meshes with appearance attributes](https://hhoppe.com/proj/newqem/).
+  IEEE Visualization 1999.
 - Z. Wang, A. C. Bovik, H. R. Sheikh, E. P. Simoncelli.
   [Image quality assessment: from error visibility to structural similarity](https://doi.org/10.1109/TIP.2003.819861).
   IEEE Transactions on Image Processing 13(4), 2004.

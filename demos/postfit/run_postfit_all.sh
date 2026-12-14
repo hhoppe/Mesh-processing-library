@@ -30,6 +30,18 @@ done
 "$dir/run_postfit.sh" washington "$data" "$out" .34,.02,.66,.42 .002
 "$dir/run_postfit.sh" fangyilid "$data" "$out" .19,.40,.53,.80 .002
 
+# For comparison, Taubin smoothing of the simplified PoissonRecon mesh of washington (see README.md).
+python=$(command -v python3 || command -v python)  # Windows installations of Python provide only "python".
+Filtermesh "$out/washington.half.ply" -taubinsmooth 100 -toply >"$out/washington.taubin.ply" \
+  2>"$out/washington.taubin.log"
+G3D_IMAGE="$out/washington.taubin.png" G3dOGL "$out/washington.taubin.ply" -st "$data/washington.s3d" -key DmDb \
+  -geom 2000x2000 >&/dev/null
+"$python" "$dir/postfit_tools.py" crop "$out/washington.taubin.png" .34,.02,.66,.42 "$out/washington.taubin.jpg"
+echo "washington taubin: $(MeshDistance -mfile "$data/washington.truth.ply" -mfile "$out/washington.taubin.ply" \
+  -maxerror 1 -distance 2>&1 | sed -n 's/^# PSNR=\([0-9.]*\) *nPSNR=\([0-9.]*\).*/PSNR=\1 nPSNR=\2/p')" \
+  "SSIM=$("$python" "$dir/postfit_tools.py" ssim "$out/washington.truth.png" "$out/washington.taubin.png" \
+  .34,.02,.66,.42)"
+
 # Real scans (without ground truth).
 "$dir/run_postfit.sh" bunny "$data" "$out" .09,.15,.43,.55 .002
 "$dir/run_postfit.sh" eagle "$data" "$out" .28,.05,.544,.46 .002

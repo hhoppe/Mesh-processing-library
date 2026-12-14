@@ -373,15 +373,15 @@ changes the PSNR of the distance by at most 0.1 dB, and remains below the SSIM o
 
 - The executables of this library, [built](../../make/README.md) on Linux, macOS, or Windows.
 - `bash` (on Windows, e.g., Git Bash: `winget install Git.Git`, or Cygwin).
-- Python 3, as the command `python3`, with NumPy, SciPy, and Pillow (`pip install numpy scipy pillow`).
+- `python3`, with NumPy, SciPy, and Pillow (`pip install numpy scipy pillow`).
   On Windows, the python.org installer provides only the command `python`, whereas a virtual environment
   created with [uv](https://docs.astral.sh/uv/) also provides `python3`
   (`winget install astral-sh.uv`, then `uv venv` and `uv pip install numpy scipy pillow`).
 - For the renderings by `G3dOGL`, OpenGL (a GPU driver or Mesa's software renderer) and a window system,
   which on a Linux machine without a display can be the virtual X server `Xvfb`
   (e.g., `xvfb-run -a run_postfit.sh ...`).
-- To run postfit on your own points, [PoissonRecon](https://www.cs.jhu.edu/~misha/Code/PoissonRecon/)
-  (Windows executables or source code); the demo downloads precomputed PoissonRecon meshes.
+- To run postfit on your own points, [PoissonRecon](https://www.cs.jhu.edu/~misha/Code/PoissonRecon/);
+  the demo downloads precomputed PoissonRecon meshes.
 
 ## Data credits
 

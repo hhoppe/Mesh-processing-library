@@ -131,3 +131,20 @@ jobs:
             readme_images/
             demos/results/
           if-no-files-found: ignore
+
+  # GitHub disables the schedule of a workflow after 60 days without repository activity; re-enabling the
+  # workflows restarts that period.  This daily workflow does so for all the scheduled ones.
+  keepalive:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-enable the scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for workflow in clang-tidy.yml demos.yml resampler-parity.yml sanitizers.yml; do
+            gh workflow enable "$workflow" -R "$GITHUB_REPOSITORY"
+          done

@@ -114,25 +114,33 @@ def coarse_mesh(mesh_path, num_points):
   return np.stack([mv['x'], mv['y'], mv['z']], 1).astype(np.float64), faces
 
 
-def vertex_noise(pos, nor, coarse, kv, num_queries=50_000, k_big=256, chunk=5_000):
+def vertex_noise(pos, nor, tree, coarse, kv, num_queries=50_000, k_big=256, chunk=5_000):
   """Returns the median vertex-scale noise: at random points, the signed distance to the coarse mesh
-  averaged over the kv nearest same-side points, minus its average over the k_big nearest."""
-  tree = scipy.spatial.cKDTree(pos)
+  averaged over the kv nearest same-side points, minus its average over the k_big nearest.  The tree
+  is a cKDTree of pos."""
   rng = np.random.default_rng(1)
   queries = rng.choice(len(pos), min(num_queries, len(pos)), replace=False)
   k = min(3 * k_big, len(pos))
-  values = []
+  neighborhoods = []  # For each chunk of queries: (neighbor indices, same-side mask).
   for i0 in range(0, len(queries), chunk):
     q = queries[i0 : i0 + chunk]
-    _, nb = tree.query(pos[q], k=k)
-    same = np.einsum('nkj,nj->nk', nor[nb], nor[q]) > 0.5
+    nb = tree.query(pos[q], k=k, workers=-1)[1].astype(np.int32)
+    neighborhoods.append((nb, np.einsum('nkj,nj->nk', nor[nb], nor[q]) > 0.5))
+  # The signed distance of each distinct neighbor, computed once (neighborhoods overlap).
+  needed = np.zeros(len(pos), bool)
+  for nb, _ in neighborhoods:
+    needed[nb] = True
+  idx = np.flatnonzero(needed)
+  r = np.zeros(len(pos))
+  r[idx] = postfit_tools.signed_distances(pos[idx], *coarse)
+  values = []
+  for nb, same in neighborhoods:
     count = np.cumsum(same, axis=1)
-    idx, inverse = np.unique(nb, return_inverse=True)
-    r = postfit_tools.signed_distances(pos[idx], *coarse)[inverse.reshape(nb.shape)]
     small, big = same & (count <= kv), same & (count <= k_big)
+    rn = r[nb]
     values.append(
-        (r * small).sum(1) / np.maximum(small.sum(1), 1)
-        - (r * big).sum(1) / np.maximum(big.sum(1), 1)
+        (rn * small).sum(1) / np.maximum(small.sum(1), 1)
+        - (rn * big).sum(1) / np.maximum(big.sum(1), 1)
     )
   return float(1.4826 * np.median(np.abs(np.concatenate(values))))
 
@@ -179,11 +187,12 @@ def main():
     sys.exit(f'{mesh_path}: no faces')
   mesh = np.stack([mv['x'], mv['y'], mv['z']], 1)
   pos = pos.astype(np.float64)
-  spacing = float(np.median(scipy.spatial.cKDTree(pos).query(pos, k=2)[0][:, 1]))
+  tree = scipy.spatial.cKDTree(pos)
+  spacing = float(np.median(tree.query(pos, k=2, workers=-1)[0][:, 1]))
   n_p = len(pos) / len(mesh)
   coarse = coarse_mesh(mesh_path, len(pos))
   kappa_s = mesh_curvature(*coarse) * spacing
-  sigma_v = vertex_noise(pos, nor, coarse, max(1, round(n_p)))
+  sigma_v = vertex_noise(pos, nor, tree, coarse, max(1, round(n_p)))
   vspring = 0.302 * (sigma_v / spacing) ** 2 * kappa_s**-1.78
   if verbose:
     for label, value in [

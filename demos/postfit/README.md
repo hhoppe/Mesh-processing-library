@@ -250,6 +250,8 @@ All the data files, including the Postfit meshes (e.g., `nefertiti.postfit.ply`)
 page https://github.com/hhoppe/Mesh-processing-library/releases/tag/postfit-data.
 All thumbnails link to full-size images in this same directory;
 the small thumbnails link to signed-error maps.
+The script [`run_postfit_all.sh`](run_postfit_all.sh) downloads the data and reproduces all the results of this
+section, listing the crop and error scale of each model.
 
 Simulated scans:
 
@@ -300,31 +302,29 @@ estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply
 | eagle | 797k | 994k | 0.80 | 0.285 | 0.069 | 2.84 |
 | torso | 3.49M | 544k | 6.41 | 0.601 | 0.045 | 27.7 |
 
-Run times (in seconds of wall-clock time), on an AMD Ryzen 9 5900X (12 cores, 24 threads) under Ubuntu 26.04 in
-WSL, with this library built in release mode by clang 21.1 (`CONFIG=unix`) and the Windows executable of
-PoissonRecon 18.76 (followed by SurfaceTrimmer for the eagle):
+Run times in seconds (wall clock) of the four steps of the [Overview](#overview), on an AMD Ryzen 9 5900X
+(12 cores, 24 threads) under Ubuntu 26.04 in WSL, with this library built in release mode by clang 21.1
+(`CONFIG=unix`) and the Windows executable of PoissonRecon 18.76 (followed by SurfaceTrimmer for the eagle);
+Faces counts the PoissonRecon mesh, which postfit simplifies to half:
 
-| Model | Points | PoissonRecon | MeshToPm | `estimate_postfit_params.py` | `Meshfit -postfit` | Total |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| nefertiti | 100k | 43 | 1.6 | 13 | 13 | 71 |
-| washington | 100k | 23 | 1.9 | 13 | 15 | 54 |
-| fangyilid | 100k | 48 | 2.1 | 14 | 18 | 82 |
-| bunny | 362k | 8.1 | 2.6 | 25 | 16 | 52 |
-| eagle | 797k | 31 | 7.4 | 49 | 51 | 138 |
-| torso | 3.49M | 79 | 4.0 | 125 | 52 | 260 |
-
-Meshfit uses all the threads, whereas `estimate_postfit_params.py` runs mostly on one.
-
-The script [`run_postfit_all.sh`](run_postfit_all.sh) downloads the data and reproduces all these results, listing
-the crop and error scale of each model.
+| Model | Points | Faces | 1. PoissonRecon | 2. MeshToPm | 3. Estimate | 4. Meshfit | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| nefertiti | 100k | 907k | 43 | 1.6 | 4.1 | 13 | 62 |
+| washington | 100k | 1.06M | 23 | 1.9 | 4.3 | 15 | 45 |
+| fangyilid | 100k | 1.05M | 48 | 2.1 | 4.3 | 18 | 72 |
+| bunny | 362k | 1.38M | 8.1 | 2.6 | 5.8 | 16 | 32 |
+| eagle | 797k | 3.97M | 31 | 7.4 | 12 | 51 | 102 |
+| torso | 3.49M | 2.18M | 79 | 4.0 | 19 | 52 | 154 |
 
 ## Limitations
 
 - The spring weight of `estimate_postfit_params.py` was fitted to the visually best refits of simulated
   scans of three models.
-  With stronger simulated scan noise that masks the fine detail, the best weight can be up to 3 times
-  higher, especially for models with large smooth regions, where only smoothing still helps.
-  For the torso, whose noise is correlated over neighboring points, twice the default weight looks smoother.
+  For scans so noisy that the noise masks the fine detail, the estimated weight can be up to 3 times too
+  low, especially for models with large smooth regions; a larger `-vspring` then gives a smoother,
+  better-looking result.
+  For the torso, whose noise is correlated over neighboring points, the estimated weight is about 2 times
+  too low (see the torso with `-vspring 50` above).
 - Misregistered scans can leave thin creases along their seams (e.g., on the neck of the bunny).
 - Regions that the scans barely see, such as the recesses of the eyes and ears of Nefertiti, have few
   points, so the refit does not improve them.

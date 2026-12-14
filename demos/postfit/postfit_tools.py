@@ -112,7 +112,7 @@ def signed_distances(q, p, f, k=12, chunk=100_000):
   out = np.empty(len(q))
   for i0 in range(0, len(q), chunk):
     qq = q[i0 : i0 + chunk]
-    _, faces = tree.query(qq, k=k)
+    _, faces = tree.query(qq, k=k, workers=-1)
     rep = np.repeat(qq, k, axis=0)
     fl = faces.ravel()
     cp = closest_points_on_triangles(rep, p[f[fl, 0]], p[f[fl, 1]], p[f[fl, 2]])

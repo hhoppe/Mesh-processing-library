@@ -90,8 +90,7 @@ struct Selected {
   Vec2<float> yxio;       // Change in location of the button, miscellaneous scales.
   Vec2<float> yxfo;
   std::optional<SelectedVertex> selected_vertex;
-  Frame frel;                  // For !object_mode, change of axis transform.
-  std::optional<Point> pivot;  // Surface point under the cursor at the button press, in the frame of cob.
+  Frame frel;  // For !object_mode, change of axis transform.
 };
 extern Selected selected;
 
@@ -132,7 +131,7 @@ struct ObjectPoint {
   Point p;
   [[nodiscard]] Point world() const;
 };
-// The explicit orbit pivot, set with 'x' and cleared with 'X'; it overrides the surface point picked at each drag.
+// The explicit orbit pivot, set with 'x' and cleared with 'X'; without it, rotations are about the object center.
 extern std::optional<ObjectPoint> explicit_pivot;
 
 class object {
@@ -204,7 +203,10 @@ void KeysPressed(const string& keys);
 void Draw();
 void ShowInfo();
 void RecomputeSharpEdges(GMesh& mesh);
-void Dolly(const Vec2<float>& yxq, const Vector& vray = Vector(1.f, 0.f, 0.f));
+// Translate along the direction vray, expressed in the camera frame with vray[0] == 1; the depth of depth_point (in
+//  the frame of cob), else of the orbit pivot, scales the motion.
+void Dolly(const Vec2<float>& yxq, const Vector& vray = Vector(1.f, 0.f, 0.f),
+           const std::optional<Point>& depth_point = {});
 void update_lod();
 
 // G3dio

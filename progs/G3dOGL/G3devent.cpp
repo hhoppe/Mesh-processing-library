@@ -548,7 +548,7 @@ void reinit() {
   return {};
 }
 
-// Whether a press may pick the surface point under the cursor (see Selected::pivot).
+// Whether the surface point under the cursor may be picked as a pivot or a dolly depth reference.
 [[nodiscard]] bool can_pick_pivot() { return cob != obview && !viewmode && !editmode && !sizemode; }
 
 // Returns the surface point under the cursor, in the frame of cob.
@@ -593,14 +593,14 @@ E       toggle mesh edit mode                     a       set object visible
 S       size mode (translation resizes)  (left button sets hither/yonder)
 w       set eyeobject                             W       reset eyeobject to 0
 v       edit view offset                          V       reset view offset to null
-ORBIT PIVOT (left drag rotates about the explicit pivot, else the press surface, else the center):
+ORBIT PIVOT (left drag rotates about the explicit pivot, else the object center):
 x       set explicit pivot at cursor surface      X       clear explicit pivot
 A       pan to center pivot (or object center)    C       toggle center: centroid vs. origin
 FLIGHT MODES (toggles, mutually exclusive):
 f       fly                                       J       auto-rotate
 DISPLACEMENT MODES (mutually exclusive):
 p       position        m       motion            s       step            $       expo
-MOUSE BUTTON DRAG (the depth of the surface under the cursor scales pan and dolly motions):
+MOUSE BUTTON DRAG (the depth of the orbit pivot scales pan and dolly motions):
 left:           rotate (z-axis yaw & y-axis pitch) about the orbit pivot
 right:          pan (left/right/up/down translation)
 middle:         dolly (front/back translation)
@@ -1094,7 +1094,6 @@ void ButtonPressed(int butnum, bool pressed, bool shift, const Vec2<float>& yx) 
     }
     selected.frel = Frame::identity();
     if (!object_mode && cob != obview) select_frel();
-    selected.pivot = can_pick_pivot() ? pick_pivot(yx) : std::nullopt;
     if (ratemode == ERatemode::step)
       HB::redraw_now();
     else
@@ -1117,10 +1116,10 @@ void WheelTurned(float v) {
   const auto pointer = HB::get_pointer();
   const bool in_window = pointer && min(*pointer) >= 0.f && max(*pointer) <= 1.f;
   if (!sizemode && !editmode && !viewmode && tview.is_ident() && in_window) vray = HB::view_ray(*pointer);
-  // The depth of the surface point under the cursor scales the motion (unless a button drag has its own point).
-  if (!button_active) selected.pivot = in_window && can_pick_pivot() ? pick_pivot(*pointer) : std::nullopt;
+  // The depth of the surface point under the cursor scales the motion.
+  const std::optional<Point> depth_point = in_window && can_pick_pivot() ? pick_pivot(*pointer) : std::nullopt;
   const bool saved_object_mode = std::exchange(object_mode, true);
-  Dolly(V(yq, 0.f), vray);
+  Dolly(V(yq, 0.f), vray, depth_point);
   object_mode = saved_object_mode;
   HB::redraw_later();
 }

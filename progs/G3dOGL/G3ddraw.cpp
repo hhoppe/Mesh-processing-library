@@ -247,26 +247,18 @@ static void handle_sliders(bool show, float yq) {
   }
 }
 
-// The point, in the frame of cob, about which a left-button drag rotates.
-[[nodiscard]] static Point rotation_pivot() {
-  if (explicit_pivot) return explicit_pivot->world() * ~g_obs[cob].t();
-  if (selected.pivot && button_active == 1) return *selected.pivot;  // Not for auto-rotation ('J').
-  return g_obs[cob].center();
-}
-
-// The point, in the frame of cob, whose distance from the eye scales pans and dollies.
-[[nodiscard]] static Point depth_reference() {
-  if (selected.pivot) return *selected.pivot;
+// The orbit pivot in the frame of cob: the point about which rotations occur, and whose distance from the eye
+//  scales pans and dollies.
+[[nodiscard]] static Point orbit_pivot() {
   if (explicit_pivot) return explicit_pivot->world() * ~g_obs[cob].t();
   return g_obs[cob].center();
 }
 
-// Translate along the direction vray, expressed in the camera frame with vray[0] == 1.
-void Dolly(const Vec2<float>& yxq, const Vector& vray) {
+void Dolly(const Vec2<float>& yxq, const Vector& vray, const std::optional<Point>& depth_point) {
   Vector v = vray * (yxq[0] * ddistance);
   if (0) v[1] = yxq[1] * ddistance;  // Control y too (no).
   if (cob != obview) {
-    const Point pref = depth_reference() * g_obs[cob].t();
+    const Point pref = (depth_point ? *depth_point : orbit_pivot()) * g_obs[cob].t();
     float d = viewmode ? dist(tview.p(), Point(0.f, 0.f, 0.f)) : dist(g_obs[obview].t().p(), pref);
     // Off-axis, use the depth of the reference point, so that its depth plane zooms about the cursor as a 2D image
     //  would.
@@ -290,7 +282,7 @@ static void pan(const Vec2<float>& yxq) {
   Vector v(0.f, yxq[1] * ddistance, yxq[0] * ddistance);
   if (cob != obview) {
     float d = (viewmode ? dist(tview.p(), Point(0.f, 0.f, 0.f))
-                        : dist(g_obs[obview].t().p(), depth_reference() * g_obs[cob].t()));
+                        : dist(g_obs[obview].t().p(), orbit_pivot() * g_obs[cob].t()));
     d = max(d, .001f) * zoom * 2;
     v *= d;
   }
@@ -307,7 +299,7 @@ static void act_button1(const Vec2<float>& yxq) {
     // Applyq(Frame::rotation(2, yxq[1]) * Frame::rotation(1, -yxq[0]));
     const Vector axis(0.f, -yxq[0], yxq[1]);
     const Quaternion q(axis, mag(yxq));
-    Applyq(to_Frame(q), rotation_pivot());
+    Applyq(to_Frame(q), orbit_pivot());
   }
 }
 
@@ -721,17 +713,10 @@ static void show_cross() {
   HB::draw_segment(V(.5f + r, .5f - r), V(.5f - r, .5f + r));
 }
 
-// Draw the orbit pivot as an X inscribed in a circle: the explicit pivot, or else the surface point picked for a
-//  rotation drag.
+// Draw the explicit orbit pivot as an X inscribed in a circle.
 static void show_pivot() {
-  if (!info || cob == obview) return;
-  std::optional<Point> pivot;
-  if (explicit_pivot)
-    pivot = explicit_pivot->world();
-  else if (button_active == 1 && selected.pivot && !selected.shift && !globemode && !sizemode)
-    pivot = *selected.pivot * g_obs[cob].t();
-  if (!pivot) return;
-  const auto [_, xys] = HB::vdc_from_world(*pivot);
+  if (!info || cob == obview || !explicit_pivot) return;
+  const auto [_, xys] = HB::vdc_from_world(explicit_pivot->world());
   if (!xys) return;
   const Vec2<float> yx = xys->rev();
   const Vec2<float> radius = 7.f / convert<float>(HB::get_extents());

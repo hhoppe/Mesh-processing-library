@@ -605,7 +605,8 @@ The mouse/keyboard UI controls include:
  control-left:        dolly (control-left acts as the middle mouse button)
  control-shift-left:  dolly-zoom
  (mouse movements are with respect to current object; see '0-9' below)
- (the depth of the surface under the cursor scales pan and dolly movements)
+ (the depth of the orbit pivot scales pan and dolly movements;
+  for the wheel, the depth of the surface under the cursor)
 
  Important key strokes:
  ? : print complete list of keys
@@ -620,8 +621,7 @@ The mouse/keyboard UI controls include:
  j : jump to a default viewpoint
  J : automatically rotate object
  x : set the explicit orbit pivot at the surface under the cursor (shown as a circled X);
-     without it, a left drag rotates about the surface point under the cursor at the press,
-     or else about the object centroid (or origin; see 'C')
+     without it, a left drag rotates about the object centroid (or origin; see 'C')
  X : clear the explicit orbit pivot
  A : pan to bring the explicit orbit pivot (or the object center) to the window center
  D/: edit viewpoint filename

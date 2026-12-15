@@ -61,7 +61,7 @@ The commands run in `bash`, in a working directory of your choice, with the
 `PATH`, e.g.:
 ```bash
 repo=/path/to/Mesh-processing-library  # The root of your clone of this repository.
-export PATH="$repo/bin/unix:$repo/bin/msbuild:$repo/demos/postfit:$PATH"
+export PATH="$repo/bin/msbuild:$repo/bin/unix:$repo/demos/postfit:$PATH"
 ```
 
 Download the points, the PoissonRecon triangle mesh, the ground-truth mesh, and view parameters:

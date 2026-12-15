@@ -142,13 +142,13 @@ launch() {
   if ((k == 0)); then opts=("${winf[@]}"); elif ((k == n - 1)); then opts=("${winl[@]}"); fi
   if ((n == 1)); then set -- "$@" -key O; fi
   local x=$((x0 + k % nc * (ws + dx + sep))) y=$((y0 + k / nc * (ws + dy + sep)))
-  local env=()  # The first window waits for the GPU after each frame (see the usage text above).
-  if ((k == 0 && n > 1)); then env=(env "HW_GL_FINISH=${HW_GL_FINISH-1}"); fi
-  local cmd=("${env[@]}" "${g3d[@]}" "${ob[k]}" -geom ${ws}x${ws}+${x}+${y} "${opts[@]}" ${winx[k + 1]} "$@")
+  local cmd=("${g3d[@]}" "${ob[k]}" -geom ${ws}x${ws}+${x}+${y} "${opts[@]}" ${winx[k + 1]} "$@")
   if ((k == n - 1)); then
     "${cmd[@]}"
   else
-    "${cmd[@]}" | launch $((k + 1)) "$@"
+    # The first window waits for the GPU after each frame (see the usage text above).  The variable is not set using
+    #  the "env" program because under Cygwin its PATH search, unlike that of bash, would select a Linux executable.
+    { if ((k == 0)); then export HW_GL_FINISH=${HW_GL_FINISH-1}; fi; "${cmd[@]}"; } | launch $((k + 1)) "$@"
   fi
 }
 

@@ -77,6 +77,9 @@ $RECYCLE.BIN/
 *.asm
 *.gch
 
+# Python bytecode caches
+__pycache__/
+
 # My intermediate files
 built_*
 Makefile.dep

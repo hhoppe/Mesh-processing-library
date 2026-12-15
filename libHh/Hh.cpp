@@ -493,6 +493,27 @@ HH_PRINTF_ATTRIBUTE(1, 2) void showf(const char* format, ...) {
   details::show_cerr_and_debug(s);
 }
 
+// Returns true if the file descriptor is a terminal, including the pseudo-terminal of a Cygwin or MSYS2 shell.
+[[nodiscard]] static bool is_terminal(int fd) {
+  if (HH_POSIX(isatty)(fd)) return true;  // On _WIN32, isatty() often returns 64.
+#if defined(_WIN32)
+  // A Cygwin pseudo-terminal appears to a native program as a pipe, for which isatty() returns 0, but which has a
+  // name such as "\cygwin-e022582115c10879-pty0-to-master-nat".
+  HANDLE handle = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
+  if (GetFileType(handle) != FILE_TYPE_PIPE) return false;
+  struct {
+    FILE_NAME_INFO info;
+    wchar_t remainder[MAX_PATH];  // Space for the rest of info.FileName.
+  } buffer = {};
+  if (!GetFileInformationByHandleEx(handle, FileNameInfo, &buffer, sizeof(buffer))) return false;
+  // Copy the name because FileName is only 4-byte aligned, but wmemcmp() in the Windows SDK reads 8 bytes at a time.
+  const std::wstring name(buffer.info.FileName, buffer.info.FileNameLength / sizeof(wchar_t));
+  return (name.starts_with(L"\\cygwin-") || name.starts_with(L"\\msys-")) && name.contains(L"-pty");
+#else
+  return false;
+#endif
+}
+
 static bool isafile(int fd) {
 #if defined(_WIN32)
   assertx(fd >= 0);
@@ -517,22 +538,31 @@ static bool isafile(int fd) {
 //   app >file                          0       1       0       1       0       1       1       1
 //   app | app2                         0       1       0       0       0       1       1       1
 //   app 2>file                         1       0       0       0       1       1       1       0
+//   app 2>file | app2                  0       0       0       0       1       1       1       1
 //   app >&file                         0       0       1       1       1       0       1       1
-//   app |& app2                        0       0       1       0       0       0       1       1(*A)
+//   app |& app2                        0       0       1       0       0       0       1       0(*A)
 //   (app | app2) |& app3               0       0       0       0       0       1       1       1
 //   (app >file) |& app2                0       0       0       1       0       1       1       1
 //   (app >file) >&file2                0       0       0       1       1       1       1       1
-//   blaze run app                      0       0       0       0       0       0       1       1(*B)
 //
-// Difficulty: for Cygwin bash shell in _WIN32, we always see isatty1=0 and isatty2=0.
+// Difficulty: in a shell without a pseudo-terminal (e.g. "M-x shell" or "M-x compile" in Emacs on Windows), we always
+// see isatty1=0 and isatty2=0, so "app" is indistinguishable from "app |& app2".  We favor the more common "app", for
+// which showff() output would be a distraction; consequently, "app |& app2" omits that output (*A).
+//
+// If such shells no longer matter, two compromises can be removed:
+// - Let want_ff = !isatty1 in all cases, which gives the desired want_ff=1 for "app |& app2".  (Then, "app" run
+//   without a pseudo-terminal also writes the showff() output.)
+// - Let stdout_and_stderr_share_file_or_pipe() also detect a shared pipe on _WIN32; see the comment there.
 
 // Set by keep_diagnostics_out_of_stdout(), which must precede determine_stdout_stderr_needs().
 static bool g_keep_diagnostics_out_of_stdout = false;
 static bool g_stdout_stderr_needs_determined = false;
 
 // Returns true if stdout and stderr are the same regular file, pipe, or socket (e.g. "app >&file" or
-// "app 2>&1 | app2"), but not the same terminal or null device.  On _WIN32, only the same disk file is detected,
-// because all pipes look alike to GetFileInformationByHandle().
+// "app 2>&1 | app2"), but not the same terminal or null device.  On _WIN32, only the same disk file is detected.
+// Although GetFileInformationByHandle() also identifies a shared pipe (by its nFileIndexLow), in a shell without a
+// pseudo-terminal the command "app -toply" has such a shared pipe and must not be rejected.  If such shells no longer
+// matter, we could accept FILE_TYPE_PIPE too, if !is_terminal(1).
 static bool stdout_and_stderr_share_file_or_pipe() {
 #if defined(_WIN32)
   HANDLE handle1 = reinterpret_cast<HANDLE>(_get_osfhandle(1)), handle2 = reinterpret_cast<HANDLE>(_get_osfhandle(2));
@@ -571,7 +601,7 @@ void keep_diagnostics_out_of_stdout_if_arg(int argc, const char** argv, std::str
 static void determine_stdout_stderr_needs(bool& pneed_cout, bool& pneed_cerr, bool& pwant_ff) {
   g_stdout_stderr_needs_determined = true;
   bool need_cout, need_cerr, want_ff;
-  const bool isatty1 = !!HH_POSIX(isatty)(1), isatty2 = !!HH_POSIX(isatty)(2);  // _WIN32: isatty() often returns 64.
+  const bool isatty1 = is_terminal(1), isatty2 = is_terminal(2);
   bool same_cout_cerr;
   {
 #if defined(_WIN32)
@@ -592,13 +622,8 @@ static void determine_stdout_stderr_needs(bool& pneed_cout, bool& pneed_cerr, bo
   }
   need_cerr = true;
   need_cout = !same_cout_cerr;
-  if (0 && !isatty1 && !isatty2 && !isafile(0) && !isafile(1)) need_cout = false;  // 2017-02-22 for "blaze run" (*B).
-  if (same_cout_cerr) {
-    want_ff = isafile(1) || isatty1;
-    // On _WIN32, isatty1 is always false and we fail to set want_ff=1 for "app |& app2" (*A).
-  } else {
-    want_ff = isafile(1) || !isafile(2);
-  }
+  // If stdout and stderr share a pipe, it may be that of a shell without a pseudo-terminal (*A).
+  want_ff = same_cout_cerr ? isafile(1) : !isatty1;
   // The environment variable could be set in main() by my_setenv(), but it then also affects child processes.
   if (g_keep_diagnostics_out_of_stdout || getenv_bool("NO_DIAGNOSTICS_IN_STDOUT")) {
     need_cout = false;

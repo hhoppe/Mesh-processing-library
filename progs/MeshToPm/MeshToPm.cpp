@@ -295,7 +295,7 @@ int main(int argc, const char** argv) {
   const bool last_arg_is_simplify = last_arg.size() >= 5 && std::string_view("-simplify").starts_with(last_arg);
   // '-toply' may appear anywhere, yet it determines whether an earlier '-simplify' records the progressive mesh.
   toply = ranges::any_of(argv_view, [](std::string_view arg) { return arg == "-toply"; });
-  keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-toply");
+  if (toply) keep_diagnostics_out_of_stdout();
   bool toply_flag = false;  // (The flag is recognized by args, but toply is already set from argv.)
   ParseArgs args(argc, argv);
   HH_ARGSC("A mesh (.m or .ply, possibly .gz) is read from stdin or first arg.  Subsequent options are:");
@@ -331,7 +331,7 @@ int main(int argc, const char** argv) {
   const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
   RFile fi(filename);
   GMeshInput input(fi());  // Just to read the header; we actually read into `WorkMesh mesh` below.
-  showdf("%s", args.header().c_str());
+  showff("%s", args.header().c_str());
   Timer timer("MeshToPm", Timer::EMode::always);
   {
     HH_TIMER("_readmesh");

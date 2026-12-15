@@ -179,8 +179,6 @@ inline void assign_vertex(GMesh& mesh, MatrixView<Vertex> verts, const Vec2<int>
 }
 
 void do_tomesh() {
-  showff("%s", g_parseargs->header().c_str());
-
   assertx(image.zsize() == (elevation && !rg_elev ? 1 : 3));
   beg_yx = twice(0);
   Vec2<int> end_yx1 = image.dims();
@@ -261,6 +259,7 @@ void do_tomesh() {
     string str;
     for (Face f : mesh.faces()) mesh.set_string(f, csform(str, "block=\"x%dy%d\"", bxnum, bynum));
   }
+  hh_clean_up();
   mesh.write(std::cout);
   std::cout.flush();
   nooutput = true;
@@ -3398,7 +3397,12 @@ void do_resamplemesh(Args& args) {
 }  // namespace
 
 int main(int argc, const char** argv) {
-  my_setenv("NO_DIAGNOSTICS_IN_STDOUT", "1");
+  // Keep the diagnostics out of stdout if it may receive an image, rather than a mesh or A3d stream.  (We do not call
+  // keep_diagnostics_out_of_stdout(), because it would reject commands like "Filterimage image.png -stat 2>&1 | app".)
+  const bool outputs_text = ranges::any_of(CArrayView<const char*>(argv, argc), [](std::string_view arg) {
+    return contains(V<std::string_view>("-tomesh", "-contour", "-mcontours", "-poisson", "-resamplemesh"), arg);
+  });
+  if (!outputs_text) my_setenv("NO_DIAGNOSTICS_IN_STDOUT", "1");
   ParseArgs args(argc, argv);
   HH_ARGSC("(Image coordinates: (x = 0, y = 0) at (left, top).)");
   HH_ARGSC("An image is read from stdin or first arg except with the following arguments:");
@@ -3541,6 +3545,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(tofmp, "f.fmp : output (X, Y, Z) binary floating-point");
   const string arg0 = args.num() ? args.peek_string() : "";
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
+  showff("%s", args.header().c_str());
   const bool from_other = contains(
       V<std::string_view>("-nostdin", "-create", "-as_fit", "-as_cropsides", "-assemble", "-fromtxt", "-invideo"),
       arg0);

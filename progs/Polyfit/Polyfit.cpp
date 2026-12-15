@@ -696,7 +696,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(verb, "i : verbosity level (1=avg, 2=more, 3=lots, 4=huge)");
   {
     HH_TIMER("Polyfit");
-    showdf("%s", args.header().c_str());
+    showff("%s", args.header().c_str());
     args.parse();
     perhaps_initialize();
     analyze_poly(0, "FINAL");

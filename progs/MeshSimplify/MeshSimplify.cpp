@@ -5012,7 +5012,7 @@ int main(int argc, const char** argv) {
   const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
   RFile fi(filename);
   GMeshInput input(fi());
-  showdf("%s", args.header().c_str());
+  showff("%s", args.header().c_str());
   Timer timer("MeshSimplify", Timer::EMode::always);
   {
     HH_TIMER("_readmesh");

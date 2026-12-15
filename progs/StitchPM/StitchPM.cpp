@@ -21,7 +21,7 @@ PMesh pmesh;
 string g_header;  // Printed by show_header(), after the comments of the first input.
 
 void show_header() {
-  if (g_header != "") showdf("%s", g_header.c_str()), g_header = "";
+  if (g_header != "") showff("%s", g_header.c_str()), g_header = "";
 }
 
 void read_pms() {

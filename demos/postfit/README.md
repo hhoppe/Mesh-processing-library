@@ -29,9 +29,10 @@ For the simulated scans, whose ground truth is known, we quantify accuracy:
 2. Visually, using the structural similarity (SSIM) between the shown shaded rendering and a
    rendering of the ground-truth surface.
 
-The large geometric gain for the fangyi lid comes mostly from regions that no scan saw (mainly the inside of
-the rim on the underside of the lid), where the PoissonRecon surface strays far from the truth; the SSIM,
-measured over the view shown, which consists mostly of regions seen by the scans, is also much improved.
+The large geometric gain for the second example (`fangyilid`) comes mostly from regions that no scan saw
+(mainly the inside of the rim on the underside of the lid), where the PoissonRecon surface strays far from
+the truth; the SSIM, measured over the view shown, which consists mostly of regions seen by the scans, is also
+much improved.
 
 ## Overview
 
@@ -105,24 +106,24 @@ Meshfit -fi nefertiti.points.ply -mf nefertiti.half.ply $params -postfit -toply 
 G3dOGL nefertiti.postfit.ply -st nefertiti.s3d -key DmDb
 ```
 
-Compare both surfaces with the ground truth, geometrically (`PSNR` of the distances and `nPSNR` of the
+Compare both surfaces with the ground truth geometrically (`PSNR` of the distances and `nPSNR` of the
 normals):
 ```bash
 G3dOGL nefertiti.truth.ply -st nefertiti.s3d -key DmDb
 for f in poisson postfit; do
   MeshDistance -mfile nefertiti.truth.ply -mfile nefertiti.$f.ply -distance 2>&1 | grep PSNR
-done  # PSNR=66.2 nPSNR=21.5 (poisson); PSNR=65.4 nPSNR=22.0 (postfit)
+done  # PSNR=66.2 nPSNR=21.5 (poisson); PSNR=65.4 nPSNR=22.0 (postfit).
 ```
 
-and visually, by saving the renderings and measuring the SSIM of a close-up (`x0,y0,x1,y1` as fractions of the
-image) with the script [`postfit_tools.py`](postfit_tools.py):
+Also compare visually, by saving the renderings and measuring the SSIM of a close-up
+with the script [`postfit_tools.py`](postfit_tools.py):
 ```bash
 for f in truth poisson postfit; do
   G3D_IMAGE=nefertiti.$f.png G3dOGL nefertiti.$f.ply -st nefertiti.s3d -key DmDb -geom 2000x2000
 done
 for f in poisson postfit; do
-  postfit_tools.py ssim nefertiti.truth.png nefertiti.$f.png .39,.38,.735,.75
-done  # 0.6563 (poisson); 0.8541 (postfit)
+  postfit_tools.py ssim nefertiti.truth.png nefertiti.$f.png .39,.38,.735,.75  # Close-up crop x0,y0,x1,y1.
+done  # 0.6563 (poisson); 0.8541 (postfit).
 ```
 
 | Ground truth | PoissonRecon | Postfit |

@@ -334,13 +334,13 @@ double get_evspr() {
 // During fgfit, the face data normals are frozen at their initial values, so that the energy of the normal springs
 // is a smooth (quadratic) function of the vertex positions; otherwise it jumps whenever a point projects onto another
 // face, which makes the line searches fail.
-std::optional<Map<Face, Vector>> g_frozen_face_nor;
+Map<Face, Vector> g_frozen_face_nor;
 
 // Returns the sum of the normals of the points projecting onto face f (with vertices va), omitting those of points
 // whose normal opposes the face normal, which typically come from the other side of a thin structure.
 Vector face_data_normal(Face f, CArrayView<Vertex> va) {
-  if (g_frozen_face_nor) {
-    const Vector* pnor = g_frozen_face_nor->find_ptr(f);
+  if (!g_frozen_face_nor.empty()) {
+    const Vector* pnor = g_frozen_face_nor.find_ptr(f);
     return pnor ? *pnor : Vector(0.f, 0.f, 0.f);
   }
   Vector sum(0.f, 0.f, 0.f);
@@ -355,7 +355,7 @@ Vector face_data_normal(Face f, CArrayView<Vertex> va) {
 template <typename Func> void for_nspring_edges(Func func) {
   InlinedArray<Vertex, 4> va;
   for (Face f : mesh.faces()) {
-    if (g_frozen_face_nor ? !g_frozen_face_nor->contains(f) : f_setpts(f).empty()) continue;
+    if (g_frozen_face_nor.empty() ? f_setpts(f).empty() : !g_frozen_face_nor.contains(f)) continue;
     va.clear();
     for (Vertex v : mesh.vertices(f)) va.push(v);
     Vector nor = face_data_normal(f, va);
@@ -385,11 +385,11 @@ double get_eespr() {
 
 // During fgfit, the vertex normals of the split vertex springs are frozen at their initial values, so that their
 // energy is a quadratic function of the vertex positions.  Outside of fgfit, they are those of the current mesh.
-std::optional<Map<Vertex, Vector>> g_frozen_vertex_nor;
+Map<Vertex, Vector> g_frozen_vertex_nor;
 
 // Returns the normal of v for the split vertex springs: the normalized sum of its area-weighted face normals.
 [[nodiscard]] Vector split_spring_normal(Vertex v) {
-  if (g_frozen_vertex_nor) return g_frozen_vertex_nor->get(v);
+  if (!g_frozen_vertex_nor.empty()) return g_frozen_vertex_nor.get(v);
   Vector sum(0.f, 0.f, 0.f);
   for (Face f : mesh.faces(v)) {
     const Vec3<Point> triangle = mesh.triangle_points(f);
@@ -1040,7 +1040,7 @@ void do_fgfit(Args& args) {
   };
   if (nspring) {
     // The points already project onto faces (from perhaps_initialize()), so face_data_normal() computes the current
-    // face data normals here.  Outside of fgfit, g_frozen_face_nor is unset, and the normal-spring energy reported by
+    // face data normals here.  Outside of fgfit, g_frozen_face_nor is empty, and the normal-spring energy reported by
     // analyze_mesh() is computed from the current projections.
     Map<Face, Vector> frozen;
     InlinedArray<Vertex, 4> va;
@@ -1081,8 +1081,8 @@ void do_fgfit(Args& args) {
       mesh.record_changes(nullptr);
     });
   assertw(opt.solve());
-  g_frozen_face_nor.reset();
-  g_frozen_vertex_nor.reset();
+  g_frozen_face_nor.clear();
+  g_frozen_vertex_nor.clear();
   mesh.record_changes(os);
   if (0) eval_grad.unpack_vertices();  // Unnecessary because _x was the last state evaluated using EvalGrad::feval().
   if (verb >= 2) show_energies("end    ");

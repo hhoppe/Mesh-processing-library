@@ -36,6 +36,7 @@ bool vertexpts = false;
 bool unitcube0 = false;
 bool unitdiag0 = true;
 bool maxerror = false;
+bool flat = false;  // For the subsequently read meshes, use face normals (as in flat shading) for the normal error.
 
 Array<GMesh> meshes;  // Meshes to compare.
 Frame xform;          // Space -> "small" unit cube around all meshes.
@@ -61,7 +62,12 @@ void do_mfile(Args& args) {
       {
         Vector& a = c_normal(c);
         Face f = mesh.corner_face(c);
-        a = vnors.is_unique() ? vnors.unique_nor() : vnors.face_nor(f);
+        if (flat) {
+          a = get_normal_dir(mesh.triangle_points(f));
+          (void)a.normalize();  // A degenerate face keeps a zero normal.
+        } else {
+          a = vnors.is_unique() ? vnors.unique_nor() : vnors.face_nor(f);
+        }
       }
     }
   }
@@ -211,6 +217,7 @@ void compute_mesh_distance(GMesh& mesh_s, const GMesh& mesh_d, PStats& pastats) 
 void do_distance() {
   HH_TIMER("_distance");
   assertx(meshes.num() == 2);
+  if (vertexpts) assertx(!flat);  // A vertex has no face normal.
   int maxnfaces = 0;
   for_int(imesh, 2) {
     assertx(meshes[imesh].num_faces());
@@ -240,6 +247,7 @@ void do_distance() {
 int main(int argc, const char** argv) {
   ParseArgs args(argc, argv);
   HH_ARGSD(mfile, "filename : read a mesh file");
+  HH_ARGSP(flat, "bool : use face normals of subsequent -mfile meshes");
   HH_ARGSP(bothdir, "bool : also compute dist(mesh2, mesh1)");
   HH_ARGSP(nptfac, "fac : random points samples");
   HH_ARGSP(vertexpts, "bool : also project vertices");

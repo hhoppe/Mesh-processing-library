@@ -128,10 +128,17 @@ DataPts pt;
 
 float spring = 0.f;
 float spbf = 1.f;
-// The vertex springs and normal springs below are only used in fgfit.
+// The vertex springs, split vertex springs, and normal springs below are only used in fgfit.
 // A vertex spring, on mag2(v - average(neighbors of v)), penalizes bending rather than size; on the boundary, the
 // neighbors are the two adjacent boundary vertices.
 float vspring = 0.f;
+// The split vertex springs divide the vector h = v - average(neighbors of v) of a vertex spring into its component
+// along the vertex normal n, which measures bending, and its tangential remainder, which measures the parameterization:
+// bspring * dot(n, h)^2 + tspring * (mag2(h) - dot(n, h)^2).  With bspring == tspring, this is a vertex spring of that
+// weight.  A smaller tspring lets the vertices slide along the surface to fit sharper detail, but if it is too small
+// (bspring / 16 on two surface reconstructions, Dec 2026), the surface folds.
+float bspring = 0.f;
+float tspring = 0.f;
 float outlierlayer = 5.f;  // In -postfit, remove the points beyond this many local layer thicknesses (0: none).
 // A normal spring, on each edge of a face, penalizes the component of the edge along the sum s of the normals of the
 // points projecting onto the face: mag(s) * dot(normalized(s), edge)^2.  It is a spring along the data normal only.
@@ -376,8 +383,35 @@ double get_eespr() {
   return sum;
 }
 
-// The energy of the edge springs and of the vertex and normal springs (the latter two only used in fgfit).
-double get_espr() { return get_eespr() + get_evspr() + get_enspr(); }
+// During fgfit, the vertex normals of the split vertex springs are frozen at their initial values, so that their
+// energy is a quadratic function of the vertex positions.  Outside of fgfit, they are those of the current mesh.
+std::optional<Map<Vertex, Vector>> g_frozen_vertex_nor;
+
+// Returns the normal of v for the split vertex springs: the normalized sum of its area-weighted face normals.
+[[nodiscard]] Vector split_spring_normal(Vertex v) {
+  if (g_frozen_vertex_nor) return g_frozen_vertex_nor->get(v);
+  Vector sum(0.f, 0.f, 0.f);
+  for (Face f : mesh.faces(v)) {
+    const Vec3<Point> triangle = mesh.triangle_points(f);
+    sum += cross(triangle[0], triangle[1], triangle[2]);
+  }
+  (void)sum.normalize();  // A degenerate neighborhood keeps a zero normal, which makes its spring purely tangential.
+  return sum;
+}
+
+// The energy of the split vertex springs, tspring * mag2(h) + (bspring - tspring) * dot(n, h)^2.
+[[nodiscard]] double get_estspr() {
+  if (!bspring && !tspring) return 0.;
+  double sum = 0.;
+  for (Vertex v : mesh.vertices()) {
+    const Vector h = vspring_vector(v).first;
+    sum += tspring * mag2(h) + (bspring - tspring) * square(dot(split_spring_normal(v), h));
+  }
+  return sum;
+}
+
+// The energy of the edge springs and of the other springs (which are only used in fgfit).
+double get_espr() { return get_eespr() + get_evspr() + get_estspr() + get_enspr(); }
 
 double get_edih() {
   if (dihfac == 0.f) return 0.f;
@@ -662,9 +696,9 @@ void do_filename(Args& args) {
 
 void perhaps_initialize() {
   assertx(pt.co.num() && !mesh.empty());
-  assertw(spring > 0 || vspring > 0);  // Just warn the user.
-  if (nspring) assertx(pt.nor.num());  // The normal springs require point normals.
-  if (pt.cmf[0]) return;               // Already initialized.
+  assertw(spring > 0 || vspring > 0 || bspring > 0);  // Just warn the user.
+  if (nspring) assertx(pt.nor.num());                 // The normal springs require point normals.
+  if (pt.cmf[0]) return;                              // Already initialized.
   compute_xform();
   initial_projection();
 }
@@ -861,8 +895,8 @@ void do_fgfit(Args& args) {
   assertx(pt.co.num() && !mesh.empty());
   if (verb >= 2) showdf("\n");
   if (verb >= 1)
-    showdf("Beginning fgfit, %d iterations, spr=%g vspr=%g nspr=%g dihfac=%g\n", niter, spring, vspring, nspring,
-           dihfac);
+    showdf("Beginning fgfit, %d iterations, spr=%g vspr=%g bspr=%g tspr=%g nspr=%g dihfac=%g\n", niter, spring,
+           vspring, bspring, tspring, nspring, dihfac);
   // Evaluation objective for nonlinear optimization; see k_fgfit_scale.
   struct EvalGrad {
     // Maps original coordinates to those seen by the optimizer.
@@ -978,6 +1012,18 @@ void do_fgfit(Args& args) {
           for_vspring_neighbors(v, [&](Vertex w) { add_grad(w, vd_neighbor); });
         }
       }
+      // D estspr.  As for evspr, with the gradient 2 * (tspring * h + (bspring - tspring) * dot(n, h) * n) with
+      // respect to h, where the vertex normals n are frozen.
+      if (bspring || tspring) {
+        for (Vertex v : mesh.vertices()) {
+          const auto [h, fac] = vspring_vector(v);
+          const Vector nor = split_spring_normal(v);
+          const Vector vd = (h * tspring + nor * ((bspring - tspring) * dot(nor, h))) * 2.f;
+          add_grad(v, vd);
+          const Vector vd_neighbor = vd * -fac;
+          for_vspring_neighbors(v, [&](Vertex w) { add_grad(w, vd_neighbor); });
+        }
+      }
       // D enspr.  The face data normals are treated as constant.
       if (nspring) {
         for_nspring_edges([&](Vertex v1, Vertex v2, float d, float w, const Vector& nor) {
@@ -1006,6 +1052,12 @@ void do_fgfit(Args& args) {
     }
     g_frozen_face_nor = std::move(frozen);
   }
+  if (bspring || tspring) {
+    assertx(!have_quads);
+    Map<Vertex, Vector> frozen;
+    for (Vertex v : mesh.vertices()) frozen.enter(v, split_spring_normal(v));
+    g_frozen_vertex_nor = std::move(frozen);
+  }
   EvalGrad eval_grad;
   eval_grad._niter = niter;
   if (getenv_string("NLOPT_DEBUG") == "") my_setenv("NLOPT_DEBUG", "1");
@@ -1030,6 +1082,7 @@ void do_fgfit(Args& args) {
     });
   assertw(opt.solve());
   g_frozen_face_nor.reset();
+  g_frozen_vertex_nor.reset();
   mesh.record_changes(os);
   if (0) eval_grad.unpack_vertices();  // Unnecessary because _x was the last state evaluated using EvalGrad::feval().
   if (verb >= 2) show_energies("end    ");
@@ -1904,6 +1957,8 @@ int main(int argc, const char** argv) {
   HH_ARGSC("", ":");
   HH_ARGSP(spring, "tension : set spring constant");
   HH_ARGSP(vspring, "tension : set vertex spring constant (fgfit only)");
+  HH_ARGSP(bspring, "w : bending part of vertex spring (fgfit only)");
+  HH_ARGSP(tspring, "w : tangential part of vertex spring (fgfit only)");
   HH_ARGSP(nspring, "tension : set normal spring constant (fgfit only)");
   HH_ARGSP(dihfac, "val : set edge dihedral energy factor");
   HH_ARGSP(dihpower, "pow : set edge dihedral energy exponent");

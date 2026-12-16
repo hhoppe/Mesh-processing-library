@@ -64,7 +64,7 @@ void do_mfile(Args& args) {
         Face f = mesh.corner_face(c);
         if (flat) {
           a = get_normal_dir(mesh.triangle_points(f));
-          (void)a.normalize();  // A degenerate face keeps a zero normal.
+          a.normalize();  // A degenerate face keeps a zero normal.
         } else {
           a = vnors.is_unique() ? vnors.unique_nor() : vnors.face_nor(f);
         }

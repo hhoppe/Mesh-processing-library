@@ -705,7 +705,8 @@ PlyMesh GMesh::to_ply() const {
   // Order the wedges by wid, or else by vertex and then order of creation.
   Array<int> order(range(wedges.num()));
   sort(order, [&](int w1, int w2) {
-    const Wedge &wedge1 = wedges[w1], &wedge2 = wedges[w2];
+    const Wedge& wedge1 = wedges[w1];
+    const Wedge& wedge2 = wedges[w2];
     if (!use_wids && wedge1.vertex != wedge2.vertex) return wedge1.vertex < wedge2.vertex;
     if (wedge1.order != wedge2.order) return wedge1.order < wedge2.order;
     return w1 < w2;

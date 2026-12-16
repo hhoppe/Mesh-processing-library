@@ -12,7 +12,8 @@ namespace {
 bool same_vertices(const A3dElem& el1, const A3dElem& el2) {
   if (el1.type() != el2.type() || el1.num() != el2.num()) return false;
   for_int(i, el1.num()) {
-    const A3dVertex &v1 = el1[i], &v2 = el2[i];
+    const A3dVertex& v1 = el1[i];
+    const A3dVertex& v2 = el2[i];
     if (v1.p != v2.p || v1.n != v2.n || v1.c.d != v2.c.d || v1.c.s != v2.c.s || v1.c.g != v2.c.g) return false;
   }
   return true;

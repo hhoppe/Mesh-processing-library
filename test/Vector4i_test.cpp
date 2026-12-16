@@ -34,7 +34,7 @@ void test_consistency() {
       num_min_max += vmin[c] != min(a[c], b[c]) || vmax[c] != max(a[c], b[c]);
       num_bits += vand[c] != (a[c] & b[c]) || vor[c] != (a[c] | b[c]) || vxor[c] != (a[c] ^ b[c]);
       num_shift += vshl[c] != a[c] * (1 << n) || vshr[c] != (a[c] >> n);  // Arithmetic right shift.
-      num_unary += neg[c] != -a[c] || vabs[c] != std::abs(a[c]);
+      num_unary += neg[c] != -a[c] || vabs[c] != abs(a[c]);
     }
   }
   SHOW(num_arith, num_scalar, num_min_max, num_bits, num_shift, num_unary);

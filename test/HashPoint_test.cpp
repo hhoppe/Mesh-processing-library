@@ -47,7 +47,7 @@ int main() {
       Point p = points[i];
       for_int(c, 3) {
         const int nulps = int(random.get_unsigned(7)) - 3;  // Perturb each coordinate by up to 3 ulps.
-        for_int(j, std::abs(nulps)) p[c] = std::nextafter(p[c], nulps > 0 ? 2.f : -2.f);
+        for_int(j, abs(nulps)) p[c] = std::nextafter(p[c], nulps > 0 ? 2.f : -2.f);
       }
       assertx(hp.enter(p) == i);
     }

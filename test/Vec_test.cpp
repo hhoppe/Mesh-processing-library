@@ -533,7 +533,7 @@ int main() {
     // Floating-point functions, with arguments that give exact results.
     assertx(mag(V(3.f, 4.f)) == 5.f && dist(V(1.f, 1.f), V(4.f, 5.f)) == 5.f && mag(V(0., 2.)) == 2.);
     const Vec2<float> n = normalized(V(3.f, 4.f));
-    assertx(std::abs(n[0] - .6f) < 1e-6f && std::abs(n[1] - .8f) < 1e-6f && is_unit(n));
+    assertx(abs(n[0] - .6f) < 1e-6f && abs(n[1] - .8f) < 1e-6f && is_unit(n));
     assertx(!is_unit(V(1.f, 1.f)) && is_unit(V(0.f, 0.f, 1.f)));
     const Vec2<float> nf = fast_normalized(V(0.f, 2.f));
     assertx(nf == V(0.f, 1.f));

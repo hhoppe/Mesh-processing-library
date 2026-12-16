@@ -64,8 +64,8 @@ void test_consistency() {
       num_scalar += sum_f[c] != a[c] + f || diff_f[c] != a[c] - f || prod_f[c] != a[c] * f || prod_f2[c] != f * a[c];
       num_min_max += vmin[c] != min(a[c], b[c]) || vmax[c] != max(a[c], b[c]);
       num_neg += neg[c] != -a[c];
-      num_abs += vabs[c] != std::abs(a[c]) || std::signbit(vabs[c]);
-      num_sqrt += vsqrt[c] != std::sqrt(std::abs(a[c]));
+      num_abs += vabs[c] != abs(a[c]) || std::signbit(vabs[c]);
+      num_sqrt += vsqrt[c] != std::sqrt(abs(a[c]));
     }
   }
   SHOW(num_add, num_sub, num_scalar, num_min_max, num_neg, num_abs, num_sqrt);

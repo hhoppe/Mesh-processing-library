@@ -262,7 +262,7 @@ void Dolly(const Vec2<float>& yxq, const Vector& vray, const std::optional<Point
     float d = viewmode ? dist(tview.p(), Point(0.f, 0.f, 0.f)) : dist(g_obs[obview].t().p(), pref);
     // Off-axis, use the depth of the reference point, so that its depth plane zooms about the cursor as a 2D image
     //  would.
-    if (vray != Vector(1.f, 0.f, 0.f)) d = std::abs((pref * ~g_obs[obview].t())[0]);
+    if (vray != Vector(1.f, 0.f, 0.f)) d = abs((pref * ~g_obs[obview].t())[0]);
     d = max(d, .001f) * 2;
     v *= d;
   }

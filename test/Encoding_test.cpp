@@ -124,8 +124,8 @@ int main() {
     enc.print();
     SHOW(enc.huffman_cost());  // The code lengths are 1, 2, and 2 bits for 2 occurrences of each symbol.
     const float expected_entropy = float(6. * std::log2(3.));
-    assertx(std::abs(enc.entropy() - expected_entropy) < 1e-5f);
-    assertx(std::abs(enc.norm_entropy() - expected_entropy / 6.f) < 1e-6f);
+    assertx(abs(enc.entropy() - expected_entropy) < 1e-5f);
+    assertx(abs(enc.norm_entropy() - expected_entropy / 6.f) < 1e-6f);
     SHOW(std::round(enc.entropy() * 1e4f) / 1e4f);
   }
   {

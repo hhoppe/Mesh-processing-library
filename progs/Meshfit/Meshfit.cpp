@@ -395,7 +395,7 @@ Map<Vertex, Vector> g_frozen_vertex_nor;
     const Vec3<Point> triangle = mesh.triangle_points(f);
     sum += cross(triangle[0], triangle[1], triangle[2]);
   }
-  (void)sum.normalize();  // A degenerate neighborhood keeps a zero normal, which makes its spring purely tangential.
+  sum.normalize();  // A degenerate neighborhood keeps a zero normal, which makes its spring purely tangential.
   return sum;
 }
 

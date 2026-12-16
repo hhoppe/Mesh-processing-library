@@ -22,7 +22,8 @@ bool same_floats(CArrayView<float> a1, CArrayView<float> a2) {
 bool same_keys(CArrayView<PlyMesh::Key> keys1, CArrayView<PlyMesh::Key> keys2) {
   if (keys1.num() != keys2.num()) return false;
   for_int(i, keys1.num()) {
-    const PlyMesh::Key &k1 = keys1[i], &k2 = keys2[i];
+    const PlyMesh::Key& k1 = keys1[i];
+    const PlyMesh::Key& k2 = keys2[i];
     if (k1.name != k2.name || k1.dim != k2.dim || !same_floats(k1.values, k2.values)) return false;
   }
   return true;

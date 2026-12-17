@@ -778,7 +778,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
   }
   double min_rssa = BIGFLOAT;
   int min_ii = -1;
-  Point min_new_point;
+  Point min_new_point{};
   Array<PmWedgeAttrib> min_ar_wi;
   const bool keep_global =
       options.keepglobalv && ((mesh._vflags[ec.v1] | mesh._vflags[ec.v2]) & WorkMesh::k_vflag_global);

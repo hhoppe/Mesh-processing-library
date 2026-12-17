@@ -313,6 +313,19 @@ MeshToPm demos/data/bunny.orig.m -norfac 0 -nfaces 20000 -presimplify -simplify 
 - allows bad dihedral angles as a last resort,
 - (implicitly) continues simplifying, and finally writes the progressive mesh.
 
+When simplifying without recording a progressive mesh, the option `-fit 1` greatly improves the accuracy, by placing
+each merged vertex at the position that minimizes the quadric and by fitting its normals, for example:
+```shell
+MeshToPm demos/data/bunny.orig.m -fit 1 -nfaces 5000 -toply >bunny.nf5000.ply
+```
+The result is similar to that of `MeshSimplify demos/data/bunny.orig.m -nfaces 5000 -minqem -fit_normals 1 -simplify`
+but is computed 2 to 3 times faster.
+If a smooth surface is to be viewed with flat shading, `-norfac .002 -facenorfac .005` additionally reduces the error
+of the face normals, rather than only that of the interpolated vertex normals.
+Both `-norfac` and `-facenorfac` assume that any creases are represented in the mesh, either as sharp edges (e.g.,
+marked using `Filtermesh -angle 35 -mark`) or by different corner normals on their two sides; otherwise, use
+`-norfac 0`.
+
 A progressive <em>outer hull</em>, whose every level of detail encloses the original mesh, is created using:
 ```shell
 bin/mesh_to_pm demos/data/bunny.orig.m -hull -minvolume >bunny.outer_hull.pm

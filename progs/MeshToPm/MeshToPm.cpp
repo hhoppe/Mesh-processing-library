@@ -123,6 +123,11 @@ void perhaps_start_recording() {
 void simplify_mesh() {
   if (options.min_chart_bnd_vertices) assertx(options.strict_sharp >= 2);
   if (options.minaps && !mesh._has_uv) assertnever("'-minaps' requires uv coordinates");
+  if (options.fit) {
+    if (recorder.started) assertnever("'-fit' is not supported when recording a progressive mesh; use '-presimplify'");
+    if (options.minaps) assertnever("'-fit' is incompatible with '-minaps'");
+    if (options.strict_sharp >= 2) assertnever("'-fit' is incompatible with '-strict_sharp 2'");
+  }
   if (options.strict_sharp == 2) {  // As in MeshSimplify's optimize().
     for_int(f, mesh._faces.num()) {
       if (!mesh.face_alive(f)) continue;
@@ -233,6 +238,8 @@ void simplify_mesh() {
       // With half-edge collapses, the faces of vs that are not adjacent to vt are unchanged, so only the neighbors
       // of vt (including vs) are marked.
       vertex_changed[config.vt] = true;
+      if (options.fit)
+        for (const auto [vv, ff] : mesh.ccw_vertices(config.vs, config.fl)) vertex_changed[vv] = true;
       for (const auto [vv, ff] : mesh.ccw_vertices(config.vt, config.fl)) vertex_changed[vv] = true;
       collapse(mesh, config, recorder);
       num_collapsed++;
@@ -304,11 +311,13 @@ int main(int argc, const char** argv) {
   HH_ARGSD(simplify, ": simplify (until nfaces/nvertices, or no legal collapse); implied at end");
   HH_ARGSD(presimplify, ": simplify without recording (before '-simplify')");
   HH_ARGSC("", ":");
+  HH_ARGSP_O(fit, "bool : fit positions, normals (-presimplify/-toply)");
   HH_ARGSP_O(colfac, "f : weight of color (fraction of diam.)");
   HH_ARGSP_O(norfac, "f : weight of normals (fraction of diam.)");
+  HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (.005)");
   HH_ARGSP_O(bndfac, "f : weight to encourage boundary simpl. (1e10)");
-  HH_ARGSP_O(neptfac, "f : weight of sharp and boundary edges (1)");
-  HH_ARGSP_O(trishapeafac, "f : weight on tri aspect ratio times area");
+  HH_ARGSP_O(neptfac, "f : weight of sharp and boundary edges");
+  HH_ARGSP_O(trishapeafac, "f : weight on tri aspect ratio times area (10)");
   HH_ARGSP_O(maxvalence, "val : prevent ecols creating verts > valence");
   HH_ARGSF_O(dihallow, ": allow bad dihedral as last resort");
   HH_ARGSP_O(strict_sharp, "i : preserve topology of discont. curves");

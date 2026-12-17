@@ -69,6 +69,7 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder& recorder) {
   const int vs = config.vs, vt = config.vt, vl = config.vl, vr = config.vr, fl = config.fl, fr = config.fr;
   assertx(config.ii == 2);
   const bool record = recorder.started;
+  if (record) assertx(config.new_point == mesh._vertices[vs].attrib.point);
   // The faces around fl and fr: fa across (vt, vl), fb across (vs, vl), fc across (vt, vr), fd across (vs, vr).
   const int fa = mesh.face_across(fl, vt, vl), fb = mesh.face_across(fl, vs, vl);
   const int fc = mesh.face_across(fr, vt, vr), fd = mesh.face_across(fr, vs, vr);
@@ -131,6 +132,7 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder& recorder) {
   // is transferred to vs, after which a face could have two corners whose wedges refer to vs.
   const int rotation_fl = mesh.get_jvf(vs, fl), rotation_fr = fr >= 0 ? mesh.get_jvf(vs, fr) : 0;
   // Perform the collapse.
+  mesh._vertices[vs].attrib.point = config.new_point;
   for (const auto& [c, w] : config.corner_wedges) mesh._faces[c / 3].wedges[c % 3] = w;
   for (const auto& [w, wa] : config.wedge_attribs) mesh._wedges[w].attrib = wa;
   for (const auto& [c, w] : config.corner_wedges)

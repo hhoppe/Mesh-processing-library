@@ -211,13 +211,20 @@ int find_nwid(const NewMeshNei& nn, MCorner c) {
   assertnever("");
 }
 
-// The attributes of the new wedges when the vertex at position ii (2: v1, 0: v2) is kept, as MeshSimplify's
-// update_initial_wi() computes them.
+// The attributes of the new wedges when the new vertex is near v1 (ii == 2), v2 (ii == 0), or the midpoint (ii == 1),
+// as MeshSimplify's update_initial_wi() computes them.
 Array<PmWedgeAttrib> initial_wedge_attribs(const WorkMesh& mesh, const EdgeContext& ec, const NewMeshNei& nn, int ii) {
-  assertx(ii == 0 || ii == 2);
+  assertx(ii >= 0 && ii <= 2);
   const auto attrib = [&](MCorner c) -> const PmWedgeAttrib& { return mesh._wedges[mesh.corner_wedge(c)].attrib; };
-  const auto interp_wi = [&](MCorner c1, MCorner c2) -> const PmWedgeAttrib& {
-    return ii == 2 ? attrib(c1) : attrib(c2);
+  const auto interp_wi = [&](MCorner c1, MCorner c2) {
+    if (ii != 1) return ii == 2 ? attrib(c1) : attrib(c2);
+    const PmWedgeAttrib& a1 = attrib(c1);
+    const PmWedgeAttrib& a2 = attrib(c2);
+    PmWedgeAttrib a;
+    a.normal = ok_normalized(a1.normal + a2.normal);  // A zero normal is rejected later.
+    a.rgb = interp(a1.rgb, a2.rgb);
+    a.uv = interp(a1.uv, a2.uv);
+    return a;
   };
   Array<PmWedgeAttrib> ar_wi;
   for (const int rwid : nn.ar_rwid_v1) ar_wi.push(mesh._wedges[rwid].attrib);
@@ -447,6 +454,105 @@ QemVector qem_vector(const Point& p, const PmWedgeAttrib& wa, float cfac, float 
   return v;
 }
 
+// A weighted sum of squared linear functions (face quadrics and squared distances to planes) of the unknown position x
+// of the new vertex and the unknown attributes of its wedges, to be minimized over both.  For any fixed x, the best
+// attributes are linear functions of x; substituting them leaves a quadratic function of x alone, whose minimum is the
+// solution of a 3x3 linear system.  An optional linear constraint on x (to preserve volume) reuses the same 3x3
+// matrix.  The coordinates are relative to an origin near x, for accuracy.
+class FitSystem {
+ public:
+  FitSystem(const Vec3<double>& origin, int num_wedges) : _origin(origin), _wedges(num_wedges) {}
+  void add_face_quadric(const FaceQuadric& q, double weight, int nwid) {
+    const Vec3<double> p0 = q.p0 - _origin;
+    add_row(q.nor, dot(q.nor, p0), weight);
+    if (!q.nattrib) return;
+    Wedge& wedge = _wedges[nwid];
+    assertx(!wedge.nattrib || wedge.nattrib == q.nattrib);
+    wedge.nattrib = q.nattrib;
+    wedge.weight += weight;
+    // On the face plane, attribute k at position x is the linear function "value + dot(gradient, x)"; add the squared
+    // difference between the attribute of the new vertex and this function.
+    for_int(k, q.nattrib) {
+      const Vec3<double>& gradient = q.gradients[k];
+      const double value = q.s0[k] - dot(gradient, p0);
+      add_row(gradient, -value, weight);
+      wedge.gradients[k] += gradient * weight;
+      wedge.values[k] += value * weight;
+    }
+  }
+  void add_plane(const Vec3<double>& nor, double d) { add_row(nor, -(d + dot(nor, _origin)), 1.); }
+  // Add weight * mag2(a - dot(a, ref) * ref), where a is the area vector of the triangle (p1, p2, position).
+  void add_normal_deviation(const Vec3<double>& ref, const Vec3<double>& p1, const Vec3<double>& p2, double weight) {
+    // Form an orthonormal basis (t1, t2) of the plane orthogonal to the unit vector ref.
+    const Vec3<double> t1 = ok_normalized(cross(ref, abs(ref[0]) < .7 ? V(1., 0., 0.) : V(0., 1., 0.)));
+    const Vec3<double> t2 = cross(ref, t1);
+    for (const Vec3<double>& t : {t1, t2}) {  // Here, dot(t, a) == dot(cross(t, p2 - p1), position - p1).
+      const Vec3<double> u = cross(t, p2 - p1);
+      add_row(u, dot(u, p1 - _origin), weight);
+    }
+  }
+  void eliminate_attributes() {  // After adding the face quadrics, and before solve().
+    for (Wedge& wedge : _wedges) {
+      for_int(k, wedge.nattrib) {
+        wedge.gradients[k] /= wedge.weight;
+        wedge.values[k] /= wedge.weight;
+        add_row(wedge.gradients[k], -wedge.values[k], -wedge.weight);
+      }
+    }
+  }
+  // Compute the minimizer, subject to dot(constraint_nor, position) == constraint_value if constraint_nor is nonzero.
+  void solve(const Vec3<double>& constraint_nor, double constraint_value) {
+    // In a flat neighborhood, the position within the surface is undetermined; a weak attraction to the origin selects
+    // it.
+    const double attraction = k_attraction * (_diag[0] + _diag[1] + _diag[2]);
+    const double a = _diag[0] + attraction, b = _diag[1] + attraction, c = _diag[2] + attraction;
+    const double d = _offdiag[0], e = _offdiag[1], f = _offdiag[2];
+    const Vec3<double> row0(b * c - e * e, f * e - d * c, d * e - b * f);  // The adjugate matrix.
+    const Vec3<double> row1(row0[1], a * c - f * f, d * f - a * e);
+    const Vec3<double> row2(row0[2], row1[2], a * b - d * d);
+    const double det = a * row0[0] + d * row0[1] + f * row0[2];
+    _x = Vec3<double>(0., 0., 0.);
+    if (!(det > 0.)) return;  // All the faces are degenerate.
+    const auto apply_inverse = [&](const Vec3<double>& v) {
+      return Vec3<double>(dot(row0, v), dot(row1, v), dot(row2, v)) / det;
+    };
+    _x = apply_inverse(_rhs);
+    if (is_zero(constraint_nor)) return;
+    const Vec3<double> u = apply_inverse(constraint_nor);
+    _x -= u * ((dot(constraint_nor, _x + _origin) - constraint_value) / dot(constraint_nor, u));
+  }
+  [[nodiscard]] Point position() const { return convert<float>(_x + _origin); }
+  [[nodiscard]] double attribute(int nwid, int k) const {
+    const Wedge& wedge = _wedges[nwid];
+    assertx(k < wedge.nattrib);
+    return wedge.values[k] + dot(wedge.gradients[k], _x);
+  }
+  [[nodiscard]] bool has_attributes(int nwid) const { return _wedges[nwid].nattrib > 0; }
+
+ private:
+  static constexpr double k_attraction = 1e-6;
+  struct Wedge {
+    int nattrib{0};
+    double weight{0.};
+    Vec<Vec3<double>, 6> gradients{ntimes<6>(Vec3<double>(0., 0., 0.))};  // Sums, then means.
+    Vec<double, 6> values{ntimes<6>(0.)};
+  };
+  Vec3<double> _origin;
+  Vec3<double> _diag{0., 0., 0.};     // The diagonal of the symmetric 3x3 matrix.
+  Vec3<double> _offdiag{0., 0., 0.};  // Its elements (0, 1), (1, 2), and (2, 0).
+  Vec3<double> _rhs{0., 0., 0.};
+  Vec3<double> _x{0., 0., 0.};
+  InlinedArray<Wedge, 2> _wedges;
+
+  void add_row(const Vec3<double>& u, double value, double weight) {  // Add weight * (dot(u, x) - value)^2.
+    for_int(c, 3) {
+      _diag[c] += weight * u[c] * u[c];
+      _offdiag[c] += weight * u[c] * u[mod3(c + 1)];
+      _rhs[c] += weight * u[c] * value;
+    }
+  }
+};
+
 // Returns the smallest dihedral angle cosine in the would-be neighborhood of newp with ring va (in which va[0] is
 // repeated at the end if the ring is closed), as MeshSimplify's min_local_dihedral() computes it.
 float min_local_dihedral(const WorkMesh& mesh, CArrayView<int> va, const Point& newp) {
@@ -649,80 +755,166 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
       }
     }
   }
+  // For the term of facenorfac: each old face, whose area is inherited by a ring face (or if the old face is removed,
+  // half by each of two ring faces), and which refers to the original surface through its stored corner normals.
+  struct OldFace {
+    Vector ref;     // The normalized mean of the corner normals.
+    double weight;  // Proportional to the inherited area.
+    int i;          // Index of the ring face.
+  };
+  InlinedArray<OldFace, 32> old_faces;
+  if (options.facenorfac) {
+    const double fac = square(double(options.facenorfac) * options.diam) / square(double(k_frac_diam) * options.diam);
+    const auto add_old_face = [&](int f, int i, double share) {
+      Vector ref(0.f, 0.f, 0.f);
+      for_int(j, 3) ref += mesh._wedges[mesh._faces[f].wedges[j]].attrib.normal;
+      if (ref.normalize()) old_faces.push({ref, fac * share * mag(get_normal_dir(mesh.face_points(f))), i});
+    };
+    for_int(i, nn.ar_corners.num()) add_old_face(nn.ar_corners[i][2].f, i, 1.);
+    for (const auto& [f, vo] : {std::pair{ec.f1, ec.vo1}, std::pair{ec.f2, ec.vo2}}) {
+      if (f < 0) continue;
+      for_int(i, nn.ar_corners.num()) if (nn.va[i] == vo || nn.va[i + 1] == vo) add_old_face(f, i, .5);
+    }
+  }
   double min_rssa = BIGFLOAT;
   int min_ii = -1;
+  Point min_new_point;
   Array<PmWedgeAttrib> min_ar_wi;
-  for (const int ii : {0, 2}) {
-    // The "-minii2" restrictions of MeshSimplify, to avoid crease and corner migration.
-    if (ec.is_boundary()) {
-      if (ii != 2) continue;
-      // Reject if the next edge ccw in f1, (v2, vo1), is also a boundary edge.
-      if (mesh._fnei[ec.f1].faces[mod3(e.j + 1)] == AWMesh::k_undefined) continue;
-    } else {
-      if (mesh.is_boundary_vertex(ec.v1) && ii != 2) continue;
-      if (mesh.is_boundary_vertex(ec.v2) && ii != 0) continue;
-    }
-    if (options.keepglobalv && ii != 2 && (mesh._vflags[ec.v1] & WorkMesh::k_vflag_global)) continue;
-    if (options.keepglobalv && ii != 0 && (mesh._vflags[ec.v2] & WorkMesh::k_vflag_global)) continue;
-    {
-      // If only one vertex is on a sharp edge (or, for a sharp edge, is a corner), it is kept.
+  const bool keep_global =
+      options.keepglobalv && ((mesh._vflags[ec.v1] | mesh._vflags[ec.v2]) & WorkMesh::k_vflag_global);
+  const bool fit = options.fit && !keep_global;
+  if (fit) assertx(!options.minaps && options.strict_sharp < 2);
+  for (int ii : {0, 2}) {
+    Point new_point = point(ii == 2 ? ec.v1 : ec.v2);
+    Array<PmWedgeAttrib> ar_wi;
+    if (fit) {
+      if (ii == 2) break;  // The optimum is the only candidate.
+      FitSystem system((convert<double>(point(ec.v1)) + convert<double>(point(ec.v2))) * .5, nn.ar_rwid_v1.num());
+      for (const auto& [q, nwid] : face_quadrics) system.add_face_quadric(q.first, q.second, nwid);
+      for (const auto& [nor, d] : sharp_planes) system.add_plane(nor, d);
+      // Preserve the volume, i.e., sum_f dot(area normal of f, position - point of f) == 0 over the faces about v1 or
+      // v2.
+      Vec3<double> volume_nor(0., 0., 0.);
+      double volume_value = 0., sum_area = 0.;
+      const auto add_volume = [&](int f) {
+        const Vec3<Point> triangle = mesh.face_points(f);
+        const Vec3<double> nor = convert<double>(get_normal_dir(triangle));
+        volume_nor += nor;
+        volume_value += dot(nor, convert<double>(triangle[0]));
+        sum_area += mag(nor);
+      };
+      for (const Vec3<MCorner>& corners : nn.ar_corners) add_volume(corners[2].f);
+      for (const int f : {ec.f1, ec.f2})
+        if (f >= 0) add_volume(f);
+      if (mag(volume_nor) < 1e-3 * sum_area) volume_nor = Vec3<double>(0., 0., 0.);  // Ill-defined.
+      system.eliminate_attributes();
+      if (!options.facenorfac) {
+        system.solve(volume_nor, volume_value);
+      } else {
+        // Minimize the sum of the quadric and the face-normal term, which depends mostly on the motion along the
+        // surface normal, so the volume is not preserved.  The term is linearized at the minimizer of the quadric;
+        // more iterations do not improve the results.
+        const Vec3<double> unconstrained(0., 0., 0.);
+        system.solve(unconstrained, 0.);
+        const Point p = system.position();
+        for (const OldFace& old_face : old_faces) {
+          const Point& p1 = point(nn.va[old_face.i]);
+          const Point& p2 = point(nn.va[old_face.i + 1]);
+          const double area2 = mag2(convert<double>(cross(p1, p2, p)));
+          if (!area2) continue;
+          system.add_normal_deviation(convert<double>(old_face.ref), convert<double>(p1), convert<double>(p2),
+                                      old_face.weight / area2);
+        }
+        system.solve(unconstrained, 0.);
+      }
+      new_point = system.position();
+      // The attributes other than normals are those of the nearest of v1, v2, and the midpoint, or if only one of v1
+      // and v2 is on a sharp edge (or, for a sharp edge, is a corner), those of that vertex.
       const int min_nse = e_sharp ? 3 : 1;
       const bool v1_kept = v1nse >= min_nse, v2_kept = v2nse >= min_nse;
-      if (v1_kept && !v2_kept && ii < 2) continue;
-      if (v2_kept && !v1_kept && ii > 0) continue;
-    }
-    if (options.strict_sharp >= 2) {  // Chart-compliant, as in MeshSimplify's try_ecol().
-      const int tv1 = ii == 2 ? ec.v1 : ec.v2, tv2 = ii == 2 ? ec.v2 : ec.v1;  // Here tv1 is kept and tv2 is lost.
-      const auto matid = [&](int f) { return mesh._faces[f].attrib.matid; };
-      const bool ok = [&] {
-        if (options.min_chart_bnd_vertices) {
-          assertx(options.chart_num_boundary_vertices);
-          for (const int chart : charts_with_boundary_vertex(mesh, tv2))
-            if ((*options.chart_num_boundary_vertices)[chart] <= options.min_chart_bnd_vertices) return false;
+      const Vector v12 = point(ec.v2) - point(ec.v1);
+      const float t = dot(new_point - point(ec.v1), v12) / max(mag2(v12), 1e-30f);
+      ii = v1_kept && !v2_kept ? 2 : v2_kept && !v1_kept ? 0 : t < .2f ? 2 : t > .8f ? 0 : 1;
+      ar_wi = initial_wedge_attribs(mesh, ec, nn, ii);
+      if (nfac) {
+        const int k0 = cfac ? 3 : 0;
+        for_int(i, ar_wi.num()) {
+          if (!system.has_attributes(i)) continue;
+          for_int(c, 3) ar_wi[i].normal[c] = float(system.attribute(i, k0 + c) / nfac);
+          ar_wi[i].normal.normalize();  // A zero normal is rejected later.
         }
-        for (const int f : {ec.f1, ec.f2}) {
-          if (f < 0) continue;
-          const int vv = f == ec.f1 ? ec.vo1 : ec.vo2;
-          const int fc = mesh.face_across(f, tv2, vv);
-          if (fc < 0) return false;  // The edge (tv2, vv) is a boundary.
-          assertx(matid(fc) == matid(f));
-          int vvv = -1;  // The third vertex of face fc = (tv2, vv, vvv).
-          for_int(j, 3) if (const int v = mesh.vertex(fc, j); v != tv2 && v != vv) vvv = v;
-          const Vec3<int> fnei =
-              V(mesh.face_across(fc, tv2, vvv), mesh.face_across(fc, vv, vvv), mesh.face_across(f, tv1, vv));
-          if (!strict_mat_neighbors(mesh, fc, fnei)) return false;
-        }
-        InlinedArray<int, 16> v1mats;  // The materials adjacent to tv1.
-        for (const int f : mesh.ccw_faces(tv1, mesh._someface[tv1]))
-          if (!contains(v1mats, matid(f))) v1mats.push(matid(f));
-        // Check whether any other vertex around tv2 is on the same chart boundary as tv1.
-        for (const auto [v, ff] : mesh.ccw_vertices(tv2, mesh._someface[tv2])) {
-          if (v == tv1 || v == ec.vo1 || v == ec.vo2) continue;
-          // The faces on the two sides of edge (tv2, v).
-          const int fa = ff, fb = mesh.face_across(ff, tv2, v);
-          const int imat = matid(fa);
-          if (fb >= 0 && matid(fb) == imat) {
-            for (const int f : mesh.ccw_faces(v, ff))
-              if (matid(f) != imat && contains(v1mats, matid(f))) return false;
+      }
+    } else {
+      // The "-minii2" restrictions of MeshSimplify, to avoid crease and corner migration.
+      if (ec.is_boundary()) {
+        if (ii != 2) continue;
+        // Reject if the next edge ccw in f1, (v2, vo1), is also a boundary edge.
+        if (mesh._fnei[ec.f1].faces[mod3(e.j + 1)] == AWMesh::k_undefined) continue;
+      } else {
+        if (mesh.is_boundary_vertex(ec.v1) && ii != 2) continue;
+        if (mesh.is_boundary_vertex(ec.v2) && ii != 0) continue;
+      }
+      if (options.keepglobalv && ii != 2 && (mesh._vflags[ec.v1] & WorkMesh::k_vflag_global)) continue;
+      if (options.keepglobalv && ii != 0 && (mesh._vflags[ec.v2] & WorkMesh::k_vflag_global)) continue;
+      {
+        // If only one vertex is on a sharp edge (or, for a sharp edge, is a corner), it is kept.
+        const int min_nse = e_sharp ? 3 : 1;
+        const bool v1_kept = v1nse >= min_nse, v2_kept = v2nse >= min_nse;
+        if (v1_kept && !v2_kept && ii < 2) continue;
+        if (v2_kept && !v1_kept && ii > 0) continue;
+      }
+      if (options.strict_sharp >= 2) {  // Chart-compliant, as in MeshSimplify's try_ecol().
+        const int tv1 = ii == 2 ? ec.v1 : ec.v2, tv2 = ii == 2 ? ec.v2 : ec.v1;  // Here tv1 is kept and tv2 is lost.
+        const auto matid = [&](int f) { return mesh._faces[f].attrib.matid; };
+        const bool ok = [&] {
+          if (options.min_chart_bnd_vertices) {
+            assertx(options.chart_num_boundary_vertices);
+            for (const int chart : charts_with_boundary_vertex(mesh, tv2))
+              if ((*options.chart_num_boundary_vertices)[chart] <= options.min_chart_bnd_vertices) return false;
           }
-        }
-        return true;
-      }();
-      if (!ok) continue;
+          for (const int f : {ec.f1, ec.f2}) {
+            if (f < 0) continue;
+            const int vv = f == ec.f1 ? ec.vo1 : ec.vo2;
+            const int fc = mesh.face_across(f, tv2, vv);
+            if (fc < 0) return false;  // The edge (tv2, vv) is a boundary.
+            assertx(matid(fc) == matid(f));
+            int vvv = -1;  // The third vertex of face fc = (tv2, vv, vvv).
+            for_int(j, 3) if (const int v = mesh.vertex(fc, j); v != tv2 && v != vv) vvv = v;
+            const Vec3<int> fnei =
+                V(mesh.face_across(fc, tv2, vvv), mesh.face_across(fc, vv, vvv), mesh.face_across(f, tv1, vv));
+            if (!strict_mat_neighbors(mesh, fc, fnei)) return false;
+          }
+          InlinedArray<int, 16> v1mats;  // The materials adjacent to tv1.
+          for (const int f : mesh.ccw_faces(tv1, mesh._someface[tv1]))
+            if (!contains(v1mats, matid(f))) v1mats.push(matid(f));
+          // Check whether any other vertex around tv2 is on the same chart boundary as tv1.
+          for (const auto [v, ff] : mesh.ccw_vertices(tv2, mesh._someface[tv2])) {
+            if (v == tv1 || v == ec.vo1 || v == ec.vo2) continue;
+            // The faces on the two sides of edge (tv2, v).
+            const int fa = ff, fb = mesh.face_across(ff, tv2, v);
+            const int imat = matid(fa);
+            if (fb >= 0 && matid(fb) == imat) {
+              for (const int f : mesh.ccw_faces(v, ff))
+                if (matid(f) != imat && contains(v1mats, matid(f))) return false;
+            }
+          }
+          return true;
+        }();
+        if (!ok) continue;
+      }
+      ar_wi = initial_wedge_attribs(mesh, ec, nn, ii);
     }
-    Array<PmWedgeAttrib> ar_wi = initial_wedge_attribs(mesh, ec, nn, ii);
-    const Point& newp = point(ii == 2 ? ec.v1 : ec.v2);
     float dihpenalty = 0.f;
     {  // As MeshSimplify's dihedral_penalty().
       bool bad = false;
-      const float diha = min_local_dihedral(mesh, nn.va, newp);
+      const float diha = min_local_dihedral(mesh, nn.va, new_point);
       assertx(std::isfinite(diha));
       bad = diha < k_gmindih && diha < dihb();
       if (!bad)
         bad = ranges::any_of(nn.ar_corners, [&](const Vec3<MCorner>& corners) {
           const Point& p0 = point(mesh.corner_vertex(corners[0]));
           const Point& p1 = point(mesh.corner_vertex(corners[1]));
-          return is_sliver(p0, p1, newp) && !is_sliver(p0, p1, point(mesh.corner_vertex(corners[2])));
+          return is_sliver(p0, p1, new_point) && !is_sliver(p0, p1, point(mesh.corner_vertex(corners[2])));
         });
       if (bad) {
         if (!options.dihallow) continue;
@@ -736,15 +928,19 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
     }
     for (const auto& [q, nwid] : face_quadrics) {
       const double weight = q.second;
-      rssa += weight * q.first.evaluate(qem_vector(newp, ar_wi[nwid], cfac, nfac));
+      rssa += weight * q.first.evaluate(qem_vector(new_point, ar_wi[nwid], cfac, nfac));
     }
-    for (const auto& [nor, d] : sharp_planes) rssa += square(dot(nor, convert<double>(newp)) + d);
+    for (const auto& [nor, d] : sharp_planes) rssa += square(dot(nor, convert<double>(new_point)) + d);
+    for (const OldFace& old_face : old_faces) {
+      const Vector nor = ok_normalized(cross(point(nn.va[old_face.i]), point(nn.va[old_face.i + 1]), new_point));
+      rssa += old_face.weight * mag2(nor - old_face.ref);
+    }
     rssa = max(rssa, 0.);
     if (options.trishapeafac) {
       for_int(i, nn.va.num() - 1) {
         const Point& p0 = point(nn.va[i]);
         const Point& p1 = point(nn.va[i + 1]);
-        rssa += options.trishapeafac * aspect_ratio(p0, p1, newp) * std::sqrt(area2(p0, p1, newp));
+        rssa += options.trishapeafac * aspect_ratio(p0, p1, new_point) * std::sqrt(area2(p0, p1, new_point));
       }
     }
     if (options.bndfac) {
@@ -767,6 +963,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
     if (rssa < min_rssa) {
       min_rssa = rssa;
       min_ii = ii;
+      min_new_point = new_point;
       min_ar_wi = std::move(ar_wi);
     }
   }
@@ -774,7 +971,10 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
   EcolResult result;
   result.cost = max(float(min_rssa) + 1e-10f, 1e-20f);  // As offset_cost and smallcost in MeshSimplify.
   EcolConfig& config = result.config;
-  const bool bswap = min_ii == 0;  // With "-minii2", the kept vertex becomes vs.
+  config.new_point = min_new_point;
+  // With "-minii2", the kept vertex becomes vs.  With a new position, either vertex may be kept, but vs, vt, and vl
+  // must be in ccw order in an existing face, which excludes swapping a boundary edge.
+  const bool bswap = min_ii == 0 && !ec.is_boundary();
   config.vs = bswap ? ec.v2 : ec.v1;
   config.vt = bswap ? ec.v1 : ec.v2;
   config.vl = bswap ? ec.vo2 : ec.vo1;

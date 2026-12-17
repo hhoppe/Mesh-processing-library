@@ -11,6 +11,7 @@ namespace hh {
 struct EcolOptions {
   float colfac{.1f};              // Weight of color in the quadric (fraction of the diameter).
   float norfac{.02f};             // Weight of normals in the quadric (fraction of the diameter).
+  float facenorfac{0.f};          // Weight of the face normals, for flat shading (fraction of the diameter).
   float bndfac{0.f};              // Encourage boundary edge removal.
   float neptfac{1.f};             // Weight of the planes through sharp and boundary edges.
   float trishapeafac{0.f};        // Penalize the aspect ratio of triangles times area.
@@ -19,6 +20,7 @@ struct EcolOptions {
   int min_chart_bnd_vertices{0};  // With strict_sharp 2, keep at least this number of boundary vertices per chart.
   bool dihallow{false};           // Penalize but allow bad dihedral angles.
   bool keepglobalv{false};        // Do not remove vertices tagged global.
+  bool fit{false};                // Optimize the position and the normals of the kept vertex (not recordable).
   bool minaps{false};             // Use appearance-preserving simplification instead of the quadric error metric.
   float aps_bnd_fac{3.f};         // With minaps, the factor on the displacement of a removed boundary vertex.
   // Set by the program with min_chart_bnd_vertices: the number of boundary vertices of each chart (material).
@@ -26,9 +28,10 @@ struct EcolOptions {
   float diam{0.f};  // Set by the program: the largest side of the bounding box of the original mesh.
 };
 
-// A legal half-edge collapse: the vertex vt merges into vs, which keeps its position.
+// A legal edge collapse: the vertex vt merges into vs.
 struct EcolConfig {
-  int ii{2};                           // As in Vsplit; always 2 (the position of vs is kept).
+  Point new_point;                     // New position of vs; same as its old position unless "fit".
+  int ii{2};                           // As in Vsplit; always 2 (a recorded collapse keeps the position of vs).
   int vs{-1}, vt{-1}, vl{-1}, vr{-1};  // Here vr == -1 on a boundary edge.
   int fl{-1}, fr{-1};                  // fl = (vs, vt, vl); fr = (vs, vr, vt), or -1 on a boundary edge.
   // The new wedge of each corner (3 * f + j) of the faces adjacent to vs or vt other than fl and fr, as assigned by
@@ -43,7 +46,8 @@ struct EcolResult {
   EcolConfig config;     // Defined if cost < BIGFLOAT.
 };
 
-// Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom".
+// Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom", or if options.fit, with
+// "-minqem -fit_normals 1".
 [[nodiscard]] EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& options);
 
 // The hh99 quadric of the face with corner vectors p0, p1, p2 (in R^n, n = 3, 6, or 9: a position followed by

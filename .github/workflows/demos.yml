@@ -1,7 +1,8 @@
 # Build all programs and run the demos: create their results, check these against reference statistics, and run
 # the viewing demos without showing any window; run the examples of progs/README.md, checking the statistics of
 # their screenshots; and recreate the README images, checking theirs.  This is slow, so it runs nightly and on
-# demand, not on every push.
+# demand, not on every push.  The macOS job also treats compiler warnings as errors and runs the unit tests, as
+# ci.yml does on the other platforms.
 name: Demos
 
 on:
@@ -51,6 +52,7 @@ jobs:
             os: ubuntu-26.04
           - name: macos-demos
             os: macos-26
+            make_args: PEDANTIC=1 ignore_compile_warnings=0
     steps:
       - uses: actions/checkout@v7
 
@@ -63,6 +65,7 @@ jobs:
           sudo apt-get install -y make clang libgl-dev libx11-dev libjpeg-dev libpng-dev zlib1g-dev \
             ffmpeg xvfb libgl1-mesa-dri xfonts-base
 
+      # XQuartz provides the X11 headers and libraries in /opt/X11, and ffmpeg provides image I/O (see make/README.md).
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: brew install --cask xquartz && brew install ffmpeg
@@ -89,9 +92,11 @@ jobs:
           fi
           echo DISPLAY=:99 >>"$GITHUB_ENV"
 
+      # The option -k reports the failures of all directories in one run.
+      # The macOS /bin/bash (version 3.2) does not support '|&'.
       - name: Build
         id: build
-        run: make -j"$(getconf _NPROCESSORS_ONLN)" progs 2>&1 | tee build.log
+        run: make -k -j"$(getconf _NPROCESSORS_ONLN)" ${{ matrix.make_args }} progs 2>&1 | tee build.log
 
       - name: Create and check the demo results
         run: make -k -j"$(getconf _NPROCESSORS_ONLN)" -C demos create check 2>&1 | tee demos.log
@@ -117,6 +122,22 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .github/scripts/create_readme_images --check readme_images 2>&1 | tee images.log
 
+      # These macOS steps are last so that a failing unit test does not prevent the demos from running.
+      - name: Run the unit tests (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.build.outcome == 'success' }}
+        run: |
+          status=0
+          make -k -j"$(getconf _NPROCESSORS_ONLN)" ${{ matrix.make_args }} test 2>&1 | tee test.log || status=$?
+          shopt -s nullglob
+          for f in test/*.diff; do echo "== $f"; cat "$f"; done
+          exit $status
+
+      # Warnings that -Werror does not cover (e.g., from the linker) also count as failures.
+      - name: Check the build and test logs for warnings (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.build.outcome == 'success' }}
+        run: |
+          if grep -n -i -E 'warning|error' build.log test.log; then exit 1; fi
+
       - name: Upload results and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -130,6 +151,8 @@ jobs:
             !readme_examples/screenshots/*.tile.png
             readme_images/
             demos/results/
+            test/*.diff
+            test/*.ou
           if-no-files-found: ignore
 
   # GitHub disables the schedule of a workflow after 60 days without repository activity; re-enabling the

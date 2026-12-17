@@ -1,6 +1,7 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "libHh/MeshSearch.h"
 
+#include "libHh/Bbox.h"
 #include "libHh/GeomOp.h"
 #include "libHh/RangeOp.h"
 #include "libHh/Stat.h"
@@ -174,25 +175,15 @@ void gnomonic_search_bary(const Point& p, const GMesh& mesh, Face& f, Bary& bary
 
 }  // namespace
 
-MeshSearch::MeshSearch(const GMesh& mesh, Options options) : _mesh(mesh), _options(std::move(options)) {
+MeshSearch::MeshSearch(const GMesh& mesh, Options options) : _mesh(mesh), _options(std::move(options)), _bvh(mesh) {
   if (getenv_bool("NO_LOCAL_PROJECT")) {
     Warning("MeshSearch NO_LOCAL_PROJECT");
     _options.allow_local_project = false;
   }
-  HH_STIMER("__meshsearch_build");
-  if (!_options.bbox)
-    _options.bbox.emplace(_mesh.vertices() | views::transform([&](Vertex v) { return _mesh.point(v); }));
-  _xform = _options.bbox->get_frame_to_small_cube();
-  _trianglefaces.reserve(mesh.num_faces());
-  for (Face f : _mesh.faces()) {
-    Vec3<Point> triangle = mesh.triangle_points(f);
-    for_int(i, 3) triangle[i] *= _xform;
-    _trianglefaces.push({triangle, f});
+  if (_options.allow_local_project) {
+    const Bbox bbox{_mesh.vertices() | views::transform([&](Vertex v) { return _mesh.point(v); })};
+    _local_scale = bbox.get_frame_to_small_cube()[0, 0];
   }
-  int gridn = int(sqrt(_mesh.num_faces() * .02f) * _options.gridn_factor);  // Was .05f.
-  if (_options.allow_local_project) gridn /= 2;
-  gridn = clamp(gridn, 10, Spatial::k_max_gn);
-  _spatial.emplace(_trianglefaces, gridn);
 }
 
 MeshSearch::Result MeshSearch::search(const Point& p, Face hint_f) const {
@@ -205,7 +196,7 @@ MeshSearch::Result MeshSearch::search(const Point& p, Face hint_f) const {
       const Vec3<Point> triangle = _mesh.triangle_points(f);
       const auto proj = project_point_triangle(p, triangle);
       result.d2 = proj.d2, result.bary = proj.bary, result.clp = proj.clp;
-      const float dfrac = sqrt(result.d2) * _xform[0, 0];
+      const float dfrac = sqrt(result.d2) * _local_scale;
       // if (!nfchanges) { HH_SSTAT(Sms_dfrac0, dfrac); }
       if (dfrac > 2e-2f) {  // Failure.
         f = nullptr;
@@ -255,19 +246,13 @@ MeshSearch::Result MeshSearch::search(const Point& p, Face hint_f) const {
   }
   HH_SSTAT(Sms_local, !!f);
   if (!f) {
-    const Point pbb = p * _xform;
-    const float max_dis_bb = _options.max_dis * _xform[0, 0];
-    SpatialSearch<TriangleFace*> ss(&*_spatial, pbb, max_dis_bb);
-    if (ranges::empty(ss)) {  // No triangle within max_dis;
+    const auto [f2, bary, clp, d2] = _bvh.search(p, square(_options.max_dis));
+    if (!f2) {  // No triangle within max_dis.
       result.bary = thrice(NAN);
       result.clp = thrice(NAN);
       result.d2 = NAN;
     } else {
-      const TriangleFace& triangleface = *(*ss.begin()).id;
-      f = triangleface.face;
-      const Vec3<Point> triangle = _mesh.triangle_points(f);  // (Without _xform transformation.)
-      const auto proj = project_point_triangle(p, triangle);
-      result.bary = proj.bary, result.clp = proj.clp, result.d2 = proj.d2;
+      f = f2, result.bary = bary, result.clp = clp, result.d2 = d2;
     }
   }
   result.f = f;

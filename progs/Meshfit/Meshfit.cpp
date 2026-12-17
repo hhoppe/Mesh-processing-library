@@ -556,9 +556,8 @@ float project_point_neighborhood_helper(const Point& p, Face& cf, Bary& ret_bary
 void project_points_spatially() {
   Array<Face> ar_face(pt.co.num());
   if (!have_quads) {
-    // Without allow_local_project, the search ignores any hint face.  The points may lie outside the bbox of the mesh.
-    const Bbox mesh_bbox{mesh.vertices() | views::transform([&](Vertex v) { return mesh.point(v); })};
-    const MeshSearch mesh_search(mesh, {.bbox = bbox_union(gbbox, mesh_bbox)});
+    // Without allow_local_project, the search ignores any hint face.
+    const MeshSearch mesh_search(mesh, {});
     parallel_for({.cycles_per_elem = 2'000}, range(pt.co.num()), [&](const int i) {
       const auto result = mesh_search.search(pt.co[i], nullptr);
       ar_face[i] = result.f;

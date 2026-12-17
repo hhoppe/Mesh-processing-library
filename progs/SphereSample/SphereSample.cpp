@@ -24,6 +24,7 @@
 #include "libHh/SphereImage.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
+#include "libHh/TriangleFaceSpatial.h"
 #include "libHh/Vector4.h"
 using namespace hh;
 
@@ -1420,8 +1421,7 @@ void do_write_texture(Args& args) {
   const GMesh domain_mesh = read_sphparam_mesh(domain_file);  // Map: domain D -> sphere S (v -> v_sph(v)).
   const GMesh& param_mesh = get_map_from_sphere_to_mesh();    // Map: sphere S -> mesh M (v -> v_domainp(v)).
 
-  const Bbox bbox_full_image(Point(0.f, 0.f, 0.f), Point(1.f, 1.f, 0.f));  // (For cube and tetra domains.)
-  const MeshSearch::Options options_i{.bbox = bbox_full_image};
+  const MeshSearch::Options options_i{};
   const MeshSearch::Options options_d{.allow_local_project = true};
   const MeshSearch::Options options_s{.allow_local_project = true, .allow_off_surface = true};
 
@@ -1564,7 +1564,7 @@ void do_write_lonlat_texture(Args& args) {
   const Frame rotate_frame = get_rotate_frame();
   const GMesh& param_mesh = get_map_from_sphere_to_mesh();
   const Bbox bbox{param_mesh.vertices() | views::transform([&](Vertex v) { return v_domainp(v); })};
-  const MeshSearch mesh_search(param_mesh, {.allow_local_project = true, .gridn_factor = 4.f});
+  const MeshSearch mesh_search(param_mesh, {.allow_local_project = true});
 
   const int imagesize = gridn;
   Image image(twice(imagesize * supersample));

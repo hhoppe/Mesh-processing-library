@@ -87,6 +87,8 @@ CGridView<D, T>             (const elements)
 - `GMesh`: geometric mesh (hence the "G"), a `Mesh` with a `Point` at each vertex and string attributes on its
   elements; it reads a `*.m`, `*.ply`, or `*.obj` file.
 - `MeshSearch`: spatial index over a `GMesh`, for closest-point queries.
+- `TriangleBvh`: bounding volume hierarchy over the triangles of a `GMesh`, for faster closest-point queries from
+  many points, including points far from the mesh.
 - `SubMesh`: subdivides a `GMesh`, maintaining the relationship between the subdivided mesh and the base mesh.
 - `PMesh`: progressive mesh, a base mesh (`AWMesh`) with a sequence of `Vsplit` records; `PMeshIter` traverses its
   levels of detail.

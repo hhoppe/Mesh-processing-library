@@ -23,6 +23,7 @@
 #include "libHh/Stat.h"
 #include "libHh/SubMesh.h"
 #include "libHh/Timer.h"
+#include "libHh/TriangleFaceSpatial.h"
 using namespace hh;
 
 namespace {
@@ -280,9 +281,7 @@ void analyze_mesh(const string& s) {
 void global_all_project(const SubMesh& smesh) {
   HH_STIMER("___gallproject");
   const GMesh& mesh = smesh.mesh();
-  // The points may lie outside the bbox of the mesh.
-  const Bbox mesh_bbox{mesh.vertices() | views::transform([&](Vertex v) { return mesh.point(v); })};
-  const MeshSearch mesh_search(mesh, {.bbox = bbox_union(gbbox, mesh_bbox)});
+  const MeshSearch mesh_search(mesh, {});
   parallel_for({.cycles_per_elem = 2'000}, range(co.num()), [&](const int i) {
     const auto result = mesh_search.search(co[i], nullptr);
     gscmf[i] = result.f;

@@ -51,7 +51,7 @@ void do_mfile(Args& args) {
   meshes.add(1);
   GMesh& mesh = meshes.last();
   mesh.read(RFile(filename)());
-  for (Vertex v : mesh.vertices()) {
+  parallel_for({.cycles_per_elem = 2000}, mesh.vertices(), [&](Vertex v) {
     const Vnors vnors(mesh, v);
     v_normal(v) = vnors.is_unique() ? vnors.unique_nor() : Vector(BIGFLOAT, BIGFLOAT, BIGFLOAT);
     for (Corner c : mesh.corners(v)) {
@@ -70,7 +70,7 @@ void do_mfile(Args& args) {
         }
       }
     }
-  }
+  });
 }
 
 struct PStats {
@@ -87,6 +87,7 @@ struct PStats {
 void project_point(GMesh& mesh_s, const Point& ps, const A3dColor& pscol, const Vector& psnor, const GMesh& mesh_d,
                    const MeshSearch& mesh_search, Vertex vv, string& str, PStats& pstats) {
   const auto [fd, baryd, unused_clp, d2] = mesh_search.search(ps, nullptr);
+  assertx(fd);
   {
     pstats.Sgd2.enter(d2);
     if (errmesh && vv) {
@@ -154,7 +155,7 @@ void compute_mesh_distance(GMesh& mesh_s, const GMesh& mesh_d, PStats& pastats) 
   const Bbox bbox{mesh_d.vertices() | views::transform([&](Vertex v) { return mesh_d.point(v); })};
   bbdiag = mag(bbox[0] - bbox[1]);
   // showdf("size of the diag %f\n", bbdiag);
-  MeshSearch mesh_search(mesh_d, {});
+  const MeshSearch mesh_search(mesh_d, {});
   HH_TIMER("_sample_distances");
   if (numpts) {
     PStats pstats;
@@ -174,17 +175,18 @@ void compute_mesh_distance(GMesh& mesh_s, const GMesh& mesh_d, PStats& pastats) 
       for_int(face_index, fface.num()) fcarea[face_index] /= sum_area;
       fcarea.push(1.);
     }
-    Array<double> randoms;
-    randoms.reserve(numpts * 3);
-    for_int(i, numpts * 3) randoms.push(Random::G.dunif());
+    Array<Vec3<double>> randoms(numpts);
+    for (Vec3<double>& random : randoms) for_int(c, 3) random[c] = Random::G.dunif();
     const int num_threads = use_parallelism ? get_max_threads() : 1;
     Array<PStats> ar_pstats(num_threads);
-    parallel_for_chunk(range(numpts), num_threads, [&](int thread_index, auto subrange) {
+    parallel_for_chunk(randoms, num_threads, [&](int thread_index, auto subrange) {
       string str;
-      for (const int i : subrange) {
-        const int face_index = discrete_binary_search(fcarea, 0, fface.num(), randoms[i * 3 + 0]);
+      // Visit the samples in the order of the faces, so that successive searches access nearby memory.
+      ranges::sort(subrange, {}, [](const Vec3<double>& random) { return random[0]; });
+      for (const Vec3<double>& random : subrange) {
+        const int face_index = discrete_binary_search(fcarea, 0, fface.num(), random[0]);
         Face f = fface[face_index];
-        float a = float(randoms[i * 3 + 1]), b = float(randoms[i * 3 + 2]);
+        float a = float(random[1]), b = float(random[2]);
         if (a + b > 1.f) a = 1.f - a, b = 1.f - b;
         const Bary bary(a, b, 1.f - a - b);
         project_point(mesh_s, f, bary, mesh_d, mesh_search, str, ar_pstats[thread_index]);

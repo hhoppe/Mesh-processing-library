@@ -2,8 +2,7 @@
 #ifndef MESH_PROCESSING_LIBHH_MESHSEARCH_H_
 #define MESH_PROCESSING_LIBHH_MESHSEARCH_H_
 
-#include "libHh/Bbox.h"
-#include "libHh/TriangleFaceSpatial.h"
+#include "libHh/TriangleBvh.h"
 
 #if 0
 {
@@ -16,17 +15,15 @@
 namespace hh {
 
 // Construct a spatial data structure from a mesh, to enable fast closest-point queries from arbitrary points.
-// Optionally, tries to speed up the search by caching the result of the previous search and incrementally
-// walking over the mesh from that prior result.
+// Optionally (allow_local_project), tries to speed up the search for points on the surface by walking over the mesh
+// from a hint face; otherwise, the hint face is ignored.  The global search uses a TriangleBvh.
 class MeshSearch {
  public:
   struct Options {
     bool allow_local_project{false};
     bool allow_internal_boundaries{false};
     bool allow_off_surface{false};
-    float gridn_factor{1.f};
     float max_dis{1e15f};
-    std::optional<Bbox<float, 3>> bbox{};  // NOLINT(readability-redundant-member-init): for designated initializers.
     bool gnomonic_search_warn_no_opp_face{true};
   };
   explicit MeshSearch(const GMesh& mesh, Options options);
@@ -50,9 +47,8 @@ class MeshSearch {
  private:
   const GMesh& _mesh;
   Options _options;
-  Array<TriangleFace> _trianglefaces;
-  Frame _xform;
-  std::optional<TriangleFaceSpatial> _spatial;
+  float _local_scale{0.f};  // For allow_local_project, the scale of the mesh bbox in a small unit cube (tolerances).
+  TriangleBvh _bvh;
 };
 
 }  // namespace hh

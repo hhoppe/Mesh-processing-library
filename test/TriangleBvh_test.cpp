@@ -1,0 +1,79 @@
+// -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
+#include "libHh/TriangleBvh.h"
+
+#include "libHh/Array.h"
+#include "libHh/Facedistance.h"
+#include "libHh/GMesh.h"
+#include "libHh/Random.h"
+using namespace hh;
+
+namespace {
+
+// Add to the mesh a separate triangle (with its own three vertices).
+Face add_triangle(GMesh& mesh, const Vec3<Point>& triangle) {
+  Vec3<Vertex> va;
+  for_int(i, 3) {
+    va[i] = mesh.create_vertex();
+    mesh.set_point(va[i], triangle[i]);
+  }
+  return mesh.create_face(va);
+}
+
+// Compare the searches with a linear scan over all the triangles, for query points both near and far from the mesh.
+void test_random(int num_triangles, float spread) {
+  GMesh mesh;
+  for_int(i, num_triangles) {
+    const Point center(Random::G.unif(), Random::G.unif(), Random::G.unif());
+    Vec3<Point> triangle;
+    for_int(j, 3) for_int(c, 3) triangle[j][c] = center[c] + spread * (Random::G.unif() - .5f);
+    add_triangle(mesh, triangle);
+  }
+  const TriangleBvh bvh(mesh);
+  for_int(j, 200) {
+    const float scale = j % 4 == 0 ? 10.f : 1.f;  // Some points are far from the mesh.
+    Point p;
+    for_int(c, 3) p[c] = scale * (Random::G.unif() - .5f) + .5f;
+    const auto [f, bary, clp, d2] = bvh.search(p);
+    const Vec3<Point> triangle = mesh.triangle_points(f);
+    assertx(dist(interp(triangle, bary), clp) < 1e-5f && abs(dist2(p, clp) - d2) <= 1e-6f * max(d2, 1.f));
+    // With a bound max_d2, a face is found only if it lies closer.
+    assertx(!bvh.search(p, d2).face && bvh.search(p, d2 * 1.01f + 1e-20f).face);
+    float mind2 = BIGFLOAT;
+    for (Face f2 : mesh.faces()) mind2 = min(mind2, project_point_triangle(p, mesh.triangle_points(f2)).d2);
+    assertx(d2 == mind2);  // The found face may differ from that of the linear scan only in a tie.
+  }
+}
+
+}  // namespace
+
+int main() {
+  my_setenv("SHOW_STATS", "-2");
+  Timer::set_show_times(-1);
+  {
+    // A mesh with a single triangle.
+    GMesh mesh;
+    const Face f = add_triangle(mesh, V(Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(0.f, 1.f, 0.f)));
+    const TriangleBvh bvh(mesh);
+    for (const Point& p : {Point(.2f, .3f, .5f), Point(2.f, 2.f, 0.f), Point(-1.f, -1.f, -1.f)}) {
+      const auto [f2, bary, clp, d2] = bvh.search(p);
+      assertx(f2 == f);
+      SHOW(p, bary, clp, d2);
+    }
+  }
+  {
+    // Two parallel triangles, and a degenerate (collinear) one.
+    GMesh mesh;
+    const Face f1 = add_triangle(mesh, V(Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(0.f, 1.f, 0.f)));
+    const Face f2 = add_triangle(mesh, V(Point(0.f, 0.f, 1.f), Point(1.f, 0.f, 1.f), Point(0.f, 1.f, 1.f)));
+    const Face f3 = add_triangle(mesh, V(Point(2.f, 2.f, 2.f), Point(3.f, 3.f, 3.f), Point(4.f, 4.f, 4.f)));
+    const TriangleBvh bvh(mesh);
+    assertx(bvh.search(Point(.2f, .2f, .3f)).face == f1);
+    assertx(bvh.search(Point(.2f, .2f, .7f)).face == f2);
+    const auto [f, bary, clp, d2] = bvh.search(Point(5.f, 5.f, 4.f));
+    assertx(f == f3);
+    SHOW(bary, clp, d2);
+  }
+  for (const int num_triangles : {2, 3, 5, 8, 9, 100, 1000}) test_random(num_triangles, .1f);
+  test_random(300, 1.f);    // Large overlapping triangles.
+  test_random(1000, .01f);  // Small triangles.
+}

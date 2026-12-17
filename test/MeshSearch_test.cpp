@@ -37,17 +37,25 @@ void test_brute_force() {
   const GMesh mesh = bumpy_grid(9);
   SHOW(mesh_genus_string(mesh));
   const MeshSearch mesh_search(mesh, {});
-  // The query points must lie within the bounding box of the mesh, which MeshSearch maps to the unit cube.
+  // Some query points lie far outside the bounding box of the mesh.
   Bbox<float, 3> bbox;
   for (Vertex v : mesh.vertices()) bbox.union_with(mesh.point(v));
   Random random(1);
   for_int(i, 200) {
+    const float scale = i % 4 == 0 ? 20.f : 1.f;
     Point p;
-    for_int(c, 3) p[c] = bbox[0, c] + random.unif() * (bbox[1, c] - bbox[0, c]);
+    for_int(c, 3) p[c] = bbox[0, c] + (scale * (random.unif() - .5f) + .5f) * (bbox[1, c] - bbox[0, c]);
     const auto [f, bary, clp, d2] = mesh_search.search(p, nullptr);
     assertx(f && bary.is_convex() && abs(bary[0] + bary[1] + bary[2] - 1.f) < 1e-5f);
     assertx(dist(interp(mesh.triangle_points(f), bary), clp) < 1e-5f && abs(dist2(p, clp) - d2) < 1e-5f);
-    assertx(abs(d2 - brute_force_dist2(mesh, p)) < 1e-6f);
+    assertx(d2 == brute_force_dist2(mesh, p));
+  }
+  {
+    // With max_dis, a point farther from the mesh finds no face.
+    const MeshSearch mesh_search3(mesh, {.max_dis = .1f});
+    assertx(mesh_search3.search(Point(.5f, .5f, .2f), nullptr).f);  // The surface is at z = .16.
+    const auto [f, bary, clp, d2] = mesh_search3.search(Point(.5f, .5f, 2.f), nullptr);
+    assertx(!f && std::isnan(d2));
   }
   // With allow_local_project, a sequence of nearby points near the surface is found by walking from the hint face.
   const MeshSearch mesh_search2(mesh, {.allow_local_project = true});
@@ -106,7 +114,7 @@ void test_search_on_sphere() {
 }  // namespace
 
 int main() {
-  my_setenv("SHOW_STATS", "-2");  // Due to variations in Spatial construction.
+  my_setenv("SHOW_STATS", "-2");
   my_setenv("SHOW_TIMES", "-1");
   {
     GMesh mesh;

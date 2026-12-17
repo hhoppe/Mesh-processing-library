@@ -4,12 +4,12 @@ read -r -d '' usage << 'END_USAGE_EXAMPLES' || true
 Usage: run_postfit.sh model data_dir out_dir [crop [error_scale [spring_weights]]]
 
 Refit the PoissonRecon surface data_dir/model.poisson.ply to the points data_dir/model.points.ply with
-"Meshfit -postfit", after simplifying it to half as many faces.  Render the points and both surfaces from the view
-data_dir/model.s3d (2000x2000 images, and JPEG close-ups of the crop x0,y0,x1,y1, in fractions of the image).
-If the ground truth data_dir/model.truth.ply exists, also compare both surfaces with it: accuracy (MeshDistance
-PSNR), SSIM of the crop of the renderings, and signed-error maps (saturated at error_scale, a fraction of the
-diagonal of the truth's bounding box).  The Meshfit spring weight is that of estimate_postfit_params.py
-unless given as spring_weights, e.g. "-vspring 3".  All outputs are written to out_dir.
+"Meshfit -postfit", after simplifying it to half as many faces, and then simplify the result much further.  Render the
+points and the surfaces from the view data_dir/model.s3d (2000x2000 images, and JPEG close-ups of the crop x0,y0,x1,y1,
+in fractions of the image).  If the ground truth data_dir/model.truth.ply exists, also compare the surfaces with it:
+accuracy (MeshDistance PSNR), SSIM of the crop of the renderings, and signed-error maps (saturated at error_scale, a
+fraction of the diagonal of the truth's bounding box).  The Meshfit spring weight is that of
+estimate_postfit_params.py unless given as spring_weights, e.g. "-vspring 3".  All outputs are written to out_dir.
 
 Examples:
 run_postfit.sh nefertiti data results .39,.38,.735,.75 .002
@@ -27,8 +27,8 @@ tools=$dir/postfit_tools.py
 python=$(command -v python3 || command -v python)  # Windows installations of Python provide only "python".
 mkdir -p "$out"
 
-render() {  # render mesh.ply image.png [G3dOGL_args]: a flat-shaded 2000x2000 image from the model's view.
-  G3D_IMAGE="$2" G3dOGL "$1" -st "$view" -key DmDb -geom 2000x2000 "${@:3}" >&/dev/null
+render() {  # render mesh.ply image.png [G3dOGL_args]: a smooth-shaded 2000x2000 image from the model's view.
+  G3D_IMAGE="$2" G3dOGL "$1" -st "$view" -key Db -geom 2000x2000 "${@:3}" >&/dev/null
 }
 
 image() {  # image mesh.ply name [G3dOGL_args]: the rendering out/model.name.png and close-up out/model.name.jpg.
@@ -47,11 +47,16 @@ echo "$model: $params"
 Meshfit -fi "$points" -mf "$out/$model.half.ply" $params -postfit -toply >"$out/$model.postfit.ply" \
   2>"$out/$model.postfit.log"
 
-# Render the points, the ground truth (if any), and both surfaces, and compare the surfaces with the ground truth.
+# Simplify the refitted surface, up to an rms distance of about 6e-5 of its diagonal.
+MeshToPm "$out/$model.postfit.ply" -fit 1 -maxqemdist 6e-5 -toply >"$out/$model.simplified.ply" \
+  2>"$out/$model.simplified.log"
+echo "$model: simplified to $(grep -a -m1 '^element face' "$out/$model.simplified.ply" | cut -d' ' -f3) faces"
+
+# Render the points, the ground truth (if any), and the surfaces, and compare the surfaces with the ground truth.
 image "$points" points -thickpoint 1  # Single-pixel points.
 if [[ -f $truth ]]; then image "$truth" truth; fi
 
-for name in poisson postfit; do
+for name in poisson postfit simplified; do
   mesh=$out/$model.$name.ply
   [[ $name == poisson ]] && mesh=$data/$model.poisson.ply
   image "$mesh" $name
@@ -65,5 +70,5 @@ for name in poisson postfit; do
 
   # The signed-error map.
   "$python" "$tools" errors "$truth" "$mesh" "$scale" "$out/$model.$name.errors.ply"
-  image "$out/$model.$name.errors.ply" $name.errors -lightambient .6 -lightsource .4  # Softer shading.
+  image "$out/$model.$name.errors.ply" $name.errors -lightambient .5 -lightsource .3  # Avoid saturation.
 done

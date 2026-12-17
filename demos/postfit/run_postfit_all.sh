@@ -34,7 +34,7 @@ done
 python=$(command -v python3 || command -v python)  # Windows installations of Python provide only "python".
 Filtermesh "$out/washington.half.ply" -taubinsmooth 100 -toply >"$out/washington.taubin.ply" \
   2>"$out/washington.taubin.log"
-G3D_IMAGE="$out/washington.taubin.png" G3dOGL "$out/washington.taubin.ply" -st "$data/washington.s3d" -key DmDb \
+G3D_IMAGE="$out/washington.taubin.png" G3dOGL "$out/washington.taubin.ply" -st "$data/washington.s3d" -key Db \
   -geom 2000x2000 >&/dev/null
 "$python" "$dir/postfit_tools.py" crop "$out/washington.taubin.png" .34,.02,.66,.42 "$out/washington.taubin.jpg"
 echo "washington taubin: $(MeshDistance -mfile "$data/washington.truth.ply" -mfile "$out/washington.taubin.ply" \

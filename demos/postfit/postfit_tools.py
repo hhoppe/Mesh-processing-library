@@ -4,7 +4,7 @@
 Usage:
   postfit_tools.py errors truth.ply mesh.ply scale out.ply
       Write mesh.ply with vertex colors showing its signed distance to the surface truth.ply
-      (blue inside, white on, red outside; saturated at +-scale, a fraction of the diagonal of the
+      (blue inside, gray on, red outside; saturated at +-scale, a fraction of the diagonal of the
       bounding box of truth.ply), and print the rms distance relative to that diagonal.
   postfit_tools.py ssim reference.png image.png x0,y0,x1,y1
       Print the structural similarity (SSIM) of the two renderings within a crop rectangle given
@@ -126,15 +126,16 @@ def signed_distances(q, p, f, k=12, chunk=100_000):
 
 def errors(truth_path, mesh_path, scale, out_path):
   """Writes mesh_path colored by the signed distance of its vertices to the surface truth_path
-  (blue inside, white on, red outside, saturated at +-scale times the diagonal of the truth's
+  (blue inside, gray on, red outside, saturated at +-scale times the diagonal of the truth's
   bounding box), and prints the rms of those distances relative to the diagonal."""
   pt, ft = read_ply(truth_path)
   pm, fm = read_ply(mesh_path)
   diag = float(np.linalg.norm(pt.max(0) - pt.min(0)))
   d = signed_distances(pm, pt, ft) / diag
   t = np.clip(d / scale, -1, 1)[:, None]
-  white, red, blue = np.array([255, 255, 255]), np.array([220, 30, 30]), np.array([30, 60, 220])
-  colors = np.where(t > 0, white + (red - white) * t, white + (blue - white) * -t)
+  # A white instead of gray would be saturated by the lighting, which would hide small errors.
+  gray_rgb, red, blue = np.array([217, 217, 217]), np.array([255, 0, 0]), np.array([0, 0, 255])
+  colors = np.where(t > 0, gray_rgb + (red - gray_rgb) * t, gray_rgb + (blue - gray_rgb) * -t)
   write_colored_ply(out_path, pm, fm, np.round(colors).astype(np.uint8))
   print(f'rms vertex distance / diagonal: {np.sqrt(np.mean(d**2)):.3g}')
 

@@ -22,7 +22,7 @@ DigitalFilter::DigitalFilter(const Filter& filter, const Boundary& boundary, Gri
   assertx(filter.requires_digital_filter() && !boundary.is_auto());
   assertx(size >= (gridtype == Gridtype::dual ? 1 : 2));
   const Filter& kernel = filter.digital_filter_kernel();
-  const int l = int(std::ceil(kernel.radius())) - 1;  // The kernel is sampled at the integer offsets -l .. l.
+  const int l = int(ceil(kernel.radius())) - 1;  // The kernel is sampled at the integer offsets -l .. l.
   const auto taps = Array<float>::create(2 * l + 1, [&](int k) { return float(kernel.func()(double(k - l))); });
   // The rows of the matrix: the folded taps merged by column (a column of -1 denotes cval).
   Array<std::map<int, double>> rows(size);

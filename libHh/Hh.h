@@ -716,7 +716,7 @@ void hh_clean_up();
 
 #if defined(_WIN32)
 // Convert Windows UTF-16 to a UTF-8 std::string.
-[[nodiscard]] std::string utf8_from_utf16(std::wstring_view wstr);
+[[nodiscard]] string utf8_from_utf16(std::wstring_view wstr);
 
 // Convert UTF-8 to a Windows UTF-16 std::wstring.
 [[nodiscard]] std::wstring utf16_from_utf8(std::string_view str);
@@ -894,7 +894,7 @@ namespace details {
 
 [[noreturn]] void assertx_aux2(const char* s) noexcept;
 
-[[noreturn]] inline void assertx_aux2(const std::string& s) noexcept { assertx_aux2(s.c_str()); }
+[[noreturn]] inline void assertx_aux2(const string& s) noexcept { assertx_aux2(s.c_str()); }
 
 bool assertw_aux2(const char* s);
 
@@ -936,7 +936,7 @@ class MyOStringStream {
     _oss << value;
     return *this;
   }
-  [[nodiscard]] std::string str() const { return _oss.str(); }
+  [[nodiscard]] string str() const { return _oss.str(); }
 
  private:
   std::ostringstream _oss;
@@ -1068,7 +1068,7 @@ constexpr uint8_t clamp_to_uint8(int v) {
 }
 
 inline uint8_t uint8_from_unit(float v) {
-  v = v > 0.f ? std::min(v, 1.f) : 0.f;  // (A NaN gives 0.)
+  v = v > 0.f ? min(v, 1.f) : 0.f;  // (A NaN gives 0.)
   return uint8_t(std::nearbyint(v * 255.f));
 }
 

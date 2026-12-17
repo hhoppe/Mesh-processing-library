@@ -79,7 +79,7 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
         const double r = (fs[k - window] - f) / abs(f), tol = _min_relative_decrease;
         if (!_first_relative_decrease) _first_relative_decrease = r;
         const double r0 = _first_relative_decrease;
-        const double t = r0 > tol && r > tol ? (std::sqrt(r0 / r) - 1.) / (std::sqrt(r0 / tol) - 1.) : 1.;
+        const double t = r0 > tol && r > tol ? (sqrt(r0 / r) - 1.) / (sqrt(r0 / tol) - 1.) : 1.;
         estimate = initial_share + (1. - initial_share) * clamp(t, 0., 1.);
       }
       progress = max(progress, estimate);
@@ -185,7 +185,7 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
       // The backtracking line search does not enforce the curvature condition (dot(y, s) > 0), so keep the new pair
       // only if it satisfies it; otherwise the updated Hessian approximation would not be positive definite, and the
       // new search direction need not be a descent direction.
-      if (ys > 1e-10 * std::sqrt(yy * mag2(_as[ic]))) {
+      if (ys > 1e-10 * sqrt(yy * mag2(_as[ic]))) {
         _rho[ic] = 1. / ys;
         gamma = ys / yy;
         ic = my_mod(ic + 1, _m);  // Roll the circular buffers.

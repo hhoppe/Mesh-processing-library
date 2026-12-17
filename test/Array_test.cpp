@@ -591,7 +591,7 @@ void test_asan_annotations() {
     assertx(view.empty() && poisoned(ar.data() + 1));
   }
   {
-    InlinedArray<std::string, 2> ar1, ar2;
+    InlinedArray<string, 2> ar1, ar2;
     ar1.push("x");
     ar2 = std::move(ar1);
     assertx(!poisoned(ar2.data()) && poisoned(ar2.data() + 1) && poisoned(ar1.data()));
@@ -783,56 +783,54 @@ int main() {
 #endif
   {
     // (1) Move-only elements from a source that is not an Array<T>, so push_array(type&&) does not apply.
-    std::vector<std::unique_ptr<int>> src;
-    for (const int i : range(3)) src.push_back(std::make_unique<int>(i));
-    Array<std::unique_ptr<int>> all;
+    std::vector<unique_ptr<int>> src;
+    for (const int i : range(3)) src.push_back(make_unique<int>(i));
+    Array<unique_ptr<int>> all;
     all.push_array(src | views::as_rvalue);
     printf("(1) all=%d,%d,%d   src nulled=%d%d%d\n", *all[0], *all[1], *all[2], !src[0], !src[1], !src[2]);
 
     // (2) Move only part of an Array, avoiding string copies.
-    Array<std::string> words{"alpha", "beta", "gamma", "delta"};
-    Array<std::string> tail;
+    Array<string> words{"alpha", "beta", "gamma", "delta"};
+    Array<string> tail;
     tail.push_array(ranges::subrange(words.tail(2)) | views::as_rvalue);
     printf("(2) tail=%s,%s   words[2..3]='%s','%s' (emptied)\n",  //
            tail[0].c_str(), tail[1].c_str(), words[2].c_str(), words[3].c_str());
 
     // (3) Move a filtered subset; std::move() cannot express this at all.
-    Array<std::string> pool{"keep_a", "drop", "keep_b"};
-    Array<std::string> kept;
-    kept.push_array(pool | views::filter([](const std::string& s) { return s.starts_with("keep"); }) |
-                    views::as_rvalue);
+    Array<string> pool{"keep_a", "drop", "keep_b"};
+    Array<string> kept;
+    kept.push_array(pool | views::filter([](const string& s) { return s.starts_with("keep"); }) | views::as_rvalue);
     printf("(3) kept=%s,%s   pool[0]='%s' (emptied), pool[1]='%s' (untouched)\n",  //
            kept[0].c_str(), kept[1].c_str(), pool[0].c_str(), pool[1].c_str());
 
     // (4) Without as_rvalue, the same call copies and the source is intact.
-    Array<std::string> copied;
+    Array<string> copied;
     copied.push_array(ranges::subrange(words.head(2)));
     printf("(4) copied=%s,%s   words[0]='%s' (intact)\n", copied[0].c_str(), copied[1].c_str(), words[0].c_str());
   }
   {
     // (1) Move-only elements from a source that is not an Array<T>, so push_array(type&&) does not apply.
-    std::vector<std::unique_ptr<int>> src;
-    for (const int i : range(3)) src.push_back(std::make_unique<int>(i));
-    Array<std::unique_ptr<int>> all;
+    std::vector<unique_ptr<int>> src;
+    for (const int i : range(3)) src.push_back(make_unique<int>(i));
+    Array<unique_ptr<int>> all;
     all.push_array(src | views::as_rvalue);
     std::println("(1) all={},{},{}   src nulled={:d}{:d}{:d}", *all[0], *all[1], *all[2], !src[0], !src[1], !src[2]);
 
     // (2) Move only part of an Array, avoiding string copies.
-    Array<std::string> words{"alpha", "beta", "gamma", "delta"};
-    Array<std::string> tail;
+    Array<string> words{"alpha", "beta", "gamma", "delta"};
+    Array<string> tail;
     tail.push_array(ranges::subrange(words.tail(2)) | views::as_rvalue);
     std::println("(2) tail={},{}   words[2..3]='{}','{}' (emptied)", tail[0], tail[1], words[2], words[3]);
 
     // (3) Move a filtered subset; std::move() cannot express this at all.
-    Array<std::string> pool{"keep_a", "drop", "keep_b"};
-    Array<std::string> kept;
-    kept.push_array(pool | views::filter([](const std::string& s) { return s.starts_with("keep"); }) |
-                    views::as_rvalue);
+    Array<string> pool{"keep_a", "drop", "keep_b"};
+    Array<string> kept;
+    kept.push_array(pool | views::filter([](const string& s) { return s.starts_with("keep"); }) | views::as_rvalue);
     std::println("(3) kept={},{}   pool[0]='{}' (emptied), pool[1]='{}' (untouched)",  //
                  kept[0], kept[1], pool[0], pool[1]);
 
     // (4) Without as_rvalue, the same call copies and the source is intact.
-    Array<std::string> copied;
+    Array<string> copied;
     copied.push_array(ranges::subrange(words.head(2)));
     std::println("(4) copied={},{}   words[0]='{}' (intact)", copied[0], copied[1], words[0]);
   }

@@ -79,7 +79,7 @@ int main() {
     assertx(stat.max_abs() == max(abs(stat.min()), abs(stat.max())));
     assertx(is_near(stat.sum(), sum) && is_near(stat.avg(), avg) && is_near(stat.ssd(), ssd) &&
             is_near(stat.var(), var));
-    assertx(is_near(stat.sdv(), std::sqrt(var)) && is_near(stat.rms(), std::sqrt(sum2 / n)));
+    assertx(is_near(stat.sdv(), sqrt(var)) && is_near(stat.rms(), sqrt(sum2 / n)));
     assertx(is_near(range_stat(values).avg(), avg));
   }
   {

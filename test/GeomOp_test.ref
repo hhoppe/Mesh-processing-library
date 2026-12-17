@@ -15,8 +15,8 @@ max_lon_error < 1e-6f = 1
 abs(lonlat_from_sph(sph_from_lonlat(Uv(.3f, .0004f)))[1] - .0004f) < 1e-6f = 1
 max_error < 1e-5f = 1
 rounded(circum_radius(p0, p1, p2))=2.5 rounded(inscribed_radius(p0, p1, p2))=1 rounded(aspect_ratio(p0, p1, p2))=2.5
-rounded(circum_radius(q0, q1, q2) / edge_length * std::sqrt(3.f)) = 1
-rounded(inscribed_radius(q0, q1, q2) / edge_length * std::sqrt(12.f)) = 1
+rounded(circum_radius(q0, q1, q2) / edge_length * sqrt(3.f)) = 1
+rounded(inscribed_radius(q0, q1, q2) / edge_length * sqrt(12.f)) = 1
 rounded(aspect_ratio(q0, q1, q2)) = 2
 inscribed_radius(r0, r1, r2)=0 aspect_ratio(r0, r1, r2)=1e+10
 inscribed_radius(r0, r0, r0) = 0

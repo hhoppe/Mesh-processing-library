@@ -55,7 +55,7 @@ inline double bessel_i0(double z) {
 inline double kaiser(double x, double R, double beta) {
   x = abs(x);
   if (x >= R) return 0.;
-  const double window = bessel_i0(beta * std::sqrt(1. - square(x / R))) / bessel_i0(beta);
+  const double window = bessel_i0(beta * sqrt(1. - square(x / R))) / bessel_i0(beta);
   return sinc_norm_abs(x) * window;
 }
 

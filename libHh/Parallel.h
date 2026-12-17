@@ -184,7 +184,7 @@ void parallel_for_chunk(const ParallelOptions& options, R&& range, int num_threa
     auto iterator = begin_range;
     Size offset = 0;
     for_int(i, num_threads) {
-      const Size next_offset = std::min((Size(i) + 1) * chunk_size, num_elements);
+      const Size next_offset = min((Size(i) + 1) * chunk_size, num_elements);
       const auto next_iterator = ranges::next(iterator, Difference(next_offset - offset));
       subranges[i] = Subrange(iterator, next_iterator);
       iterator = next_iterator;
@@ -230,7 +230,7 @@ void parallel_for(const ParallelOptions& options, R&& range, const ProcessElemen
   const auto num_elements = ranges::size(range);
   if (num_elements == 0) return;
   const int max_num_threads = get_max_threads();
-  const int num_threads = int(std::min<std::uintmax_t>(max_num_threads, num_elements));
+  const int num_threads = int(min<std::uintmax_t>(max_num_threads, num_elements));
   const auto process_chunk = [&](int, auto subrange) {
     for (auto&& element : subrange) process_element(element);
   };

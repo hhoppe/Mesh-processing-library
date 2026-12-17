@@ -179,7 +179,7 @@ void test_near_coplanar() {
   double max_violation = 0.;
   for_int(iproblem, num_problems) {
     const int m = 5 + iproblem % 12;
-    const double curvature = std::pow(10., -1. - 3. * random.dunif());  // From 1e-1 to 1e-4.
+    const double curvature = pow(10., -1. - 3. * random.dunif());  // From 1e-1 to 1e-4.
     const Vec3<double> offset(10. + random.dunif(), 10. + random.dunif(), 10. + random.dunif());
     // The surface z = curvature * (x^2 + y^2); the region above its tangent planes, z >= tangent plane.
     Matrix<double> a(m + 1, 3);

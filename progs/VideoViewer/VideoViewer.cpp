@@ -2498,7 +2498,7 @@ bool DerivedHw::key_press(string skey) {
           // GPS Position                    : 47.584306, -122.247126
           if (!line.starts_with("GPS Position  ")) throw "invalid position: " + line;
           const size_t pos = line.find(": ");
-          assertt(pos != std::string::npos);
+          assertt(pos != string::npos);
           const string coords = replace_all(line.substr(pos + 2), ", ", "%2C+");
           const string url = "https://www.google.com/maps/search/" + coords + "?hl=en&source=opensearch&authuser=0";
           if (!open_with_default_program(url)) throw "Could not launch Google Maps on " + url;

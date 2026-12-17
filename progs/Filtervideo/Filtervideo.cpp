@@ -1017,7 +1017,7 @@ void apply_uniform_resize(const Vec2<int>& ndims, ObjectFit object_fit) {
   const double area_ratio = double(product(ndims)) / product(video.spatial_dims());
   video = std::move(nvideo);
   if (area_ratio < 1.) {
-    video.attrib().bitrate = int(video.attrib().bitrate * std::pow(area_ratio, .8) + .5);
+    video.attrib().bitrate = int(video.attrib().bitrate * pow(area_ratio, .8) + .5);
     showf("Reducing bitrate after scaling: %s\n", Video::diagnostic_string(video.dims(), video.attrib()).c_str());
   }
 }

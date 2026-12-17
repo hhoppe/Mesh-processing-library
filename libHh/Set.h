@@ -177,7 +177,7 @@ class InlinedSet {
   static_assert(inline_capacity > 0);
   using Index = Map<T, int, Hash, Equal>;
   // Linear searches are faster than hashing for up to a few dozen elements, even beyond the built-in storage.
-  static constexpr int k_index_threshold = std::max(inline_capacity, 32);
+  static constexpr int k_index_threshold = max(inline_capacity, 32);
 
  public:
   InlinedSet() = default;

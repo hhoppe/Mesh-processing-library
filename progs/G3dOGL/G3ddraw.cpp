@@ -725,7 +725,7 @@ static void show_pivot() {
     const float a0 = i * TAU / n, a1 = (i + 1) * TAU / n;
     HB::draw_segment(yx + V(std::sin(a0), std::cos(a0)) * radius, yx + V(std::sin(a1), std::cos(a1)) * radius);
   }
-  const float s = std::sqrt(.5f);
+  const float s = sqrt(.5f);
   HB::draw_segment(yx + V(-s, -s) * radius, yx + V(s, s) * radius);
   HB::draw_segment(yx + V(-s, s) * radius, yx + V(s, -s) * radius);
 }

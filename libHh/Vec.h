@@ -227,8 +227,8 @@ template <typename T, int n> class Vec : details::VecBase<T, n> {
     return true;
   }
   // Enable structured bindings.
-  template <std::size_t Index> [[nodiscard]] constexpr auto&& get(this auto&& self) {
-    static_assert(Index < std::size_t{n});
+  template <size_t Index> [[nodiscard]] constexpr auto&& get(this auto&& self) {
+    static_assert(Index < size_t{n});
     return std::forward_like<decltype(self)>(self[int{Index}]);
   }
   // Defining friend functions in-class is convenient but unfortunately _MSC_VER attempts to instantiate

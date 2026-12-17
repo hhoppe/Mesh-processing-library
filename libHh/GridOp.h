@@ -563,7 +563,7 @@ void Resizer<D>::compute_dim(Dim& rd, int cx, int nx, Gridtype src_gridtype, Gri
     return is_trapezoid ? clamp((.5 + .25 / (radius - .5)) - (.5 / (radius - .5)) * abs(v), 0., 1.) : kernel_func(v);
   };
   // (The tolerance avoids an extra zero-weight tap when the ratio is an integer up to floating-point error.)
-  const int nk = is_impulse ? 1 : int(std::ceil((rd.is_minification ? radius * 2. / scaling : radius * 2.) - 1e-6));
+  const int nk = is_impulse ? 1 : int(ceil((rd.is_minification ? radius * 2. / scaling : radius * 2.) - 1e-6));
   // The distance in the source domain between consecutive destination samples (for antialiased boundaries);
   // a single destination sample gets a hard cutoff instead, as in resampler.
   const double spacing = nx >= 2 ? (dst_dual ? 1. / nx : 1. / (nx - 1)) / scale : 0.;
@@ -591,7 +591,7 @@ void Resizer<D>::compute_dim(Dim& rd, int cx, int nx, Gridtype src_gridtype, Gri
     const double src_position = src_position_of(x);
     const double src_index =
         src_dual ? src_position * cx - .5 : src_position * (cx - 1);  // Source sample coordinates.
-    const double wf = std::floor(src_index + (nkodd ? .5 : 0.));
+    const double wf = floor(src_index + (nkodd ? .5 : 0.));
     const int index0 = int(wf) - ((nk - 1) / 2);
     rd.index0[x] = index0;
     double sum = 0.;
@@ -996,7 +996,7 @@ Sampler<D, T>::F Sampler<D, T>::evaluate_grid(const Vec<float, D>& x, const Vec<
   for_int(d, D) {
     const int dim = _coefficients.dim(d);
     const float radius = _radii[d];
-    const int i0 = int(std::floor(x[d] - radius)), i1 = int(std::ceil(x[d] + radius)) + 1;
+    const int i0 = int(floor(x[d] - radius)), i1 = int(ceil(x[d] + radius)) + 1;
     Array<float>& dense_d = dense[d];
     dense_d.init(i1 - i0);
     double sum = 0.;
@@ -1056,7 +1056,7 @@ Grid<Dout, T> resample(CGridView<D, T> grid, CGridView<Dout, Vec<float, D>> coor
           const float g = (coords[up][d] - coords[um][d]) / float(up[a] - um[a]);
           sum2 += g * g;
         }
-        spacing[d] = std::sqrt(sum2);
+        spacing[d] = sqrt(sum2);
       }
     }
     result[u] = sampler.evaluate(coords[u], spacing, any_outside);

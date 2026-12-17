@@ -724,9 +724,9 @@ class SphereMapper::Implementation {
     // In both naive_stretch() and naive_inverse_stretch(), that term is conformal_weight times the stretch term for
     // a uniform scaling.
     return {Precision(.5 / _surface_area * (2 * D_TAU) * .5),
-            Precision(_conformal_weight * std::pow(1.f / (2 * D_TAU) * _surface_area, 3.) * .5),
+            Precision(_conformal_weight * pow(1.f / (2 * D_TAU) * _surface_area, 3.) * .5),
             Precision(.5 / (2 * D_TAU) * _surface_area),
-            Precision(_conformal_weight * std::pow((2 * D_TAU) / _surface_area, 3.))};
+            Precision(_conformal_weight * pow((2 * D_TAU) / _surface_area, 3.))};
   }
 
   void set_stretch_scaling() { _scaling = stretch_scaling(); }

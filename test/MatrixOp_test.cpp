@@ -64,7 +64,7 @@ void test_invert() {
     const Matrix<float> mi = inverse(m);
     // Given orthogonal rows, column x of the inverse equals row x divided by its squared length.
     for_int(x, 3) {
-      const float len = std::sqrt(square(m[x, 0]) + square(m[x, 1]) + square(m[x, 2]));
+      const float len = sqrt(square(m[x, 0]) + square(m[x, 1]) + square(m[x, 2]));
       for_int(y, 3) assertx(abs(mi[y, x] * len - m[x, y] / len) < 1e-5f);
     }
   }

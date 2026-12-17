@@ -172,7 +172,7 @@ class PlyValueReader {
   // Read the count of a list property.
   int read_count(PlyType type) {
     const double value = read(type);
-    if (!(value >= 0. && value <= 1e9 && value == std::floor(value)))
+    if (!(value >= 0. && value <= 1e9 && value == floor(value)))
       assertnever(sform("ply: invalid list count %g", value));
     return int(value);
   }
@@ -370,7 +370,7 @@ void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMe
       if (i == iindices) {
         nfv = count;
         reader.read_values(property.type, count, [&](double value) {
-          if (!(value >= 0. && value < nv && value == std::floor(value)))
+          if (!(value >= 0. && value < nv && value == floor(value)))
             assertnever(sform("ply: face %d has an invalid vertex index %.17g (the number of vertices is %d)", f0 + f,
                               value, nv));
           mesh.face_vertices.push(int(value));
@@ -427,7 +427,7 @@ void read_tristrips(PlyValueReader& reader, const PlyElement& element, int nv, P
       }
       reader.read_values(property.type, count, [&](double value) {
         if (value == -1. || value == 4294967295.) return end_strip();  // (The latter if read as unsigned.)
-        if (!(value >= 0. && value < nv && value == std::floor(value))) {
+        if (!(value >= 0. && value < nv && value == floor(value))) {
           assertnever(
               sform("ply: tristrips has an invalid vertex index %.17g (the number of vertices is %d)", value, nv));
         }
@@ -492,7 +492,7 @@ enum class EKeyFamily { none, wedge, edge, face };
 
 // Returns the value as a nonnegative integer less than bound, or dies.
 int checked_index(double value, int bound, const char* what) {
-  if (!(value >= 0. && value < bound && value == std::floor(value)))
+  if (!(value >= 0. && value < bound && value == floor(value)))
     assertnever(sform("ply: invalid %s %.17g (the bound is %d)", what, value, bound));
   return int(value);
 }

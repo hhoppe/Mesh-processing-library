@@ -321,7 +321,7 @@ int main() {
     for (const float e : ar) s1 += e, s2 += square(double(e));
     const double n = ar.num();
     assertx(abs(var(ar) - (s2 - s1 * s1 / n) / (n - 1.)) < 1e-12);
-    assertx(abs(rms(ar) - std::sqrt(s2 / n)) < 1e-12);
+    assertx(abs(rms(ar) - sqrt(s2 / n)) < 1e-12);
     assertx(abs(mean(ar) - s1 / n) < 1e-12);
     SHOW(mean(ar), var(ar), rms(ar));
   }

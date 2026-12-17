@@ -656,7 +656,7 @@ float dihedral_penalty(const Dihedral& dih, const NewMeshNei& nn, const Point& n
       const double max_edge2 = max({mag2(v1), mag2(v2), mag2(v2 - v1)});
       if (!max_edge2) return true;
       const float max_coord = max({max_abs_element(p0), max_abs_element(p1), max_abs_element(p2)});
-      const double rounding_measure = 8. * std::numeric_limits<float>::epsilon() * max_coord / std::sqrt(max_edge2);
+      const double rounding_measure = 8. * std::numeric_limits<float>::epsilon() * max_coord / sqrt(max_edge2);
       return mag2(cross(v1, v2)) < square(max(1e-6, rounding_measure) * max_edge2);
     };
     bad = ranges::any_of(nn.ar_corners, [&](const Vec3<Corner>& corners) {

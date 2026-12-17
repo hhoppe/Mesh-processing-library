@@ -3348,7 +3348,7 @@ namespace {
 // The LOD fraction is linear in the number of vertices (from nv0 to nv1 = nv0 * nv_ratio), whereas the slider
 // position t is linear in its logarithm, i.e., nv = nv0 * nv_ratio^t.
 float lod_from_slider(float t, float nv_ratio) {
-  return nv_ratio > 1.f ? (std::pow(nv_ratio, t) - 1.f) / (nv_ratio - 1.f) : t;
+  return nv_ratio > 1.f ? (pow(nv_ratio, t) - 1.f) / (nv_ratio - 1.f) : t;
 }
 
 float slider_from_lod(float lod, float nv_ratio) {

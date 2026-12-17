@@ -146,8 +146,8 @@ int main() {
       stat_dgauss.enter(r3.dgauss());
     }
     // The tolerances are about 6 standard errors of the estimates.
-    assertx(abs(stat_unif.avg() - .5f) < .006f && abs(stat_unif.sdv() - std::sqrt(1.f / 12.f)) < .004f);
-    assertx(abs(stat_dunif.avg() - .5f) < .006f && abs(stat_dunif.sdv() - std::sqrt(1.f / 12.f)) < .004f);
+    assertx(abs(stat_unif.avg() - .5f) < .006f && abs(stat_unif.sdv() - sqrt(1.f / 12.f)) < .004f);
+    assertx(abs(stat_dunif.avg() - .5f) < .006f && abs(stat_dunif.sdv() - sqrt(1.f / 12.f)) < .004f);
     assertx(abs(stat_dgauss.avg()) < .02f && abs(stat_dgauss.sdv() - 1.f) < .015f);
   }
   {

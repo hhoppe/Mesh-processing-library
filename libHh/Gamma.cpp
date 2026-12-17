@@ -22,25 +22,25 @@ struct GammaIdentity final : Gamma {
 struct GammaPower2 final : Gamma {
   GammaPower2() : Gamma("power2") {}
   [[nodiscard]] double decode(double encoded) const override { return encoded * encoded; }
-  [[nodiscard]] double encode(double linear) const override { return std::sqrt(std::max(linear, 0.)); }
+  [[nodiscard]] double encode(double linear) const override { return sqrt(max(linear, 0.)); }
   HH_GAMMA_FLOAT_OVERLOADS;
 };
 
 struct GammaPower22 final : Gamma {
   GammaPower22() : Gamma("power22") {}
-  [[nodiscard]] double decode(double encoded) const override { return std::pow(encoded, 2.2); }
-  [[nodiscard]] double encode(double linear) const override { return std::pow(std::max(linear, 0.), 1. / 2.2); }
+  [[nodiscard]] double decode(double encoded) const override { return pow(encoded, 2.2); }
+  [[nodiscard]] double encode(double linear) const override { return pow(max(linear, 0.), 1. / 2.2); }
   HH_GAMMA_FLOAT_OVERLOADS;
 };
 
 struct GammaSrgb final : Gamma {
   GammaSrgb() : Gamma("srgb") {}
   [[nodiscard]] double decode(double encoded) const override {
-    return encoded > 0.04045 ? std::pow((encoded + 0.055) / 1.055, 2.4) : encoded / 12.92;
+    return encoded > 0.04045 ? pow((encoded + 0.055) / 1.055, 2.4) : encoded / 12.92;
   }
   [[nodiscard]] double encode(double linear) const override {
-    linear = std::max(linear, 0.);
-    return linear > 0.0031308 ? std::pow(linear, 1. / 2.4) * 1.055 - 0.055 : linear * 12.92;
+    linear = max(linear, 0.);
+    return linear > 0.0031308 ? pow(linear, 1. / 2.4) * 1.055 - 0.055 : linear * 12.92;
   }
   HH_GAMMA_FLOAT_OVERLOADS;
 };

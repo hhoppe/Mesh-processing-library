@@ -104,7 +104,7 @@ void show_call_stack_internal() { std::cerr << "Call stack is not available in t
 
 #if defined(_WIN32)
 
-std::string utf8_from_utf16(std::wstring_view wstr) {
+string utf8_from_utf16(std::wstring_view wstr) {
   if (wstr.empty()) return {};  // The conversion functions reject a zero length.
   const unsigned flags = WC_ERR_INVALID_CHARS;
   const int nwchars = narrow_cast<int>(wstr.size());
@@ -350,7 +350,7 @@ bool details::assertw_aux2(const char* s) {
 void* aligned_malloc(size_t alignment, size_t size) {
   // Satisfy the strictest implementation: the macOS std::aligned_alloc() fails (EINVAL) for an alignment smaller than
   // sizeof(void*), and the C standard requires the size to be a multiple of the alignment.
-  alignment = std::max(alignment, sizeof(void*));
+  alignment = max(alignment, sizeof(void*));
   size = (size + alignment - 1) / alignment * alignment;
   // See https://stackoverflow.com/questions/3839922/aligned-malloc-in-gcc
 #if defined(_MSVC_STL_VERSION)  // 2024: Visual Studio still does not support std::aligned_alloc().

@@ -24,9 +24,9 @@ template <typename T> [[nodiscard]] size_t my_hash(const T& v) { return std::has
 
 namespace details {
 
-template <typename T = std::size_t> [[nodiscard]] T boost_hash_mix(T x) {  // Templated only to enable "if constexpr".
-  static_assert(sizeof(std::size_t) == 4 || sizeof(std::size_t) == 8);
-  if constexpr (sizeof(std::size_t) == 4) {
+template <typename T = size_t> [[nodiscard]] T boost_hash_mix(T x) {  // Templated only to enable "if constexpr".
+  static_assert(sizeof(size_t) == 4 || sizeof(size_t) == 8);
+  if constexpr (sizeof(size_t) == 4) {
     uint32_t const m1 = 0x21f0aaad;
     uint32_t const m2 = 0x735a2d97;
     x ^= x >> 16;
@@ -45,9 +45,7 @@ template <typename T = std::size_t> [[nodiscard]] T boost_hash_mix(T x) {  // Te
   return x;
 }
 
-inline void boost_hash_combine_size_t(std::size_t& seed, std::size_t value) {
-  seed = boost_hash_mix(seed + 0x9e3779b9 + value);
-}
+inline void boost_hash_combine_size_t(size_t& seed, size_t value) { seed = boost_hash_mix(seed + 0x9e3779b9 + value); }
 
 }  // namespace details
 

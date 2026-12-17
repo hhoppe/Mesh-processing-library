@@ -123,7 +123,7 @@ void test_frame() {
     principal_components(pa, frame, eimag);
     // The variances are 3^2 / 2 and 1^2 / 2.
     SHOW(round_elements(clone(eimag.head<2>()), 1e4f));  // (The roundoff in eimag[2] is platform-dependent.)
-    assertx(abs(eimag[0] - std::sqrt(4.5f)) < 1e-5f && abs(eimag[1] - std::sqrt(.5f)) < 1e-5f);
+    assertx(abs(eimag[0] - sqrt(4.5f)) < 1e-5f && abs(eimag[1] - sqrt(.5f)) < 1e-5f);
     assertx(eimag[2] < 1e-3f);
     assertx(dist(frame.p(), center) < 1e-5f);
     assertx(abs(abs(dot(frame.v(0), u)) - eimag[0]) < 1e-5f);  // The axes have lengths eimag.
@@ -140,7 +140,7 @@ void test_frame() {
     Frame frame;
     Vec3<float> eimag;
     principal_components(pa, frame, eimag);
-    assertx(abs(eimag[0] - std::sqrt(2.f)) < 1e-5f && eimag[1] < 1e-3f && eimag[2] < 1e-3f);
+    assertx(abs(eimag[0] - sqrt(2.f)) < 1e-5f && eimag[1] < 1e-3f && eimag[2] < 1e-3f);
     assertx(abs(abs(dot(frame.v(0), u)) - eimag[0]) < 1e-5f);
     assertx(dot(cross(frame.v(0), frame.v(1)), frame.v(2)) > 0.f);
     assertx(dist(frame.p(), center) < 1e-5f);
@@ -151,7 +151,7 @@ void test_frame() {
     Frame frame;
     Vec3<float> eimag;
     principal_components(va, frame, eimag);
-    assertx(abs(eimag[0] - std::sqrt(2.f)) < 1e-5f && abs(eimag[1] - std::sqrt(.5f)) < 1e-5f);
+    assertx(abs(eimag[0] - sqrt(2.f)) < 1e-5f && abs(eimag[1] - sqrt(.5f)) < 1e-5f);
     assertx(frame.p() == Point(0.f, 0.f, 0.f));
     assertx(abs(abs(dot(frame.v(0), u)) - eimag[0]) < 1e-5f);
   }

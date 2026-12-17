@@ -45,7 +45,7 @@ template <ranges::contiguous_range R> std::istream& read_binary_std(std::istream
 template <ranges::contiguous_range R> std::ostream& write_binary_std(std::ostream& os, const R& range) {
   using T = ranges::range_value_t<R>;
   // The built-in storage for 64 bytes avoids a heap allocation for the common small writes (e.g., one Point).
-  InlinedArray<T, std::max(int(64 / sizeof(T)), 1)> array(range);
+  InlinedArray<T, max(int(64 / sizeof(T)), 1)> array(range);
   for (auto& e : array) to_std(&e);
   return write_binary_raw(os, array);
 }

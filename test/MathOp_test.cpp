@@ -101,7 +101,7 @@ void test_smooth_step_frac_gaussian() {
     assertx(abs(gaussian(.7 * sdv, sdv) - gaussian(.7) / sdv) < 1e-12);  // Scaling identity.
     assertx(gaussian(-.3, sdv) == gaussian(.3, sdv));                    // Symmetry.
   }
-  SHOW(gaussian(0.f), 1.f / std::sqrt(TAU));
+  SHOW(gaussian(0.f), 1.f / sqrt(TAU));
 }
 
 void test_clamped_functions() {
@@ -110,7 +110,7 @@ void test_clamped_functions() {
   assertx(my_asin(1.0001) == std::asin(1.) && my_asin(-1.0001f) == std::asin(-1.f));
   assertx(my_acos(.5) == std::acos(.5) && my_asin(-.5f) == std::asin(-.5f));
   assertx(my_sqrt(-1e-7f) == 0.f && my_sqrt(-1e-12) == 0. && my_sqrt(0.f) == 0.f);
-  assertx(my_sqrt(6.25f) == 2.5f && my_sqrt(2.) == std::sqrt(2.));
+  assertx(my_sqrt(6.25f) == 2.5f && my_sqrt(2.) == sqrt(2.));
 }
 
 void test_pow2_log2() {

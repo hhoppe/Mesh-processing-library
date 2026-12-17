@@ -101,7 +101,7 @@ template <int D> void test_degenerate_searches(int maxlevel, float fsize) {
     VecD q0, q1;
     for_int(c, D) {
       q0[c] = float(random.get_unsigned(33)) / 32.f;
-      q1[c] = random.get_unsigned(2) ? q0[c] : std::min(q0[c] + float(random.get_unsigned(4)) / 32.f, 1.f);
+      q1[c] = random.get_unsigned(2) ? q0[c] : min(q0[c] + float(random.get_unsigned(4)) / 32.f, 1.f);
     }
     Set<int> found;
     assertx(!kd.search(q0, q1, [&](const int& id, VecD&, VecD&, KD::CBloc) {
@@ -151,9 +151,9 @@ void test_callback_returns() {
       found.push(id);
       // Shrink the box to exclude this strip and those beyond it.
       if (id < 5)
-        b0[0] = std::max(b0[0], id * .1f + .05f);
+        b0[0] = max(b0[0], id * .1f + .05f);
       else
-        b1[0] = std::min(b1[0], id * .1f);
+        b1[0] = min(b1[0], id * .1f);
       return KD::ECallbackReturn::bbshrunk;
     }));
     SHOW(found);

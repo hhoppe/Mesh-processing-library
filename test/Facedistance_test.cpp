@@ -163,7 +163,7 @@ void test3() {
         assertx(min(bary) >= 0.f && abs(bary[0] + bary[1] + bary[2] - 1.f) < 1e-6f);
         assertx(dist(interp(rotated, bary), clp) <= family.tolerance * scale + 1e-6f * mag(p));
         max_err = max(max_err, float(mag(convert<double>(clp) - ref_clp)) / scale);
-        dists[rot] = std::sqrt(d2);
+        dists[rot] = sqrt(d2);
       }
       // The three vertex orderings must agree on the distance.
       assertx(max(dists) - min(dists) <= family.tolerance * scale);
@@ -200,14 +200,14 @@ void test4() {
       const Vec3<Point> triangle{random_point(), random_point(), random_point()};
       const Point p = random_point();
       const float lb = lb_dist_point_triangle(p, triangle);
-      assertx(lb >= 0.f && lb <= std::sqrt(project_point_triangle(p, triangle).d2) + 1e-6f);
+      assertx(lb >= 0.f && lb <= sqrt(project_point_triangle(p, triangle).d2) + 1e-6f);
       // The triangle lower bound equals the bbox lower bound for the triangle's bbox.
       assertx(lb == lb_dist_point_bbox(p, Bbox(triangle)));
       // The bbox lower bound is at least the true distance divided by sqrt(3).
       const Bbox bbox(triangle);
       float d2 = 0.f;
       for_int(c, 3) d2 += square(max({bbox[0][c] - p[c], p[c] - bbox[1][c], 0.f}));
-      assertx(lb <= std::sqrt(d2) + 1e-6f && lb * std::sqrt(3.f) >= std::sqrt(d2) - 1e-6f);
+      assertx(lb <= sqrt(d2) + 1e-6f && lb * sqrt(3.f) >= sqrt(d2) - 1e-6f);
     }
   }
   {

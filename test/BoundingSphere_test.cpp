@@ -35,8 +35,7 @@ int main() {
       const BoundingSphere s1 = random_sphere(), s2 = random_sphere();
       const BoundingSphere s = bsphere_union(s1, s2);
       assertx(contains(s, s1) && contains(s, s2));
-      const float min_radius =
-          std::max({s1.radius, s2.radius, (dist(s1.point, s2.point) + s1.radius + s2.radius) / 2});
+      const float min_radius = max({s1.radius, s2.radius, (dist(s1.point, s2.point) + s1.radius + s2.radius) / 2});
       assertx(abs(s.radius - min_radius) <= 1e-5f * max(1.f, min_radius));
     }
   }

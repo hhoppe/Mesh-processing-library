@@ -217,7 +217,7 @@ class InlinedMap {
   static_assert(inline_capacity > 0);
   using Index = Map<Key, int, Hash, Equal>;
   // Linear searches are faster than hashing for up to a few dozen entries, even beyond the built-in storage.
-  static constexpr int k_index_threshold = std::max(inline_capacity, 32);
+  static constexpr int k_index_threshold = max(inline_capacity, 32);
 
  public:
   using value_type = std::pair<Key, Value>;

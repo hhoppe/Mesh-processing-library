@@ -107,7 +107,7 @@ template <typename T> [[nodiscard]] T my_asin(T a) {
                       : std::asin(a));
 }
 
-// Like std::sqrt() but prevent NaN's from appearing due to roundoff errors.
+// Like sqrt() but prevent NaN's from appearing due to roundoff errors.
 template <typename T> [[nodiscard]] T my_sqrt(T a) {
   static_assert(std::is_floating_point_v<T>);
   if (a < T{0}) {

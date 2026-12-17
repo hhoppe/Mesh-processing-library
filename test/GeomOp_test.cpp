@@ -53,7 +53,7 @@ int main() {
     // dominated by the snapping of a latitude within 1e-6 of 0 or 1, i.e. within 3.1e-6 radians of a pole.
     float max_error = 0.f;
     for_int(i, 1000) {
-      const double angle = 1e-7 * std::pow(1e7, i / 999.), lon = i * .618;
+      const double angle = 1e-7 * pow(1e7, i / 999.), lon = i * .618;
       for (const double sign_z : {-1., 1.}) {
         const Point sph(float(std::sin(angle) * std::cos(lon)), float(std::sin(angle) * std::sin(lon)),
                         float(sign_z * std::cos(angle)));
@@ -67,10 +67,10 @@ int main() {
     const Point p0(0.f, 0.f, 0.f), p1(3.f, 0.f, 0.f), p2(0.f, 4.f, 0.f);  // A 3-4-5 right triangle.
     SHOW(rounded(circum_radius(p0, p1, p2)), rounded(inscribed_radius(p0, p1, p2)), rounded(aspect_ratio(p0, p1, p2)));
     const Point q0(1.f, 0.f, 0.f), q1(0.f, 1.f, 0.f), q2(0.f, 0.f, 1.f);  // An equilateral triangle.
-    const float edge_length = std::sqrt(2.f);
-    SHOW(rounded(circum_radius(q0, q1, q2) / edge_length * std::sqrt(3.f)));      // R = a / sqrt(3).
-    SHOW(rounded(inscribed_radius(q0, q1, q2) / edge_length * std::sqrt(12.f)));  // r = a / sqrt(12).
-    SHOW(rounded(aspect_ratio(q0, q1, q2)));  // The minimum possible aspect ratio is 2.
+    const float edge_length = sqrt(2.f);
+    SHOW(rounded(circum_radius(q0, q1, q2) / edge_length * sqrt(3.f)));      // R = a / sqrt(3).
+    SHOW(rounded(inscribed_radius(q0, q1, q2) / edge_length * sqrt(12.f)));  // r = a / sqrt(12).
+    SHOW(rounded(aspect_ratio(q0, q1, q2)));                                 // The minimum possible aspect ratio is 2.
     // The radii are invariant to the vertex order.
     assertx(abs(circum_radius(p1, p2, p0) - circum_radius(p0, p1, p2)) < 1e-5f);
     assertx(abs(inscribed_radius(p2, p1, p0) - inscribed_radius(p0, p1, p2)) < 1e-5f);

@@ -301,7 +301,7 @@ int main() {
     const Grid<2, Pixel> near = resize(pix, V(7, 5), ResizeOptions<2>{.filter = "impulse"});  // An exact gather.
     for (const Vec2<int> u : range(near.dims())) {
       Vec2<int> src;
-      for_int(d, 2) src[d] = int(std::floor((u[d] + .5) / near.dim(d) * pix.dim(d)));
+      for_int(d, 2) src[d] = int(floor((u[d] + .5) / near.dim(d) * pix.dim(d)));
       assertx(near[u] == pix[src]);
     }
   }
@@ -324,7 +324,7 @@ int main() {
         max_error = max(max_error, e), sum2 += double(e) * e;
       }
     }
-    const float rms_error = float(std::sqrt(sum2 / (matrix.size() * 4)));
+    const float rms_error = float(sqrt(sum2 / (matrix.size() * 4)));
     SHOW(round_fraction_digits(max_error, 100.f), round_fraction_digits(rms_error, 100.f));
     assertx(max_error < .02f && rms_error < .005f);
   }

@@ -73,7 +73,7 @@ int main() {
     SHOW(DeltaEncoding::val_sign(13.3f));
     SHOW(DeltaEncoding::val_sign(-13.3f));
     SHOW(de.total_entropy());
-    assertx(total_bits == int(std::ceil(de.total_entropy())));
+    assertx(total_bits == int(ceil(de.total_entropy())));
   }
   {
     // After entering 1, 2, 3 (giving the list [3, 2, 1]), entering 2 gives [2, 3, 1], so that enter(3) returns 1.

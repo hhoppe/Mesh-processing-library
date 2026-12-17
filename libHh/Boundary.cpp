@@ -58,7 +58,7 @@ struct BoundaryIndexMap final : Boundary {
       : Boundary(std::move(name)), _map(map), _tile(tile) {
     _uses_cval = uses_cval, _overrides_exterior = overrides_exterior;
   }
-  [[nodiscard]] double remap_coordinate(double x) const override { return _tile ? x - std::floor(x) : x; }
+  [[nodiscard]] double remap_coordinate(double x) const override { return _tile ? x - floor(x) : x; }
   void fold(int index0, CArrayView<float> weights, int size, Gridtype gridtype, double x, double spacing,
             Array<int>& indices, Array<float>& folded) const override {
     ASSERTX(size >= (gridtype == Gridtype::dual ? 1 : 2));

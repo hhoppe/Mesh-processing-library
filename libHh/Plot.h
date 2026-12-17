@@ -210,8 +210,8 @@ class PostscriptPlot : public Plot {
     _os << px << " " << py << " p\n";
   }
   void convert(float x, float y, int& px, int& py) {
-    px = k_max + int(std::floor(k_max * x + .5f));
-    py = k_max + int(std::floor(k_max * y + .5f));
+    px = k_max + int(floor(k_max * x + .5f));
+    py = k_max + int(floor(k_max * y + .5f));
     Point p = Point(float(px), float(py), 0.f) * _ctm;
     const int ix = int(p[0] + .5f), iy = int(p[1] + .5f);
     _bbx0 = min(_bbx0, ix);

@@ -390,7 +390,7 @@ double evaluate_aps(const WorkMesh& mesh, const EdgeContext& ec, int ii, float a
       }
     }
   }
-  double max_mag = std::sqrt(max_mag2);
+  double max_mag = sqrt(max_mag2);
   if (mesh.is_boundary_vertex(v1)) max_mag *= aps_bnd_fac;
   return max_mag;
 }
@@ -420,7 +420,7 @@ struct FaceQuadric {
       nattrib = 0;
       return;
     }
-    nor = n / std::sqrt(n2);
+    nor = n / sqrt(n2);
     // The gradient g satisfies dot(g, e1) = s1 - s0, dot(g, e2) = s2 - s0, and dot(g, n) = 0.
     const Vec3<double> b1 = cross(e2, n) / n2, b2 = cross(n, e1) / n2;
     for_int(k, nattrib) {
@@ -594,7 +594,7 @@ bool is_sliver(const Point& p0, const Point& p1, const Point& p2) {
   const double max_edge2 = max({mag2(v1), mag2(v2), mag2(v2 - v1)});
   if (!max_edge2) return true;
   const float max_coord = max({max_abs_element(p0), max_abs_element(p1), max_abs_element(p2)});
-  const double rounding_measure = 8. * std::numeric_limits<float>::epsilon() * max_coord / std::sqrt(max_edge2);
+  const double rounding_measure = 8. * std::numeric_limits<float>::epsilon() * max_coord / sqrt(max_edge2);
   return mag2(cross(v1, v2)) < square(max(1e-6, rounding_measure) * max_edge2);
 }
 
@@ -725,7 +725,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
       if (nwid >= 0) add_face_quadric(f, nwid);  // Else the wedge is lost.
     }
     // The planes through the sharp edges adjacent to v1 or v2, weighted by neptfac, as in get_sharp_edge_qem().
-    const float sqrt_neptfac = std::sqrt(options.neptfac);
+    const float sqrt_neptfac = sqrt(options.neptfac);
     const auto add_sharp_plane = [&](EdgeHandle ee) {
       if (!edge_sharp(mesh, ee)) return;
       const Point& pa = point(mesh.vertex(ee.f, mod3(ee.j + 1)));
@@ -940,14 +940,14 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
       for_int(i, nn.va.num() - 1) {
         const Point& p0 = point(nn.va[i]);
         const Point& p1 = point(nn.va[i + 1]);
-        rssa += options.trishapeafac * aspect_ratio(p0, p1, new_point) * std::sqrt(area2(p0, p1, new_point));
+        rssa += options.trishapeafac * aspect_ratio(p0, p1, new_point) * sqrt(area2(p0, p1, new_point));
       }
     }
     if (options.bndfac) {
       if (ec.is_boundary()) {
         rssa /= options.bndfac;
         if (dihpenalty) {
-          rssa *= std::sqrt(options.bndfac);
+          rssa *= sqrt(options.bndfac);
           dihpenalty = 0.f;
         }
       } else if (options.maxvalence && ((ec.vo1 >= 0 && mesh.degree(ec.vo1) > options.maxvalence / 2) ||

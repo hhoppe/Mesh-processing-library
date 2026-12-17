@@ -844,7 +844,7 @@ void local_all_project(const SubMesh& smesh, const Set<Face>& setgoodf, LocalPoi
       double d = ata[j, j];
       for_int(k, j) d -= square(ata[j, k]);
       if (!(d > tolerance)) return false;  // Rare; the caller then rejects the move.
-      d = std::sqrt(d);
+      d = sqrt(d);
       ata[j, j] = d;
       for_intL(i, j + 1, n) {
         double sum = ata[i, j];

@@ -17,7 +17,7 @@ template <typename T> void verify_against_sorted(CArrayView<T> array) {
   assertx(two[0] == sorted[(n - 1) / 2] && two[1] == sorted[n / 2]);
   // The fractional rank rankf selects index floor(rankf * n), clamped to n - 1.
   for (const double rankf : {0., .25, .5, .75, 1.})
-    assertx(rankf_element(array, rankf) == sorted[min(int(std::floor(rankf * n)), n - 1)]);
+    assertx(rankf_element(array, rankf) == sorted[min(int(floor(rankf * n)), n - 1)]);
   Array<T> unique;
   for (const T& e : sorted)
     if (unique.empty() || unique.last() != e) unique.push(e);

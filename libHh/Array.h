@@ -199,9 +199,9 @@ template <typename T>
 void annotate_array_storage(const T* a, int cap, int old_n, int new_n, const void* unannotated_end = nullptr) {
   const char* beg = reinterpret_cast<const char*>(a);
   const char* const end = reinterpret_cast<const char*>(a + cap);
-  if (unannotated_end) beg = std::max(beg, static_cast<const char*>(unannotated_end));
-  const char* const old_mid = std::max(beg, reinterpret_cast<const char*>(a + old_n));
-  const char* const new_mid = std::max(beg, reinterpret_cast<const char*>(a + new_n));
+  if (unannotated_end) beg = max(beg, static_cast<const char*>(unannotated_end));
+  const char* const old_mid = max(beg, reinterpret_cast<const char*>(a + old_n));
+  const char* const new_mid = max(beg, reinterpret_cast<const char*>(a + new_n));
   if (beg < end && old_mid != new_mid) __sanitizer_annotate_contiguous_container(beg, end, old_mid, new_mid);
 }
 #endif

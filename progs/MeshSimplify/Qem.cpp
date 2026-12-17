@@ -408,7 +408,7 @@ template <typename T, int n> bool Qem<T, n>::fast_minp_constr_lf(float* minp, co
         pa++;
       }
     }
-    const double al = *pa;
+    const double al = nattrib ? double{*pa} : 1.;  // Without attributes, it is not used.
     alinv = 1. / al;
     if (0) {
       for_intL(i, ngeom, n) {

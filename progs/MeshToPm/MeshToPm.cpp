@@ -3,6 +3,7 @@
 #include "libHh/ConsoleProgress.h"
 #include "libHh/FileIO.h"
 #include "libHh/GMesh.h"
+#include "libHh/Geometry.h"
 #include "libHh/PMesh.h"
 #include "libHh/Parallel.h"
 #include "libHh/RangeOp.h"
@@ -24,12 +25,16 @@ bool simplified = false;        // Whether a '-simplify' or '-presimplify' has b
 bool simplify_applied = false;  // Whether a '-simplify' has been applied (whose collapses '-toply' does not record).
 int nfaces = 0;                 // Target number of faces of the next '-simplify'.
 int nvertices = 0;              // Target number of vertices of the next '-simplify'.
+float maxqemdist = 0.f;         // Maximum estimated distance of the next '-simplify' (fraction of the diagonal).
 bool roundtrip_check = false;   // Verify that the progressive mesh reproduces its full mesh.
 string original_indices;        // File to which to write the original vertex ids of the progressive mesh.
 
-WorkMesh mesh;        // Current mesh.
-EcolOptions options;  // Simplification parameters.
-PmRecorder recorder;  // Records the vsplits.
+WorkMesh mesh;                  // Current mesh.
+EcolOptions options;            // Simplification parameters.
+PmRecorder recorder;            // Records the vsplits.
+double original_area = 0.;      // Area of the original mesh.
+double original_diagonal = 0.;  // Length of the diagonal of its bounding box.
+double distance_sum = 0.;       // The sum of EcolResult::distance_sum over all the collapses.
 std::optional<RoundTripReference> roundtrip_reference;
 Array<int> chart_num_boundary_vertices;  // For min_chart_bnd_vertices: the boundary vertex count of each chart.
 
@@ -117,12 +122,22 @@ void perhaps_start_recording() {
   if (roundtrip_check) roundtrip_reference = make_round_trip_reference(mesh);
 }
 
-// Simplify the mesh until it has <= nfaces or <= nvertices, using sweeps as MeshSimplify's parallel_optimize():
-// evaluate all edges, sort them by cost, and collapse the cheapest ones whose neighborhoods are unaffected by the
-// preceding collapses of the sweep.
+// Returns an estimate of the rms distance between the original and simplified meshes, for the given distance_sum.
+// Each collapse contributes only the distance from the current mesh, at the new vertex.  Nonetheless, the square root
+// of the mean is nearly proportional to the distance measured by MeshDistance: the factors below are empirical, and
+// vary by about 10% (or 20% without options.fit) over models, numbers of faces, and values of norfac.
+[[nodiscard]] double estimated_distance(double sum) {
+  const double factor = options.fit ? 3.1 : 2.6;
+  return sqrt(sum / original_area) / factor;
+}
+
+// Simplify the mesh until it has <= nfaces or <= nvertices, or would exceed maxqemdist, using sweeps as MeshSimplify's
+// parallel_optimize(): evaluate all edges, sort them by cost, and collapse the cheapest ones whose neighborhoods are
+// unaffected by the preceding collapses of the sweep.
 void simplify_mesh() {
   if (options.min_chart_bnd_vertices) assertx(options.strict_sharp >= 2);
   if (options.minaps && !mesh._has_uv) assertnever("'-minaps' requires uv coordinates");
+  if (options.minaps && maxqemdist) assertnever("'-maxqemdist' is incompatible with '-minaps'");
   if (options.fit) {
     if (recorder.started) assertnever("'-fit' is not supported when recording a progressive mesh; use '-presimplify'");
     if (options.minaps) assertnever("'-fit' is incompatible with '-minaps'");
@@ -163,15 +178,18 @@ void simplify_mesh() {
     if (ec1.e.f != ec2.e.f) return ec1.e.f < ec2.e.f;
     return ec1.e.j < ec2.e.j;
   };
+  const double max_distance = maxqemdist * original_diagonal;
+  bool reached_max_distance = false;
   Array<EdgeCost> edge_costs;  // Its capacity is reused across sweeps.
   for (;;) {
     if (verb == 1) {
       const float fraction =
-          nfaces ? (orig_nfaces - float(num_live_faces)) / max(1.f, orig_nfaces - float(nfaces))
-                 : (orig_nvertices - float(num_live_vertices)) / max(1.f, orig_nvertices - float(nvertices));
+          maxqemdist ? float(estimated_distance(distance_sum) / max_distance)
+          : nfaces   ? (orig_nfaces - float(num_live_faces)) / max(1.f, orig_nfaces - float(nfaces))
+                     : (orig_nvertices - float(num_live_vertices)) / max(1.f, orig_nvertices - float(nvertices));
       cprogress.update(fraction);
     }
-    if (num_live_faces <= nfaces || num_live_vertices <= nvertices) break;
+    if (num_live_faces <= nfaces || num_live_vertices <= nvertices || reached_max_distance) break;
     num_sweeps++;
     if (edge_costs.capacity() > 3 * num_live_faces) edge_costs.clear();  // Release excessive capacity.
     edge_costs.init(0);                                                  // (Retaining the capacity.)
@@ -226,6 +244,10 @@ void simplify_mesh() {
       // outside the marked vertices (e.g., the chart counts of min_chart_bnd_vertices, or the degrees of vo1 and vo2
       // used by bndfac); the edge is then left to the next sweep.
       if (result.cost != edge_cost.cost) continue;
+      if (maxqemdist && estimated_distance(distance_sum + result.distance_sum) > max_distance) {
+        reached_max_distance = true;
+        break;
+      }
       const EcolConfig& config = result.config;
       if (options.min_chart_bnd_vertices) {
         // The counts may have changed since the evaluation, due to other collapses in the charts.
@@ -242,6 +264,7 @@ void simplify_mesh() {
         for (const auto [vv, ff] : mesh.ccw_vertices(config.vs, config.fl)) vertex_changed[vv] = true;
       for (const auto [vv, ff] : mesh.ccw_vertices(config.vt, config.fl)) vertex_changed[vv] = true;
       collapse(mesh, config, recorder);
+      distance_sum += result.distance_sum;
       num_collapsed++;
       num_live_faces -= config.fr >= 0 ? 2 : 1;
       num_live_vertices--;
@@ -251,7 +274,9 @@ void simplify_mesh() {
   }
   cprogress.clear();
   showdf("Simplified mesh: nvertices=%d nfaces=%d (%d sweeps)\n", num_live_vertices, num_live_faces, num_sweeps);
-  nfaces = 0, nvertices = 0;  // Default for the next '-simplify'.
+  if (maxqemdist)
+    showdf("Estimated rms distance: %.3g of diagonal\n", estimated_distance(distance_sum) / original_diagonal);
+  nfaces = 0, nvertices = 0, maxqemdist = 0.f;  // Default for the next '-simplify'.
   simplified = true;
 }
 
@@ -308,7 +333,8 @@ int main(int argc, const char** argv) {
   HH_ARGSC("A mesh (.m or .ply, possibly .gz) is read from stdin or first arg.  Subsequent options are:");
   HH_ARGSP(nfaces, "n : number of faces desired");
   HH_ARGSP(nvertices, "n : number of vertices desired");
-  HH_ARGSD(simplify, ": simplify (until nfaces/nvertices, or no legal collapse); implied at end");
+  HH_ARGSP(maxqemdist, "f : max approx. rms distance (fraction of diagonal)");
+  HH_ARGSD(simplify, ": simplify (until a limit above, or no legal collapse); implied at end");
   HH_ARGSD(presimplify, ": simplify without recording (before '-simplify')");
   HH_ARGSC("", ":");
   HH_ARGSP_O(fit, "bool : fit positions, normals (-presimplify/-toply)");
@@ -348,12 +374,15 @@ int main(int argc, const char** argv) {
   }
   showdf("Read mesh: nvertices=%d nwedges=%d nfaces=%d nmaterials=%d\n", mesh.num_live_vertices(),
          full_mesh_info(mesh)._full_nwedges, mesh.num_live_faces(), mesh._materials.num());
-  options.diam = assertx(mesh.bbox().max_side());
+  const Bbox<float, 3> bbox = mesh.bbox();
+  options.diam = assertx(bbox.max_side());
+  original_diagonal = dist(bbox[0], bbox[1]);
+  for_int(f, mesh._faces.num()) if (mesh.face_alive(f)) original_area += .5 * mag(get_normal_dir(mesh.face_points(f)));
   args.parse();
   // An implicit final '-simplify' (which, for a progressive mesh, continues to the coarsest mesh); with '-toply', only
   // if the mesh was not already simplified or a target is pending, so that e.g. "-nfaces 10000 -presimplify -toply"
   // writes 10000 faces.
-  const bool target_pending = nfaces || nvertices;
+  const bool target_pending = nfaces || nvertices || maxqemdist;
   if (!last_arg_is_simplify && !nooutput && !(toply && simplified && !target_pending)) do_simplify();
   if (records_pm()) perhaps_start_recording();  // E.g., with '-nooutput' and only '-outmesh' snapshots.
   const Array<int> pm_ids = pm_original_ids(mesh, recorder);

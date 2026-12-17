@@ -970,6 +970,11 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
   if (min_ii < 0) return {};
   EcolResult result;
   result.cost = max(float(min_rssa) + 1e-10f, 1e-20f);  // As offset_cost and smallcost in MeshSimplify.
+  for (const auto& [q, nwid] : face_quadrics) {
+    const auto& [quadric, weight] = q;
+    result.distance_sum += weight * square(dot(quadric.nor, convert<double>(min_new_point) - quadric.p0));
+  }
+  result.distance_sum *= .5 * square(double(k_frac_diam) * options.diam);  // The weights are based on doubled areas.
   EcolConfig& config = result.config;
   config.new_point = min_new_point;
   // With "-minii2", the kept vertex becomes vs.  With a new position, either vertex may be kept, but vs, vt, and vl

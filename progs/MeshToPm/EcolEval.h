@@ -42,8 +42,9 @@ struct EcolConfig {
 };
 
 struct EcolResult {
-  float cost{BIGFLOAT};  // BIGFLOAT if the collapse is illegal.
-  EcolConfig config;     // Defined if cost < BIGFLOAT.
+  float cost{BIGFLOAT};     // BIGFLOAT if the collapse is illegal.
+  double distance_sum{0.};  // Sum over the affected faces of the area times the squared distance from plane to vs.
+  EcolConfig config;        // Defined if cost < BIGFLOAT.
 };
 
 // Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom", or if options.fit, with

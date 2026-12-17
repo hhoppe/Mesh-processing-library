@@ -320,6 +320,10 @@ MeshToPm demos/data/bunny.orig.m -fit 1 -nfaces 5000 -toply >bunny.nf5000.ply
 ```
 The result is similar to that of `MeshSimplify demos/data/bunny.orig.m -nfaces 5000 -minqem -fit_normals 1 -simplify`
 but is computed 2 to 3 times faster.
+Rather than a number of faces, one can specify a desired accuracy, e.g., `-maxqemdist 1e-4`, which stops when the rms
+distance from the original mesh (as a fraction of the diagonal of its bounding box) reaches approximately that value.
+The distance is estimated from the accumulated quadric errors, so it is not a strict bound; `MeshDistance` measures the
+actual distance.
 If a smooth surface is to be viewed with flat shading, `-norfac .002 -facenorfac .005` additionally reduces the error
 of the face normals, rather than only that of the interpolated vertex normals.
 Both `-norfac` and `-facenorfac` assume that any creases are represented in the mesh, either as sharp edges (e.g.,

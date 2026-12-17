@@ -3982,7 +3982,7 @@ void do_subsamplegim(Args& args) {
   mesh.copy(nmesh);
 }
 
-// d=~/prevproj/2009/catwalk/data; Filtermesh $d/manikin_ballerina_filter.ohull.nf10000.m -shootrays $d/manikin_ballerina_filter.wids.m >v.m; G3dOGL v.a3d $d/manikin_ballerina_filter.ohull.nf10000.m v.m -key DmDe -st $d/manikin_ballerina_filter.s3d -key NN; rm -f v.m v.a3d  # Press 'N' or 'P'.
+// d=~/prevproj/2009/catwalk/data; SHOOTRAYS_A3D=1 Filtermesh $d/manikin_ballerina_filter.ohull.nf10000.m -shootrays $d/manikin_ballerina_filter.wids.m >v.m; G3dOGL v.a3d $d/manikin_ballerina_filter.ohull.nf10000.m v.m -key DmDe -st $d/manikin_ballerina_filter.s3d -key NN; rm -f v.m v.a3d  # Press 'N' or 'P'.
 void do_shootrays(Args& args) {
   const string filename = args.get_filename();
   GMesh omesh;  // Original mesh.
@@ -4004,61 +4004,79 @@ void do_shootrays(Args& args) {
     }
   }
   // const int gridn = 120;
-  const int gridn = clamp(int(sqrt(mesh.num_faces() * .05f)), 15, 200);
+  const int gridn = clamp(int(sqrt(omesh.num_faces() * .05f)), 15, 200);
   const TriangleFaceSpatial spatial(trianglefaces, gridn);  // Not MeshSearch because of widen_triangle().
 
   HH_TIMER("__shoot_rays");
-  const bool show_a3d = true;
+  const bool show_a3d = getenv_bool("SHOOTRAYS_A3D");  // Write the rays as polylines into v.a3d.
   const auto up_fi = show_a3d ? make_unique<WFile>("v.a3d") : nullptr;
   const auto up_oa3d = up_fi ? make_unique<WSA3dStream>((*up_fi)()) : nullptr;
   const float negdisp = -1e-5f * bbox.max_side() * xform[0, 0];
   const float maxdisp = raymaxdispfrac * bbox.max_side() * xform[0, 0];
-  string str;
-  for (Vertex v : mesh.vertices()) {
-    const Point p = mesh.point(v) * xform;
-    Vector nor(0.f, 0.f, 0.f);
-    if (parse_key_vec(mesh.get_string(v), "normal", nor)) {
-    } else {
-      Warning("No vertex normal; looking for a corner normal");
-      for (Corner c : mesh.corners(v))
-        if (parse_key_vec(mesh.get_string(c), "normal", nor)) break;
-      assertx(!is_zero(nor));
-    }
-    mesh.update_string(v, "Onormal", csform_vec(str, nor));
-    mesh.update_string(v, "normal", nullptr);
-    assertx(is_unit(nor));
-    float mindist = BIGFLOAT;
-    Point minp = p;
-    for_int(dir, 2) {
-      const float vdir = dir ? 1.f : -1.f;
-      const Point p1 = p + nor * (negdisp * vdir);
-      const Point p2 = p + nor * (maxdisp * vdir);
-      if (const auto result = spatial.first_along_segment(p1, p2)) {
-        if (const Point pint = result->pint; dist(p, pint) < abs(mindist)) {
-          mindist = dist(p, pint) * vdir;
-          minp = pint;
+  // The vertices are independent (each reads and writes only its own point and strings), so shoot their rays in
+  //  parallel; the statistics and the polylines are then gathered in vertex order, as in a sequential traversal.
+  struct Shot {
+    Point p;  // Vertex position, transformed by xform.
+    Vector nor;
+    Point minp;     // Nearest intersection, or p if none.
+    float mindist;  // Signed distance to minp, or BIGFLOAT if no intersection.
+  };
+  const Array<Vertex> vertices(mesh.vertices());
+  Array<Shot> shots(vertices.num());
+  parallel_for_chunk(range(vertices.num()), get_max_threads(), [&](int, auto subrange) {
+    string str;
+    for (const int i : subrange) {
+      const Vertex v = vertices[i];
+      const Point p = mesh.point(v) * xform;
+      Vector nor(0.f, 0.f, 0.f);
+      if (parse_key_vec(mesh.get_string(v), "normal", nor)) {
+      } else {
+        Warning("No vertex normal; looking for a corner normal");
+        for (Corner c : mesh.corners(v))
+          if (parse_key_vec(mesh.get_string(c), "normal", nor)) break;
+        assertx(!is_zero(nor));
+      }
+      mesh.update_string(v, "Onormal", csform_vec(str, nor));
+      mesh.update_string(v, "normal", nullptr);
+      assertx(is_unit(nor));
+      float mindist = BIGFLOAT;
+      Point minp = p;
+      for_int(dir, 2) {
+        const float vdir = dir ? 1.f : -1.f;
+        const Point p1 = p + nor * (negdisp * vdir);
+        // After a hit in the first direction, a farther hit in the second direction is of no use.
+        const float disp = mindist == BIGFLOAT ? maxdisp : min(maxdisp, abs(mindist));
+        const Point p2 = p + nor * (disp * vdir);
+        if (const auto result = spatial.first_along_segment(p1, p2)) {
+          if (const Point pint = result->pint; dist(p, pint) < abs(mindist)) {
+            // Each ray starts slightly behind p, so both rays can find the same nearby intersection; its sign is
+            //  that of its side of p, rather than that of the ray direction.
+            mindist = dot(pint - p, nor) < 0.f ? -dist(p, pint) : dist(p, pint);
+            minp = pint;
+          }
         }
       }
+      shots[i] = {p, nor, minp, mindist};
+      const Point op = mesh.point(v);
+      mesh.update_string(v, "Opos", csform_vec(str, op));
+      mesh.set_point(v, minp * xform_inverse);
+      const float sdisp = mindist == BIGFLOAT ? 0.f : mindist / xform[0, 0];
+      mesh.update_string(v, "sdisp", csform_vec(str, V(sdisp)));
     }
+  });
+  for (const auto& [p, nor, minp, mindist] : shots) {
     if (mindist == BIGFLOAT) {
       Warning("No ray intersection");
-      mindist = 0.f;
-      // const mindist = .02f;  // For debugging.
     } else {
       HH_SSTAT(Smindistc, mindist);
       HH_SSTAT(Smindisto, (mindist / xform[0, 0]));
     }
-    // const Point minpint = p + nor * mindist;
     if (up_oa3d) {
       A3dElem el(A3dElem::EType::polyline, 0);
       el.push(A3dVertex(p * xform_inverse, nor, A3dVertexColor(Pixel::black())));
       el.push(A3dVertex(minp * xform_inverse, nor, A3dVertexColor(Pixel::black())));
       up_oa3d->write(el);
     }
-    const Point op = mesh.point(v);
-    mesh.update_string(v, "Opos", csform_vec(str, op));
-    mesh.set_point(v, minp * xform_inverse);
-    mesh.update_string(v, "sdisp", csform_vec(str, V(mindist / xform[0, 0])));
   }
 }
 

@@ -1254,11 +1254,27 @@ void do_silsubdiv() {
   }
 }
 
+// Remove any normals stored at vertices or corners, which would become stale as the vertices move.
+void remove_stored_normals() {
+  int num_normals = 0;
+  const auto remove_normal = [&](auto element) {
+    if (!GMesh::string_has_key(mesh.get_string(element), "normal")) return;
+    mesh.update_string(element, "normal", nullptr);
+    num_normals++;
+  };
+  for (Vertex v : mesh.vertices()) {
+    remove_normal(v);
+    for (Corner c : mesh.corners(v)) remove_normal(c);
+  }
+  if (num_normals) showdf("Removed %d vertex or corner normals\n", num_normals);
+}
+
 // *** Taubin
 
 void do_taubinsmooth(Args& args) {
   HH_TIMER("_taubinsmooth");
   const int niter = args.get_int();
+  remove_stored_normals();
   float lambda, mu;
   if (0) {
     // My original guess from reading SIGGRAPH '95.
@@ -1316,6 +1332,7 @@ void do_desbrunsmooth(Args& args) {
   HH_TIMER("_desbrunsmooth");
   const float lambda = args.get_float();
   assertx(lambda > 0.f);
+  remove_stored_normals();
   const bool use_taubin_laplacian = false;
   Array<Vertex> a_v;
   Map<Vertex, int> m_vi;

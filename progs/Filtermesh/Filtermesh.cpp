@@ -4276,7 +4276,7 @@ void do_trimpts(Args& args) {
     }
     showdf("Read %d inbound points out of %d points from %s\n", points.num(), totpts, filename.c_str());
   }
-  const PointSpatial spatial(points);
+  const PointSpatial spatial(points, {});
   if (getenv_bool("CIRCUMRADIUS")) {  // Note: not really the circumradius!
     // But probably we should use the minimum bounding sphere anyways.
     Array<Face> faces_to_destroy;

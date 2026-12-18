@@ -243,6 +243,6 @@ GraphQuickEmst: had to do 7 approximate Emst's
 round_fraction_digits(prim_weight, 1e4) = 10.1399
 graph_mst: 60 vertices, 187/1770 edges considered, 59 output
 # Summary of statistics:
-# Sssncellsv:         (180    )           8:648          av=170.56667      sd=117.30522
-# Sssnelemsv:         (180    )           3:42           av=12.216667      sd=6.4446721
-# Spspcelln:          (72     )           1:4            av=1.1111111      sd=0.46133778
+# Sssncellsv:         (180    )           1:8            av=3.3611111      sd=2.5208935
+# Sssnelemsv:         (180    )           8:60           av=28.583333      sd=16.387376
+# Spspcelln:          (9      )           5:20           av=8.8888889      sd=4.5399462

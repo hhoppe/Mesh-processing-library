@@ -1085,16 +1085,21 @@ void do_load_map(Args& args) {
   assertx(scheme == "");  // Not modified on command line.
   scheme = "domain";      // Any scheme will do.
   create(false);
-  for (Vertex v : g_mesh.vertices()) g_mesh.set_point(v, Point(BIGFLOAT, 0.f, 0.f));
-  PointSpatial<Vertex> spatial(max(10, gridn));
-  for (Vertex v : g_mesh.vertices()) spatial.enter(v, v_domainp(v) * k_fdomain_to_spatialbb);
+  const Array<Vertex> va(g_mesh.vertices());
+  Array<Point> vpoints;
+  for (Vertex v : va) {
+    g_mesh.set_point(v, Point(BIGFLOAT, 0.f, 0.f));
+    vpoints.push(v_domainp(v) * k_fdomain_to_spatialbb);
+  }
+  const PointSpatial spatial(vpoints, {});
   for (Vertex domain_v : domain_mesh.vertices()) {
     const Point& sphp = v_sph(domain_v);
     const Point& domainp = domain_mesh.point(domain_v);
     int nfaces = 0;
     auto ss = spatial.search(domainp * k_fdomain_to_spatialbb);
-    for (const auto [vv, d2] : ss) {
+    for (const auto [vi, d2] : ss) {
       if (d2 > 1e-12f) break;
+      const Vertex vv = va[vi];
       nfaces++;
       assertx(g_mesh.point(vv)[0] == BIGFLOAT);
       g_mesh.set_point(vv, sphp);

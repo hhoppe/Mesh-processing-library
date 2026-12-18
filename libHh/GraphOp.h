@@ -156,7 +156,7 @@ template <invocable_r<float, int, int> Func> [[nodiscard]] Graph<int> graph_mst(
 // Uses modified Prim's, where only edges of length < thresh are considered.
 // Uses an UpdatablePriorityQueue because it can no longer afford to find min in O(n) time.
 // Returns an empty graph if not connected.
-[[nodiscard]] inline Graph<int> try_emst(float thresh, CArrayView<Point> pa, const PointSpatial<int>& sp) {
+[[nodiscard]] inline Graph<int> try_emst(float thresh, CArrayView<Point> pa, const PointSpatial& sp) {
   Graph<int> gnew;
   Array<bool> inset(pa.num(), false);  // The vertices already added to the mst.
   Array<int> closest(pa.num());        // For !inset[i], the closest inset[] so far.
@@ -186,7 +186,7 @@ template <invocable_r<float, int, int> Func> [[nodiscard]] Graph<int> graph_mst(
 // Same as graph_mst() but works specifically on an array of points and tries
 // to do it more quickly by making use of a spatial data structure.
 // Implementation: Prim's MST on series of subgraphs.
-[[nodiscard]] inline Graph<int> graph_quick_emst(CArrayView<Point> pa, const PointSpatial<int>& sp) {
+[[nodiscard]] inline Graph<int> graph_quick_emst(CArrayView<Point> pa, const PointSpatial& sp) {
   Graph<int> gnew;
   const float initf = .02f;
   int n = 0;
@@ -212,7 +212,7 @@ template <typename T, invocable_r<float, const T&, const T&> Func>
 // Returns a newly allocated directed graph that connects each vertex to its
 // kcl closest neighbors (based on Euclidean distance).
 // Consider applying graph_symmetric_closure() !
-[[nodiscard]] inline Graph<int> graph_euclidean_k_closest(CArrayView<Point> pa, int kcl, const PointSpatial<int>& sp) {
+[[nodiscard]] inline Graph<int> graph_euclidean_k_closest(CArrayView<Point> pa, int kcl, const PointSpatial& sp) {
   Graph<int> gnew;
   for_int(i, pa.num()) gnew.enter(i);
   for_int(i, pa.num()) {

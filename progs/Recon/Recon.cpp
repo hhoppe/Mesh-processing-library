@@ -74,8 +74,8 @@ Frame xform_inverse;
 float xform_scale;
 float samplingd_cube;  // Parameter samplingd in the unit cube.
 
-std::optional<PointSpatial<int>> SPp;   // Spatial partition on co_cube.
-std::optional<PointSpatial<int>> SPpc;  // Spatial partition on pcorg_cube.
+std::optional<PointSpatial> SPp;   // Spatial partition on co_cube.
+std::optional<PointSpatial> SPpc;  // Spatial partition on pcorg_cube.
 std::optional<Graph<int>> gpcpseudo;    // Riemannian on pc centers (based on co).
 std::optional<Graph<int>> gpcpath;      // Path of orientation propagation.
 
@@ -727,7 +727,7 @@ void process() {
   }
   {
     HH_TIMER("_SPp");
-    SPp.emplace(co_cube);
+    SPp.emplace(co_cube, PointSpatial::Options{});
   }
   if (!unsigneddis) {
     gpcpseudo.emplace();
@@ -737,7 +737,7 @@ void process() {
       HH_TIMER("_SPpc");
       pcorg_cube.init(num);
       for_int(i, num) pcorg_cube[i] = pcorg[i] * xform;
-      SPpc.emplace(pcorg_cube);
+      SPpc.emplace(pcorg_cube, PointSpatial::Options{});
     }
     orient_tp();
     gpcpseudo.reset();

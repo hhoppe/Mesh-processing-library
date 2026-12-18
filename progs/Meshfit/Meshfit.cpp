@@ -730,7 +730,7 @@ void remove_layer_outliers(float thickness_factor) {
   constexpr float cos_max_angle = .5f;
   const int npts = pt.co.num();
   const Array<Point> pts_cube{pt.co | views::transform([](const Point& p) { return p * xform; })};
-  const PointSpatial spatial(pts_cube);
+  const PointSpatial spatial(pts_cube, {});
   Array<bool> remove(npts, false);
   parallel_for({.cycles_per_elem = 30'000}, range(npts), [&](const int i) {
     InlinedArray<Vertex, 4> va;

@@ -695,7 +695,7 @@ void compute_outlier() {
   // Search a normalized copy, so that the output points are the input points exactly.
   Array<Point> pa_cube(va.num());
   for_int(i, pa_cube.num()) pa_cube[i] = va[i].p * xform;
-  const PointSpatial spatial(pa_cube);
+  const PointSpatial spatial(pa_cube, {});
   int num_outliers = 0;
   assertx(va.num() > outliern);  // Else the search below advances past the end.
   for_int(i, va.num()) {

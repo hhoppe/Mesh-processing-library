@@ -13,7 +13,7 @@
 
 #if 0
 {
-  const PointSpatial spatial(points);  // Points within the unit cube; ids are indices; the resolution is automatic.
+  const PointSpatial spatial(points, {});  // Points within the unit cube; ids are indices.  The grid adapts to them.
   for (const auto [i, d2] : spatial.search(p)) {  // In order of increasing distance.
     if (d2 > square(radius)) break;
     process(i);
@@ -21,48 +21,36 @@
   auto search = spatial.search(p);
   for (const auto [i, d2] : search | truncate(k)) process(i);  // The k nearest points.
 
-  PointSpatial<Vertex> spatial_v(30);  // A grid of 30^3 cells, into which points are entered (and removed).
-  for (Vertex v : mesh.vertices()) spatial_v.enter(v, mesh.point(v));
-  // Only the nearest vertex, if within maxd; maxd is only a request, so the search may return farther points.
-  auto search_v = spatial_v.search(p, maxd);
-  if (!ranges::empty(search_v) && (*search_v.begin()).d2 <= square(maxd)) process_vertex((*search_v.begin()).id);
+  const PointSpatial spatial4(points, {.points_per_cell = 4.f});  // A finer grid, with fewer points per cell.
+  // Only the nearest point, if within maxd; maxd is only a request, so the search may return farther points.
+  auto search4 = spatial4.search(p, maxd);
+  if (!ranges::empty(search4) && (*search4.begin()).d2 <= square(maxd)) process((*search4.begin()).id);
 }
 #endif
 
 namespace hh {
 
-// Spatial data structure for points with ids of type T (e.g., int or Vertex) within the unit cube, for efficient
-// queries of the points nearest to a given point (see search()).  It is a uniform grid of gn^3 cells, of which
-// only the occupied cells are stored, in a hashed map.  The points are copied.
-template <typename T = int> class PointSpatial : noncopyable {
+// Spatial data structure over an array of points within the unit cube, for efficient queries of the points nearest
+// to a given point (see search()); the ids of the points are their indices in the array.  It is a uniform grid of
+// gn^3 cells, of which only the occupied cells are stored, in a hashed map.  The points are copied.
+class PointSpatial : noncopyable {
  public:
-  static constexpr int k_max_gn = 1023;  // 10 bits per coordinate.
-  explicit PointSpatial(int gn) : _gn(gn), _gni(1.f / assertx(gn)) { assertx(gn > 0 && gn <= k_max_gn); }
-  // Enter the points with ids equal to their indices, in a grid whose occupied cells hold about points_per_cell
-  // points on average (see grid_resolution()).  Warn if the points are too nonuniform for a uniform grid.
-  explicit PointSpatial(CArrayView<Point> points, float points_per_cell = 16.f) requires std::same_as<T, int>
-      : PointSpatial(grid_resolution(points, points_per_cell)) {
-    for_int(i, points.num()) enter(i, points[i]);
-    warn_if_nonuniform(points.num(), points_per_cell);
-  }
-  ~PointSpatial() { clear(); }
-  void clear() {
+  struct Options {
+    float points_per_cell{16.f};  // Desired mean number of points in the occupied cells (see grid_resolution()).
+  };
+  // Enter the points, choosing the representation (currently always a grid).  Warn if the points are too
+  // nonuniform for a uniform grid.
+  explicit PointSpatial(CArrayView<Point> points, Options options);
+  ~PointSpatial() {
     for (const auto& cell : _map.values()) HH_SSTAT(Spspcelln, cell.num());
-    _map.clear();
   }
-  void enter(T id, const Point& p) { _map[encode(indices_from_point(p))].push(Entry{id, p}); }
-  void remove(T id, const Point& p);  // The entry must exist, else die.
-  void shrink_to_fit() {              // Often just fragments memory.
-    for (auto& cell : _map.values()) cell.shrink_to_fit();
-  }
-  [[nodiscard]] int gn() const { return _gn; }
   // Search for the points nearest to p, in order of increasing distance; the search is lazy, so that each step does
   // only the work needed to find the next nearest point.  The maxdis is only a request; the search may return points
   // that lie farther.  Usage:
   //   for (const auto [id, d2] : spatial.search(p)) ...  // The bindings are by value (a prvalue Result).
   //   auto search = spatial.search(p);  // A named search may be piped, e.g. "search | truncate(k)".
   class Search;
-  [[nodiscard]] Search search(const Point& p, float maxdis = 10.f) const { return Search(*this, p, maxdis); }
+  [[nodiscard]] Search search(const Point& p, float maxdis = 10.f) const;
 
   // Returns a grid resolution for which the cells occupied by the points hold about points_per_cell points on
   // average.  Because the occupancy is measured, this adapts to points that sample a surface (whose occupied cells
@@ -71,12 +59,13 @@ template <typename T = int> class PointSpatial : noncopyable {
 
  private:
   using Ind = Vec3<int>;
+  static constexpr int k_max_gn = 1023;  // 10 bits per coordinate (see encode()).
   struct Entry {
-    T id;
+    int id;
     Point p;
   };
-  const int _gn;                // The grid size.
-  const float _gni;             // 1.f / _gn
+  int _gn;                      // The grid size.
+  float _gni;                   // 1.f / _gn
   Map<int, Array<Entry>> _map;  // Encoded cell indices -> entries in the cell.
 
   [[nodiscard]] static int index_from_float(float f, int gn) {
@@ -95,18 +84,20 @@ template <typename T = int> class PointSpatial : noncopyable {
   [[nodiscard]] float float_from_index(int i) const { return i * _gni; }
   [[nodiscard]] static int encode(const Ind& ci) { return (ci[0] << 20) | (ci[1] << 10) | ci[2]; }
   [[nodiscard]] const Array<Entry>* cell(const Ind& ci) const { return _map.find_ptr(encode(ci)); }
-  void warn_if_nonuniform(int num_points, float points_per_cell) const;
+  // Returns true if more than a quarter of the points lie in cells holding over 8 times points_per_cell points, which
+  // make the searches costly, because the points are too nonuniform for a uniform grid.
+  [[nodiscard]] bool has_too_many_points_in_overfull_cells(float points_per_cell) const;
 };
 
 // The search returned by PointSpatial::search().
-template <typename T> class PointSpatial<T>::Search : noncopyable {
+class PointSpatial::Search : noncopyable {
  public:
   ~Search() {
     HH_SSTAT(Sssncellsv, _ncellsv);
     HH_SSTAT(Sssnelemsv, _nelemsv);
   }
   struct Result {
-    T id;
+    int id;
     float d2;  // Squared distance.
   };
   using Iterator = CursorIterator<Search>;
@@ -118,7 +109,6 @@ template <typename T> class PointSpatial<T>::Search : noncopyable {
  private:
   friend PointSpatial;
   friend CursorIterator<Search>;
-  using Ind = Vec3<int>;
   // Built-in storage of the priority queue, which avoids heap allocation in most searches.
   static constexpr int k_inline_capacity = 256;
   const PointSpatial& _spatial;
@@ -126,7 +116,7 @@ template <typename T> class PointSpatial<T>::Search : noncopyable {
   const float _maxdis;
   Result _result{};
   bool _done{false};
-  PriorityQueue<T, k_inline_capacity> _pq;  // The entered points, ordered by squared distance.
+  PriorityQueue<int, k_inline_capacity> _pq;  // The ids of the entered points, ordered by squared distance.
   int _pq_capacity{k_inline_capacity};
   Vec2<Ind> _ssi;      // Search space indices (extents).
   float _disbv2{0.f};  // Squared distance to the search space boundary.
@@ -145,22 +135,19 @@ template <typename T> class PointSpatial<T>::Search : noncopyable {
 
 //----------------------------------------------------------------------------
 
-template <typename T> void PointSpatial<T>::remove(T id, const Point& p) {
-  const int en = encode(indices_from_point(p));
-  Array<Entry>& ar = _map.get(en);
-  int ind = -1;
-  for_int(i, ar.num()) {
-    if (ar[i].id == id) {
-      assertx(ind < 0);
-      ind = i;
-    }
-  }
-  assertx(ind >= 0);
-  ar.erase(ind, 1);
-  if (ar.empty()) _map.remove(en);
+inline PointSpatial::PointSpatial(CArrayView<Point> points, Options options)
+    : _gn(grid_resolution(points, options.points_per_cell)), _gni(1.f / _gn) {
+  assertx(_gn > 0 && _gn <= k_max_gn);
+  for_int(i, points.num()) _map[encode(indices_from_point(points[i]))].push(Entry{i, points[i]});
+  if (has_too_many_points_in_overfull_cells(options.points_per_cell))
+    Warning("PointSpatial: the points are too nonuniform for a grid");
 }
 
-template <typename T> int PointSpatial<T>::grid_resolution(CArrayView<Point> points, float points_per_cell) {
+inline PointSpatial::Search PointSpatial::search(const Point& p, float maxdis) const {
+  return Search(*this, p, maxdis);
+}
+
+inline int PointSpatial::grid_resolution(CArrayView<Point> points, float points_per_cell) {
   assertx(points_per_cell > 0.f);
   const int n = points.num();
   if (!n) return 1;
@@ -187,6 +174,9 @@ template <typename T> int PointSpatial<T>::grid_resolution(CArrayView<Point> poi
     if (new_gn == gn) break;
     if (new_gn > k_max_measured_gn) return new_gn;
     const float new_occupancy = mean_occupancy(new_gn);
+    // If the finer cells barely separate the points (e.g., ones that coincide), refining further would only make the
+    // grid sparser; keep the coarser resolution.
+    if (new_gn > gn && new_occupancy > .9f * occupancy) break;
     if (new_occupancy != occupancy)
       dim = clamp(std::log(occupancy / new_occupancy) / std::log(float(new_gn) / float(gn)), 1.f, 3.f);
     gn = new_gn, occupancy = new_occupancy;
@@ -194,16 +184,16 @@ template <typename T> int PointSpatial<T>::grid_resolution(CArrayView<Point> poi
   return gn;
 }
 
-template <typename T> void PointSpatial<T>::warn_if_nonuniform(int num_points, float points_per_cell) const {
-  // The search time grows with the number of points per visited cell, so overfull cells are costly.
-  int num_in_overfull_cells = 0;
-  for (const auto& cell : _map.values())
+inline bool PointSpatial::has_too_many_points_in_overfull_cells(float points_per_cell) const {
+  int num_points = 0, num_in_overfull_cells = 0;
+  for (const auto& cell : _map.values()) {
+    num_points += cell.num();
     if (cell.num() > 8.f * points_per_cell) num_in_overfull_cells += cell.num();
-  if (num_in_overfull_cells > num_points / 4) Warning("PointSpatial: the points are too nonuniform for a grid");
+  }
+  return num_in_overfull_cells > num_points / 4;
 }
 
-template <typename T>
-PointSpatial<T>::Search::Search(const PointSpatial& spatial, const Point& p, float maxdis)
+inline PointSpatial::Search::Search(const PointSpatial& spatial, const Point& p, float maxdis)
     : _spatial(spatial), _pcenter(p), _maxdis(maxdis) {
   const Ind ci = _spatial.indices_from_point(_pcenter);
   assertx(_spatial.indices_inbounds(ci));
@@ -213,7 +203,7 @@ PointSpatial<T>::Search::Search(const PointSpatial& spatial, const Point& p, flo
   advance();  // Compute the closest point, so that begin() and empty() need not do any work.
 }
 
-template <typename T> void PointSpatial<T>::Search::advance() {
+inline void PointSpatial::Search::advance() {
   for (;;) {
     if (_pq.empty()) {
       if (_disbv2 >= square(_maxdis)) return void(_done = true);
@@ -230,7 +220,7 @@ template <typename T> void PointSpatial<T>::Search::advance() {
   }
 }
 
-template <typename T> void PointSpatial<T>::Search::consider(const Ind& ci) {
+inline void PointSpatial::Search::consider(const Ind& ci) {
   _ncellsv++;
   const auto* cell = _spatial.cell(ci);
   if (!cell) return;
@@ -244,7 +234,7 @@ template <typename T> void PointSpatial<T>::Search::consider(const Ind& ci) {
   _nelemsv += cell->num();
 }
 
-template <typename T> void PointSpatial<T>::Search::get_closest_next_cell() {
+inline void PointSpatial::Search::get_closest_next_cell() {
   float mindis = 1e10f;
   for_int(c, 3) {
     if (_ssi[0][c] > 0) {
@@ -270,7 +260,7 @@ template <typename T> void PointSpatial<T>::Search::get_closest_next_cell() {
   _disbv2 = square(mindis);
 }
 
-template <typename T> void PointSpatial<T>::Search::expand_search_space() {
+inline void PointSpatial::Search::expand_search_space() {
   ASSERTX(_axis >= 0 && _axis < 3 && _dir >= 0 && _dir <= 1);
   _ssi[_dir][_axis] += _dir ? 1 : -1;
   Vec2<Ind> bi = _ssi;

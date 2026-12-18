@@ -108,12 +108,11 @@ void do_ints() {
 void do_points() {
   SHOW("do_points");
   Vec<Point, 20> pa;
-  PointSpatial<int> spatial(10);
   for_int(i, 10) {
     pa[i] = Point(.1f, .1f, .1f) + Vector(.3f, .2f, .1f) * (i * .2f);
     pa[i + 10] = Point(.12f, .1f, .1f) + Vector(.2f, .32f, .12f) * (i * .2f);
   }
-  for_int(i, 20) spatial.enter(i, pa[i]);
+  const PointSpatial spatial(pa, {});
   auto gmst = graph_quick_emst(pa, spatial);
   show_graph(gmst);
   auto gkcl = graph_euclidean_k_closest(pa, 5, spatial);
@@ -219,8 +218,7 @@ void do_random() {
     assertx(tree_weight(gmst) <= path_weight);
   }
   const Graph<int> gprim = graph_mst(n, fpdist);
-  PointSpatial<int> spatial(10);
-  for_int(i, n) spatial.enter(i, pa[i]);
+  const PointSpatial spatial(pa, {});
   const Graph<int> gquick = graph_quick_emst(pa, spatial);
   const double prim_weight = tree_weight(gprim), quick_weight = tree_weight(gquick);
   assertx(abs(prim_weight - quick_weight) < 1e-4);

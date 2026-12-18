@@ -15,7 +15,7 @@ ar1[0]=1 ar1[3]=4
 v3 = Vector4(1, 2, 3, 4)
 v4 = Vector4(1, 2, 3, 4)
 v4 = Vector4(9, 9, 9, 9)
-sizeof(v1) = 16
+sizeof(v1)=16 alignof(Vector4)=16
 reinterpret_cast<uint8_t*>(&va[1]) - reinterpret_cast<uint8_t*>(&va[0]) = 16
 to_Vector4_raw(ar0) = Vector4(23, 37, 45, 255)
 to_Vector4_raw(ar1) = Vector4(12, 31, 37, 0)

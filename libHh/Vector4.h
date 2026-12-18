@@ -4,11 +4,11 @@
 
 #if defined(HH_NO_VECTOR4_VECTORIZATION)
 // If so, do not enable vectorization.
-// MSVC defines _M_ARM (32-bit) or _M_ARM64; gcc and clang define __ARM_NEON (whereas __ARM_NEON__ is Apple-only).
-#elif (defined(_M_ARM) && _M_ARM_FP >= 40) || defined(_M_ARM64) || defined(__ARM_NEON)
+// Neon is used only on AArch64 (MSVC defines _M_ARM64; gcc and clang define __aarch64__ and __ARM_NEON), as libHh
+// requires 64-bit pointers.
+#elif defined(_M_ARM64) || (defined(__aarch64__) && defined(__ARM_NEON))
 #define HH_VECTOR4_NEON
-#elif (defined(_M_IX86_FP) && _M_IX86_FP >= 2) || defined(_M_X64) || defined(__SSE2__)
-// (Note that _M_IX86_FP is undefined for x64.)
+#elif defined(_M_X64) || defined(__SSE2__)  // (x86-64 always has SSE2.)
 #define HH_VECTOR4_SSE
 #if (defined(__GNUC__) || defined(__clang__)) && !defined(__SSE4_1__)
 #define HH_NO_SSE41
@@ -32,12 +32,19 @@ class Vector4;
 [[nodiscard]] Vector4 to_Vector4_norm(const Vec4<uint8_t>& p);  // Converts each uint8_t [0, 255] to [0.f, 1.f].
 [[nodiscard]] Vector4 to_Vector4_raw(const Vec4<uint8_t>& p);   // Converts each uint8_t [0, 255] to [0.f, 255.f].
 
-// Abstraction of a 4-float vector, hopefully accelerated by vectorized CPU instructions.
-// See also class F32vec4 in <fvec.h> in Microsoft Visual Studio, provided by Intel.
-// And also https://github.com/scoopr/vectorial/blob/master/include/vectorial/simd4f_sse.h
-//      and https://github.com/scoopr/vectorial/blob/master/include/vectorial/simd4f_neon.h
-// See ~/git/CompPhoto/ClassLibs/VisionTools/src/common/SSEonNeon.h.
-// https://gcc.gnu.org/onlinedocs/gcc-4.8.1/gcc/ARM-NEON-Intrinsics.html#ARM-NEON-Intrinsics
+// Abstraction of a 4-float vector, hopefully accelerated by vectorized CPU instructions, supporting:
+// - SSE2 (x86-64), plus SSE4.1 instructions.  The one exception is gcc or clang with a target lacking SSE4.1
+//   (e.g., -march=x86-64, whereas our makefiles use -march=native): HH_NO_SSE41 then replaces those instructions
+//   with scalar code.  (MSVC always accepts the SSE4.1 instructions.)
+// - Neon (AArch64).
+// - Scalar fallback code (other CPUs, or -DHH_NO_VECTOR4_VECTORIZATION).
+// Each backend provides the same interface, which is split between the shared code and the "#if" sections:
+//   Vector4(), Vector4(float), Vector4(float x, float y, float z, float w), Vector4(const Pixel&) (normalized),
+//   Vector4(const Vec4<float>&), size(), operator[], with(), begin(), end(), data(), ok(),
+//   load_unaligned(), store_unaligned(), load_aligned(), store_aligned(), fill(),
+//   raw_to_byte4(), norm_to_byte4(), raw_pixel(), pixel(), to_Vector4_raw(), to_Vector4_norm(),
+//   + - * / (each with a Vector4 or a float, also as compound assignments), unary -, float * Vector4,
+//   min(), max(), dot(), mag2(), dist2(), sum(), sqrt(), abs(), interp(), operator<<(std::ostream&).
 class Vector4 {
   using type = Vector4;
 
@@ -54,8 +61,8 @@ class Vector4 {
     v[i] = f;
     return v;
   }
-  void raw_to_byte4(Vec4<uint8_t>& p) const;  // Maps from [0.f, 255.999f] to uint8 using truncation, without clamping.
-  void norm_to_byte4(Vec4<uint8_t>& p) const;  // Maps from [0.f, 1.f]      to uint8 using rounding and clamping.
+  void raw_to_byte4(Vec4<uint8_t>& p) const;   // Maps [0.f, 255.999f] to uint8 using truncation, without clamping.
+  void norm_to_byte4(Vec4<uint8_t>& p) const;  // Maps [0.f, 1.f] to uint8 using rounding and clamping.
   [[nodiscard]] Pixel raw_pixel() const {
     Pixel pixel;
     raw_to_byte4(pixel);
@@ -82,12 +89,12 @@ class Vector4 {
   [[nodiscard]] static bool ok(int i) { return i >= 0 && i < 4; }
   friend Vector4 to_Vector4_raw(const Vec4<uint8_t>& p);
 
-#if defined(HH_VECTOR4_SSE)  // MMX + SSE + AVX + AVX-512 + 3DNow + XOP + FMA4 : Intel / AMD / x86-based.
+#if defined(HH_VECTOR4_SSE)  // x86: SSE2, plus SSE4.1 unless HH_NO_SSE41.
   Vector4(float x, float y, float z, float w) { _r = _mm_set_ps(w, z, y, x); }  // Note reverse ordering.
-  void load_unaligned(const float* pSrc) { _r = _mm_loadu_ps(pSrc); }
-  void store_unaligned(float* pDst) const { _mm_storeu_ps(pDst, _r); }
-  void load_aligned(const float* pSrc) { _r = _mm_load_ps(pSrc); }   // VT: vld1q_f32_ex(pSrc, 128);
-  void store_aligned(float* pDst) const { _mm_store_ps(pDst, _r); }  // VT: vst1q_f32_ex(pDst, _r, 128);
+  void load_unaligned(const float* src) { _r = _mm_loadu_ps(src); }
+  void store_unaligned(float* dst) const { _mm_storeu_ps(dst, _r); }
+  void load_aligned(const float* src) { _r = _mm_load_ps(src); }
+  void store_aligned(float* dst) const { _mm_store_ps(dst, _r); }
   [[nodiscard]] friend Vector4 operator+(const Vector4& l, const Vector4& r) { return _mm_add_ps(l._r, r._r); }
   [[nodiscard]] friend Vector4 operator-(const Vector4& l, const Vector4& r) { return _mm_sub_ps(l._r, r._r); }
   [[nodiscard]] friend Vector4 operator*(const Vector4& l, const Vector4& r) { return _mm_mul_ps(l._r, r._r); }
@@ -123,9 +130,8 @@ class Vector4 {
     // static const __m128 k_sign_mask = _mm_castsi128_ps(_mm_set1_epi32(0x80000000));  // Not constexpr.
     return _mm_andnot_ps(k_sign_mask, v._r);
   }
-  // friend Vector4 madd(const Vector4& v1, const Vector4& v2, const Vector& v3) {  // v1 * v2 + v3.
-  //   return _mm_macc_ps(v1._r, v2._r, v3._r); } // AVX FMA4 XMM instruction vfmaddps
-  //   // Intel plans to implement FMA3 in processors using its Haswell microarchitecture, due in 2013.
+  // friend Vector4 madd(const Vector4& v1, const Vector4& v2, const Vector4& v3) {  // v1 * v2 + v3.
+  //   return _mm_fmadd_ps(v1._r, v2._r, v3._r);  // FMA3 (Haswell and later; -mfma or -march=native).
   // }
 
  private:
@@ -139,32 +145,21 @@ class Vector4 {
     float _c[4];
   };
 
-#elif defined(HH_VECTOR4_NEON)  // Neon + SVE + SVE2 + SME : ARM-based.
+#elif defined(HH_VECTOR4_NEON)  // AArch64 Neon.
   Vector4(float x, float y, float z, float w) {
     float r[4] = {x, y, z, w};
     _r = vld1q_f32(r);
   }
-  void load_unaligned(const float* pSrc) {  // Other instruction?
-    for_int(c, 4) _c[c] = pSrc[c];
-  }
-  void store_unaligned(float* pDst) const {  // Other instruction?
-    for_int(c, 4) pDst[c] = _c[c];
-  }
-  void load_aligned(const float* pSrc) { _r = vld1q_f32(pSrc); }
-  void store_aligned(float* pDst) const { vst1q_f32(pDst, _r); }
+  void load_unaligned(const float* src) { _r = vld1q_f32(src); }  // (vld1q_f32() requires no alignment.)
+  void store_unaligned(float* dst) const { vst1q_f32(dst, _r); }
+  void load_aligned(const float* src) { _r = vld1q_f32(src); }
+  void store_aligned(float* dst) const { vst1q_f32(dst, _r); }
   [[nodiscard]] friend Vector4 operator+(const Vector4& l, const Vector4& r) { return vaddq_f32(l._r, r._r); }
   [[nodiscard]] friend Vector4 operator-(const Vector4& l, const Vector4& r) { return vsubq_f32(l._r, r._r); }
   [[nodiscard]] friend Vector4 operator*(const Vector4& l, const Vector4& r) { return vmulq_f32(l._r, r._r); }
-#if defined(__aarch64__) || defined(_M_ARM64)
   // Exact (correctly rounded) division, like _mm_div_ps() in the SSE version.
   [[nodiscard]] friend Vector4 operator/(const Vector4& l, const Vector4& r) { return vdivq_f32(l._r, r._r); }
   [[nodiscard]] friend Vector4 operator/(const Vector4& v, float f) { return vdivq_f32(v._r, vdupq_n_f32(f)); }
-#else  // ARMv7 lacks a division instruction.
-  [[nodiscard]] friend Vector4 operator/(const Vector4& l, const Vector4& r) {
-    return vmulq_f32(l._r, recip(r._r)._r);
-  }
-  [[nodiscard]] friend Vector4 operator/(const Vector4& v, float f) { return vmulq_n_f32(v._r, 1.f / f); }
-#endif
   [[nodiscard]] friend Vector4 operator+(const Vector4& v, float f) { return vaddq_f32(v._r, vdupq_n_f32(f)); }
   [[nodiscard]] friend Vector4 operator-(const Vector4& v, float f) { return vsubq_f32(v._r, vdupq_n_f32(f)); }
   [[nodiscard]] friend Vector4 operator*(const Vector4& v, float f) { return vmulq_n_f32(v._r, f); }
@@ -177,33 +172,31 @@ class Vector4 {
     return (v[0] + v[1]) + (v[2] + v[3]);  // Same summation order as _mm_dp_ps() in the SSE version.
   }
   [[nodiscard]] friend Vector4 sqrt(const Vector4& v) {  // For use in RangeOp.h mag(), rms(), dist().
-    // return vrecpeq_f32(vrsqrteq_f32(v));  // Very approximate.
-    // Maybe use vrsqrteq_f32 and vrsqrtsq_f32 as in https://rcl-rs-vvg.blogspot.com/2010/08/simd-etudes.html
-    //  but unclear.
-    using std::sqrt;
-    return Vector4(sqrt(v[0]), sqrt(v[1]), sqrt(v[2]), sqrt(v[3]));
+    // Correctly rounded, like _mm_sqrt_ps() in the SSE version.
+    return vsqrtq_f32(v._r);
   }
   [[nodiscard]] friend Vector4 abs(const Vector4& v) { return vabsq_f32(v._r); }
+  // friend Vector4 madd(const Vector4& v1, const Vector4& v2, const Vector4& v3) {  // v1 * v2 + v3.
+  //   return vfmaq_f32(v3._r, v1._r, v2._r);  // Fused multiply-add (FMLA).
+  // }
 
  private:
   Vector4(float32x4_t v) : _r(v) {}
+  Vector4& operator=(const float32x4_t& r) {
+    _r = r;
+    return *this;
+  }
   union {
     float32x4_t _r;  // This could be made public to allow mixing of above overloads and full set of Neon ops.
     float _c[4];
   };
-  [[nodiscard]] static Vector4 recip(const Vector4& v) {
-    float32x4_t estimate = vrecpeq_f32(v._r);  // Get estimate, then apply two Newton-Raphson steps.
-    estimate = vmulq_f32(vrecpsq_f32(v._r, estimate), estimate);
-    estimate = vmulq_f32(vrecpsq_f32(v._r, estimate), estimate);
-    return estimate;
-  }
 
 #else   // Neither defined(HH_VECTOR4_SSE) nor defined(HH_VECTOR4_NEON).
   Vector4(float x, float y, float z, float w) { _c[0] = x, _c[1] = y, _c[2] = z, _c[3] = w; }
-  void load_unaligned(const float* pSrc) { for_int(c, 4) _c[c] = pSrc[c]; }
-  void store_unaligned(float* pDst) const { for_int(c, 4) pDst[c] = _c[c]; }
-  void load_aligned(const float* pSrc) { for_int(c, 4) _c[c] = pSrc[c]; }
-  void store_aligned(float* pDst) const { for_int(c, 4) pDst[c] = _c[c]; }
+  void load_unaligned(const float* src) { for_int(c, 4) _c[c] = src[c]; }
+  void store_unaligned(float* dst) const { for_int(c, 4) dst[c] = _c[c]; }
+  void load_aligned(const float* src) { for_int(c, 4) _c[c] = src[c]; }
+  void store_aligned(float* dst) const { for_int(c, 4) dst[c] = _c[c]; }
   [[nodiscard]] friend Vector4 operator+(const Vector4& l, const Vector4& r) {
     return Vector4(l[0] + r[0], l[1] + r[1], l[2] + r[2], l[3] + r[3]);
   }
@@ -231,7 +224,6 @@ class Vector4 {
     Vector4 v = v1 * v2;
     return (v[0] + v[1]) + (v[2] + v[3]);  // Same summation order as _mm_dp_ps() in the SSE version.
   }
-
   [[nodiscard]] friend Vector4 sqrt(const Vector4& v) {
     using std::sqrt;
     return Vector4(sqrt(v[0]), sqrt(v[1]), sqrt(v[2]), sqrt(v[3]));
@@ -240,10 +232,12 @@ class Vector4 {
     using std::abs;
     return Vector4(abs(v[0]), abs(v[1]), abs(v[2]), abs(v[3]));
   }
-  // [[nodiscard]] friend Vector4 madd(const Vector4& v1, const Vector4& v2, const Vector& v3) { return v1 * v2 + v3; }
+  // [[nodiscard]] friend Vector4 madd(const Vector4& v1, const Vector4& v2, const Vector4& v3) {  // v1 * v2 + v3.
+  //   return v1 * v2 + v3;
+  // }
 
  private:
-  alignas(16)  // Since no __mm128 element to induce 16-byte alignment.
+  alignas(16)  // Since no __m128 element to induce 16-byte alignment.
       float _c[4];
 #endif  // defined(HH_VECTOR4_SSE) or defined(HH_VECTOR4_NEON)
 };
@@ -288,8 +282,8 @@ inline Vector4 interp(const Vector4& v1, const Vector4& v2, float f1 = .5f) { re
 // _mm_cvtepu8_epi32 : expand 4 unsigned 8-bit to 4 unsigned 32-bit (SSE4.1)
 
 inline Vector4 to_Vector4_raw(const Vec4<uint8_t>& p) {
-  // Avoids a shuffle, unlike _mm_set1_epi32(*reinterpret_cast<const int*>(p)).
-  const __m128i in = _mm_castps_si128(_mm_load_ss(reinterpret_cast<const float*>(p.data())));
+  // (Unlike _mm_set1_epi32(), this avoids a shuffle; unlike _mm_load_ss(), it avoids an extra vmovss in gcc.)
+  const __m128i in = _mm_cvtsi32_si128(std::bit_cast<int>(p));
   const __m128i t1 = _mm_cvtepu8_epi32(in);  // Expand 4 unsigned 8-bit to 4 unsigned 32-bit (SSE4.1).
   const __m128 t2 = _mm_cvtepi32_ps(t1);     // Convert four signed 32-bit to floats.
   return t2;
@@ -313,55 +307,30 @@ inline void Vector4::norm_to_byte4(Vec4<uint8_t>& p) const {
 #elif defined(HH_VECTOR4_NEON)
 
 inline Vector4 to_Vector4_raw(const Vec4<uint8_t>& p) {
-  // See https://stackoverflow.com/a/14506159
-  //  vmovl.u8       q3, d2    // Expand to 16-bit.
-  //  vmovl.u16      q10, d6   // Expand to 32-bit.
-  //  vmovl.u16      q11, d7
-  //  vcvt.f32.u32   q10, q10  // Convert to float.
-  //  vcvt.f32.u32   q11, q11
-  // uint8x8x2_t a = vld2_u8(p);  // uint8x8x2_t vld2_u8(uint8_t const * ptr);  // VLD2.8 {d0, d1}, [r0]
-  // uint8x8_t a0 = a.val[0];
-  // This initialization of variable "a" may be optional.
-  uint32x2_t a = vcreate_u32(0);  // uint32x2_t vcreate_u32(uint64_t a);  // VMOV d0, r0, r0
-  // uint32x2_t vld1_lane_u32(const uint32_t* ptr, uint32x2_t vec, __constrange(0, 1) int lane);  // VLD1.32
-  a = vld1_lane_u32(reinterpret_cast<const uint32_t*>(p.data()), a, 0);
-  uint8x8_t a0 = vreinterpret_u8_u32(a);  // uint8x8_t vreinterpret_u8_u32(uint32x2_t);
-  uint16x8_t b = vmovl_u8(a0);            // uint16x8_t vmovl_u8(uint8x8_t a);  // VMOVL.U8 q0, d0
-  uint16x4_t c = vget_low_u16(b);         // uint16x4_t vget_low_u16(uint16x8_t a);  // VMOV d0, d0
-  uint32x4_t d = vmovl_u16(c);            // uint32x4_t vmovl_u16(uint16x4_t a);  // VMOVL.U16 q0, d0
-  float32x4_t f = vcvtq_f32_u32(d);       // float32x4_t vcvtq_f32_u32(uint32x4_t a);  // VCVT.F32.U32 q0, q0
-  return f;
+  const uint8x8_t a = vcreate_u8(std::bit_cast<uint32_t>(p));  // The 4 uint8 values in the low lanes.
+  const uint16x8_t b = vmovl_u8(a);                            // Widen to 8 unsigned 16-bit.
+  const uint32x4_t c = vmovl_u16(vget_low_u16(b));             // Widen the low 4 to unsigned 32-bit.
+  return vcvtq_f32_u32(c);                                     // Convert to float.
 }
 inline void Vector4::raw_to_byte4(Vec4<uint8_t>& p) const {
   for_int(c, 4) ASSERTX(_c[c] >= 0.f && _c[c] < 255.999f);
-  uint32x4_t a = vcvtq_u32_f32(_r);   // uint32x4_t vcvt_u32_f32(float32x4_t a);  // VCVT.U32.F32 q0, q0 // Truncate.
-  uint16x4_t b = vqmovn_u32(a);       // uint16x4_t vqmovn_u32(uint32x4_t a);  // VQMOVN.I32 d0, q0 // Saturation.
-  uint16x8_t c = vcombine_u16(b, b);  // uint16x8_t vcombine_u16(uint16x4_t low, uint16x4_t high);
-  uint8x8_t d = vqmovn_u16(c);        // uint8x8_t vqmovn_u16(uint16x8_t a);  // VQMOVN.I16 d0, q0
-  uint32x2_t e = vreinterpret_u32_u8(d);                       // uint32x2_t vreinterpret_u32_u8 (uint8x8_t)
-  vst1_lane_u32(reinterpret_cast<uint32_t*>(p.data()), e, 0);  // vst1_lane_u32 (uint32_t*, uint32x2_t, int lane)
+  const uint32x4_t a = vcvtq_u32_f32(_r);              // 4 float -> 4 unsigned 32-bit int (truncation).
+  const uint16x4_t b = vqmovn_u32(a);                  // 4 unsigned 32-bit -> 4 unsigned 16-bit (saturation).
+  const uint8x8_t d = vqmovn_u16(vcombine_u16(b, b));  // 8 unsigned 16-bit -> 8 unsigned 8-bit (saturation).
+  vst1_lane_u32(reinterpret_cast<uint32_t*>(p.data()), vreinterpret_u32_u8(d), 0);  // Store the low 4 bytes.
 }
 inline void Vector4::norm_to_byte4(Vec4<uint8_t>& p) const {
   Vector4 t = *this * 255.f;
   for_int(c, 4) ASSERTX(t[c] <= 2'147'480'000.f);  // See Vector4_test.cpp.
-#if defined(__aarch64__) || defined(_M_ARM64)
-  // Round to nearest, with ties to even, like _mm_cvtps_epi32() in the SSE version.
-  uint32x4_t a = vcvtnq_u32_f32(t._r);  // uint32x4_t vcvtnq_u32_f32(float32x4_t a);  // FCVTNU Vd.4S, Vn.4S
-#else
-  // ARMv7 lacks vcvtnq_u32_f32(), and vcvtq_u32_f32() truncates.  Adding and then subtracting 2^23 rounds to the
-  // nearest integer (with ties to even) for 0 <= t < 2^23; larger values and negative values saturate regardless.
-  // (Adding .5f and truncating would instead round ties up, and would round 0.49999997f up to 1.)
-  const float32x4_t k_2p23 = vdupq_n_f32(0x1p23f);
-  uint32x4_t a = vcvtq_u32_f32(vsubq_f32(vaddq_f32(t._r, k_2p23), k_2p23));
-#endif
-  uint16x4_t b = vqmovn_u32(a);           // uint16x4_t vqmovn_u32(uint32x4_t a);  // VQMOVN.I32 d0, q0 // Saturation.
-  uint16x8_t c = vcombine_u16(b, b);      // uint16x8_t vcombine_u16(uint16x4_t low, uint16x4_t high);
-  uint8x8_t d = vqmovn_u16(c);            // uint8x8_t vqmovn_u16(uint16x8_t a);  // VQMOVN.I16 d0, q0 // Saturation.
-  uint32x2_t e = vreinterpret_u32_u8(d);  // uint32x2_t vreinterpret_u32_u8 (uint8x8_t)
-  vst1_lane_u32(reinterpret_cast<uint32_t*>(p.data()), e, 0);  // vst1_lane_u32 (uint32_t*, uint32x2_t, int lane)
+  // 4 float -> 4 unsigned 32-bit int, rounding to nearest with ties to even, like _mm_cvtps_epi32() in the SSE
+  // version (and saturating negative values to 0).
+  const uint32x4_t a = vcvtnq_u32_f32(t._r);
+  const uint16x4_t b = vqmovn_u32(a);                  // 4 unsigned 32-bit -> 4 unsigned 16-bit (saturation).
+  const uint8x8_t d = vqmovn_u16(vcombine_u16(b, b));  // 8 unsigned 16-bit -> 8 unsigned 8-bit (saturation).
+  vst1_lane_u32(reinterpret_cast<uint32_t*>(p.data()), vreinterpret_u32_u8(d), 0);  // Store the low 4 bytes.
 }
 
-#else  // Neither SSE nor NEON.
+#else  // Neither SSE4.1 nor NEON (i.e., scalar, or SSE2 without SSE4.1).
 
 inline Vector4 to_Vector4_raw(const Vec4<uint8_t>& p) { return Vector4(p[0], p[1], p[2], p[3]); }
 inline void Vector4::raw_to_byte4(Vec4<uint8_t>& p) const {
@@ -375,7 +344,7 @@ inline void Vector4::norm_to_byte4(Vec4<uint8_t>& p) const {
   for_int(c, 4) p[c] = uint8_from_unit(_c[c]);
 }
 
-#endif  // defined(HH_VECTOR4_SSE) or defined(HH_VECTOR4_NEON)
+#endif  // defined(HH_VECTOR4_SSE) && !defined(HH_NO_SSE41), or defined(HH_VECTOR4_NEON)
 
 // This is required so that "Vector4 v{};" is properly zero-initialized.
 static_assert(std::is_trivially_default_constructible_v<Vector4>);

@@ -25,27 +25,27 @@ template <int n> class VectorF : Vec<Vector4, n / 4>, Vec<float, n % 4> {
   [[nodiscard]] constexpr size_t size() const noexcept { return n; }
   [[nodiscard]] auto& operator[](this auto&& self, int i) { return HH_CHECK_BOUNDS(i, n), self.data()[i]; }
   [[nodiscard]] static bool ok(int i) { return i >= 0 && i < n; }
-  void load_unaligned(const float* pSrc) {
-    for_int(j, m) for_int(c, 4) a()[j][c] = *pSrc++;
-    for_int(k, p) b()[k] = *pSrc++;
+  void load_unaligned(const float* src) {
+    for_int(j, m) for_int(c, 4) a()[j][c] = *src++;
+    for_int(k, p) b()[k] = *src++;
   }
-  void store_unaligned(float* pDst) const {
-    for_int(j, m) for_int(c, 4) { *pDst++ = a()[j][c]; }
-    for_int(k, p) { *pDst++ = b()[k]; }
+  void store_unaligned(float* dst) const {
+    for_int(j, m) for_int(c, 4) { *dst++ = a()[j][c]; }
+    for_int(k, p) { *dst++ = b()[k]; }
   }
-  void load_aligned(const float* pSrc) {  // Must be 16-aligned.
+  void load_aligned(const float* src) {  // Must be 16-aligned.
     for_int(j, m) {
-      a()[j].load_aligned(pSrc);
-      pSrc += 4;
+      a()[j].load_aligned(src);
+      src += 4;
     }
-    for_int(k, p) b()[k] = *pSrc++;
+    for_int(k, p) b()[k] = *src++;
   }
-  void store_aligned(float* pDst) const {  // Must be 16-aligned.
+  void store_aligned(float* dst) const {  // Must be 16-aligned.
     for_int(j, m) {
-      a()[j].store_aligned(pDst);
-      pDst += 4;
+      a()[j].store_aligned(dst);
+      dst += 4;
     }
-    for_int(k, p) { *pDst++ = b()[k]; }
+    for_int(k, p) { *dst++ = b()[k]; }
   }
   using value_type = float;
   using iterator = float*;

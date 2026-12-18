@@ -17,27 +17,32 @@ struct Lcg {
 };
 
 // Compare the vectorized operations with scalar int arithmetic.  The values are small enough to avoid any
-// overflow, which would be undefined behavior in the scalar implementation.
+// overflow, which would be undefined behavior in the int expressions of this test.
 void test_consistency() {
   Lcg lcg;
-  int num_arith = 0, num_scalar = 0, num_min_max = 0, num_bits = 0, num_shift = 0, num_unary = 0;
+  int num_arith = 0, num_scalar = 0, num_div = 0, num_min_max = 0, num_bits = 0, num_shift = 0, num_unary = 0;
+  int num_dot = 0;
   for_int(iter, 10'000) {
     const Vector4i a(lcg(), lcg(), lcg(), lcg()), b(lcg(), lcg(), lcg(), lcg());
     const int i = lcg() / 128;  // Here |i| <= 128.
-    const int n = int(unsigned(lcg()) % 16u);
+    const int n = int(unsigned(lcg()) % 32u);
     const Vector4i sum_ab = a + b, diff_ab = a - b, prod_ab = a * b, sum_i = a + i, diff_i = a - i;
     const Vector4i prod_i = a * i, prod_i2 = i * a, vmin = min(a, b), vmax = max(a, b);
+    const Vector4i b_odd = b | Vector4i(1), quot_ab = a / b_odd, quot_i = a / (i | 1);  // Nonzero divisors.
+    num_dot += dot(a, b) != (a[0] * b[0] + a[1] * b[1]) + (a[2] * b[2] + a[3] * b[3]);
     const Vector4i vand = a & b, vor = a | b, vxor = a ^ b, vshl = a << n, vshr = a >> n, neg = -a, vabs = abs(a);
     for_int(c, 4) {
       num_arith += sum_ab[c] != a[c] + b[c] || diff_ab[c] != a[c] - b[c] || prod_ab[c] != a[c] * b[c];
       num_scalar += sum_i[c] != a[c] + i || diff_i[c] != a[c] - i || prod_i[c] != a[c] * i || prod_i2[c] != i * a[c];
+      num_div += quot_ab[c] != a[c] / b_odd[c] || quot_i[c] != a[c] / (i | 1);
       num_min_max += vmin[c] != min(a[c], b[c]) || vmax[c] != max(a[c], b[c]);
       num_bits += vand[c] != (a[c] & b[c]) || vor[c] != (a[c] | b[c]) || vxor[c] != (a[c] ^ b[c]);
-      num_shift += vshl[c] != a[c] * (1 << n) || vshr[c] != (a[c] >> n);  // Arithmetic right shift.
+      // (The left shift wraps around; the right shift is arithmetic.)
+      num_shift += vshl[c] != int(unsigned(a[c]) << n) || vshr[c] != (a[c] >> n);
       num_unary += neg[c] != -a[c] || vabs[c] != abs(a[c]);
     }
   }
-  SHOW(num_arith, num_scalar, num_min_max, num_bits, num_shift, num_unary);
+  SHOW(num_arith, num_scalar, num_div, num_dot, num_min_max, num_bits, num_shift, num_unary);
 }
 
 // Element access, loads and stores, and the compound assignment operators.
@@ -65,9 +70,13 @@ void test_interface() {
     v -= v1;  // [8, 7, 6, 5]
     v *= v1;  // [8, 14, 18, 20]
     SHOW(v);
+    v /= v1;  // [8, 7, 6, 5]
+    SHOW(v);
     v += 2;
     v -= 4;
     v *= 3;
+    SHOW(v);
+    v /= 2;
     SHOW(v);
   }
 }
@@ -106,7 +115,20 @@ int main() {
     SHOW(abs(v2));
     SHOW(abs(-v2));
     SHOW(abs(v1 - v2));
-    SHOW(sizeof(v1));
+    SHOW(v2 / 2);
+    SHOW(Vector4i(-7, 7, 9, -9) / Vector4i(2, 2, -4, -4));  // Truncation toward zero.
+    SHOW(dot(v1, v2));
+    SHOW(Vector4i(Vec4<int>(-1, 0, 1, 1'000'000)));
+    SHOW(sizeof(v1), alignof(Vector4i));
+  }
+  {
+    // Operators + - * and dot() wrap around on overflow, identically in all backends.
+    constexpr int big = std::numeric_limits<int>::max();
+    SHOW(Vector4i(big, big, -big, 3) + 1);
+    SHOW(Vector4i(-big, -big - 1, 0, 3) - Vector4i(2, 1, 0, -big));
+    SHOW(Vector4i(65'536, 65'537, -65'536, big) * 65'536);
+    SHOW(-Vector4i(-big - 1, big, 0, 1));
+    SHOW(dot(Vector4i(big), Vector4i(2)));
   }
   {
     Vector4i v1(1, 2, 3, 4);
@@ -122,7 +144,6 @@ int main() {
     SHOW((Vector4i(pixel) + 250).pixel());
     SHOW((Vector4i(pixel) + 100'000).pixel());
     SHOW((Vector4i(pixel) + (std::numeric_limits<int>::max() - 255)).pixel());
-    // (Any int overflow is undefined behavior in the scalar implementations, although SSE wraps around.)
     SHOW((Vector4i(pixel) - 1).pixel());
     SHOW((Vector4i(pixel) - 15).pixel());
     SHOW((Vector4i(pixel) - 100'000).pixel());

@@ -221,7 +221,7 @@ int main() {
     SHOW(v4);
     v4 += v2;
     SHOW(v4);
-    SHOW(sizeof(v1));
+    SHOW(sizeof(v1), alignof(Vector4));
     Vector4 va[2];
     SHOW(reinterpret_cast<uint8_t*>(&va[1]) - reinterpret_cast<uint8_t*>(&va[0]));
   }

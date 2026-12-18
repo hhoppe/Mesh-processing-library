@@ -27,7 +27,16 @@ v2 >> 1 = Vector4i(4, 3, 3, 2)
 abs(v2) = Vector4i(8, 7, 6, 5)
 abs(-v2) = Vector4i(8, 7, 6, 5)
 abs(v1 - v2) = Vector4i(7, 5, 3, 1)
-sizeof(v1) = 16
+v2 / 2 = Vector4i(4, 3, 3, 2)
+Vector4i(-7, 7, 9, -9) / Vector4i(2, 2, -4, -4) = Vector4i(-3, 3, -2, 2)
+dot(v1, v2) = 60
+Vector4i(Vec4<int>(-1, 0, 1, 1'000'000)) = Vector4i(-1, 0, 1, 1000000)
+sizeof(v1)=16 alignof(Vector4i)=16
+Vector4i(big, big, -big, 3) + 1 = Vector4i(-2147483648, -2147483648, -2147483646, 4)
+Vector4i(-big, -big - 1, 0, 3) - Vector4i(2, 1, 0, -big) = Vector4i(2147483647, 2147483647, 0, -2147483646)
+Vector4i(65'536, 65'537, -65'536, big) * 65'536 = Vector4i(0, 65536, 0, -65536)
+-Vector4i(-big - 1, big, 0, 1) = Vector4i(-2147483648, -2147483647, 0, -1)
+dot(Vector4i(big), Vector4i(2)) = -8
 v1 = Vector4i(5, 5, 5, 5)
 pixel = Pixel(11, 0, 255, 1)
 Vector4i(pixel) = Vector4i(11, 0, 255, 1)
@@ -56,6 +65,8 @@ ar1 = Array<int>(4) {
 ar1 = [31, 2147483647, -2147483647, 0]
 v = Vector4i(31, 2147483647, -2147483647, 0)
 ar1 = [30, 2147483646, -2147483648, -1]
-num_arith=0 num_scalar=0 num_min_max=0 num_bits=0 num_shift=0 num_unary=0
+num_arith=0 num_scalar=0 num_div=0 num_dot=0 num_min_max=0 num_bits=0 num_shift=0 num_unary=0
 v = Vector4i(8, 14, 18, 20)
-v = Vector4i(18, 36, 48, 54)
+v = Vector4i(8, 7, 6, 5)
+v = Vector4i(18, 15, 12, 9)
+v = Vector4i(9, 7, 6, 4)

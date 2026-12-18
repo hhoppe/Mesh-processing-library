@@ -83,8 +83,8 @@ class TriangleBvh : noncopyable {
         const Bbox bbox{subentries | views::transform([](const Entry& entry) { return entry.center; })};
         const int axis = arg_max(bbox[1] - bbox[0]);
         const int middle = node_begin(level + 1, 2 * j + 1) - node_begin(level, j);
-        std::nth_element(subentries.begin(), subentries.begin() + middle, subentries.end(),
-                         [&](const Entry& a, const Entry& b) { return a.center[axis] < b.center[axis]; });
+        ranges::nth_element(subentries, subentries.begin() + middle, {},
+                            [axis](const Entry& entry) { return entry.center[axis]; });
       });
     }
     _triangles.init(n);  // A copy of the triangle of each reference, in the order of the leaves.

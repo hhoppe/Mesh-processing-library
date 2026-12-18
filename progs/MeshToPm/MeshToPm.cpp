@@ -209,8 +209,8 @@ void simplify_mesh() {
     // Sort only the prefix of edges that the commit loop can reach once it has collapsed an edge (the rest is sorted
     // only if needed); the ordering is a strict total order, so the result equals that of a full sort.
     const int num_prefix = min(int(0.15f * edge_costs.num()) + 1, edge_costs.num());
-    std::nth_element(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_costs.end(), edge_less);
-    std::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
+    ranges::nth_element(edge_costs, edge_costs.begin() + num_prefix, edge_less);
+    ranges::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
     // Re-evaluate the prefix, retaining the best configurations.  To bound the memory, the prefix is evaluated in
     // chunks, each just before it is reached; an edge whose vertices are unchanged by the preceding collapses of the
     // sweep evaluates as it would have at the start of the sweep, and the other edges are skipped.

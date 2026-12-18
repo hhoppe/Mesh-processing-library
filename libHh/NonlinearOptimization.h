@@ -159,7 +159,10 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
       f = _eval(_g);  // Evaluate both the objective f and its gradient _g at _x.
       neval++;
       if (_debug >= 2) show_debug("", iter, neval, f, mag(_g));
-      if (finit - f >= -alpha * (c * gp)) return true;  // The Armijo-Goldstein condition is satisfied.
+      // The Armijo-Goldstein condition.  For the exact minimizer of a quadratic along the search direction (e.g.,
+      // the first L-BFGS step with alpha == 1 on a quadratic), it holds with equality when c == .5, so a tolerance
+      // at the level of roundoff keeps rounding from rejecting it.
+      if (finit - f >= -alpha * (c * gp) - 1e-12 * abs(finit)) return true;
       alpha *= tau;
       if (alpha < 1e-10) {
         Warning("line_search fails to converge");

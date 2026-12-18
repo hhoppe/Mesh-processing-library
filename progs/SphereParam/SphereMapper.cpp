@@ -955,7 +955,7 @@ class SphereMapper::Implementation {
 // ***
 
 SphereMapper::SphereMapper(PMeshIter& pmi, Options options)
-    : _impl(make_unique<SphereMapper::Implementation>(pmi, options)) {}
+    : _impl(make_unique<SphereMapper::Implementation>(pmi, std::move(options))) {}
 
 SphereMapper::~SphereMapper() = default;
 

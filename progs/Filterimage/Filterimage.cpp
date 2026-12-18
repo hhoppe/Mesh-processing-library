@@ -2955,7 +2955,7 @@ inline Vector4 LAB_from_RGB(const Vector4& pv) {
   X = (116.f * v[1]) - 16.f;
   Y = 500.f * (v[0] - v[1]);
   Z = 200.f * (v[1] - v[2]);
-  return Vector4(V(X, Y, Z, 0.f));
+  return Vector4(X, Y, Z, 0.f);
 }
 
 // Color-space conversion of a single pixel (each channel in range [0.f, 255.f]).
@@ -3136,7 +3136,7 @@ TransferResult structure_transfer_zscore(CMatrixView<Vector4> mat_s0, CMatrixVie
   if (1) {               // To remove blocking noise in a jpg-compressed image.
     if (!use_lab) minsvar = Vector4(square(5.f));
     // LAB luminance has a wider range.
-    if (use_lab) minsvar = Vector4(V(square(200.f), square(40.f), square(40.f), square(40.f)));
+    if (use_lab) minsvar = Vector4(square(200.f), square(40.f), square(40.f), square(40.f));
   }
   const bool optimized = true;
   const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(mat_s.xsize() * 2 * window_radius * 20)};

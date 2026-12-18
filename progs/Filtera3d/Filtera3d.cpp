@@ -9,6 +9,7 @@
 #include "libHh/GraphOp.h"    // for -joinlines graph_symmetric_closure()
 #include "libHh/HashPoint.h"  // for -joinlines
 #include "libHh/Kdtree.h"     // for -intersect
+#include "libHh/Map.h"
 #include "libHh/MathOp.h"
 #include "libHh/PointSpatial.h"
 #include "libHh/Polygon.h"  // for -intersect
@@ -352,13 +353,21 @@ void show_normals(const A3dElem& el) {
   }
 }
 
+// Returns true if p lies closer than mindis to a point kept earlier; otherwise keeps p and returns false.  The kept
+// points are hashed into cubic cells of size mindis, so only the 27 cells around p can hold a point that close.
 bool compute_mindis(const Point& p) {
-  static int pn = 1;
-  static unique_ptr<PointSpatial<int>> SPp;
-  if (!SPp) SPp = make_unique<PointSpatial<int>>(30);
-  auto ss = SPp->search(p, mindis);  // Look no farther than mindis.
-  if (!ranges::empty(ss) && (*ss.begin()).d2 < square(mindis)) return true;
-  SPp->enter(pn++, p);
+  static Map<Vec3<int>, Array<Point>> map_cell_points;
+  Vec3<int> ci;
+  for_int(c, 3) {
+    const float f = std::floor(p[c] / mindis);
+    assertx(abs(f) < 1e9f);  // The cell indices must fit in an int.
+    ci[c] = int(f);
+  }
+  for (const Vec3<int>& cn : range(ci - 1, ci + 2))
+    if (const auto* points = map_cell_points.find_ptr(cn))
+      for (const Point& q : *points)
+        if (dist2(p, q) < square(mindis)) return true;
+  map_cell_points[ci].push(p);
   return false;
 }
 

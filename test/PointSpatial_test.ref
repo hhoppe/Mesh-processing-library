@@ -46,4 +46,5 @@ volume    gn=13
 sphere    gn=21
 segment   gn=682
 repeated  gn=95
+# PointSpatial: the 20000 points are too nonuniform for a grid (gn=12); using a kd-tree
 clustered gn=12

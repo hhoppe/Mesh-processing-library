@@ -44,8 +44,6 @@ void verify_nearest(const PointSpatial& sp, const Point& query, CArrayView<Point
 
 int main() {
   my_setenv("SHOW_STATS", "-2");
-  // The clustered points below trigger this warning, whose message would include a line number of PointSpatial.h.
-  my_setenv("ASSERTW_IGNORE", "PointSpatial: the points are too nonuniform for a grid");
   {
     Vec<Point, 30> pa;
     Point p(.4f, .22f, .87621f);
@@ -139,7 +137,7 @@ int main() {
     const auto show_resolution = [](const char* name, CArrayView<Point> pa) {
       const PointSpatial sp(pa, {});
       showf("%-9s gn=%d\n", name, PointSpatial::grid_resolution(pa));
-      for_int(iquery, 10) verify_nearest(sp, pa[iquery * 97], pa, 16);
+      for_int(iquery, 10) verify_nearest(sp, pa[iquery * (pa.num() / 10) + 5], pa, 16);
     };
     Array<Point> pa(n);
     for (Point& p : pa) for_int(c, 3) p[c] = .1f + .8f * random.unif();
@@ -162,11 +160,14 @@ int main() {
       }
     }
     show_resolution("repeated", pa);
-    // Most points in a tiny cluster: the grid that suits the sparse points is too coarse for the cluster.
+    // Most points in a tiny cluster: a grid that suits the sparse points is too coarse for the cluster, so the
+    // representation is instead a kd-tree, whose complete search must also visit all the points in order.
     for_int(i, n) {
       Point& p = pa[i];
       for_int(c, 3) p[c] = i < n / 10 ? random.unif() : .5f + .001f * random.unif();
     }
     show_resolution("clustered", pa);
+    const PointSpatial sp(pa, {.verbose = 0});
+    verify_complete_search(sp, pa[n - 1], pa);
   }
 }

@@ -32,14 +32,16 @@ namespace hh {
 
 // Spatial data structure over an array of points within the unit cube, for efficient queries of the points nearest
 // to a given point (see search()); the ids of the points are their indices in the array.  It is a uniform grid of
-// gn^3 cells, of which only the occupied cells are stored, in a hashed map.  The points are copied.
+// gn^3 cells, of which only the occupied cells are stored, in a hashed map; but if the points are too nonuniform for
+// a grid (e.g., a dense cluster amid sparse points), it is instead a kd-tree, which is searched best-first.  The
+// points are copied.
 class PointSpatial : noncopyable {
  public:
   struct Options {
     float points_per_cell{16.f};  // Desired mean number of points in the occupied cells (see grid_resolution()).
+    int verbose{1};               // 0=quiet; 1=default (report the use of a kd-tree).
   };
-  // Enter the points, choosing the representation (currently always a grid).  Warn if the points are too
-  // nonuniform for a uniform grid.
+  // Enter the points, choosing the representation.
   explicit PointSpatial(CArrayView<Point> points, Options options);
   ~PointSpatial() {
     for (const auto& cell : _map.values()) HH_SSTAT(Spspcelln, cell.num());
@@ -67,6 +69,16 @@ class PointSpatial : noncopyable {
   int _gn;                      // The grid size.
   float _gni;                   // 1.f / _gn
   Map<int, Array<Entry>> _map;  // Encoded cell indices -> entries in the cell.
+  // The kd-tree, used instead of the grid if the points are too nonuniform: a median split of the widest extent of
+  // each node's points, down to leaves of at most k_kd_leaf_size points.
+  static constexpr int k_kd_leaf_size = 16;
+  struct KdNode {
+    Vec3<float> lo, hi;  // Bounding box of the points of the subtree.
+    int a, b;            // Range of these points in _kd_entries.
+    int l, r;            // Indices of the children, or -1 for a leaf.
+  };
+  Array<KdNode> _kd_nodes;   // Empty unless the representation is a kd-tree (whose root is at index 0).
+  Array<Entry> _kd_entries;  // The points, ordered as in the leaves of the kd-tree.
 
   [[nodiscard]] static int index_from_float(float f, int gn) {
     if (f < 0.f) ASSERTX(f > -.01f), f = 0.f;
@@ -84,9 +96,12 @@ class PointSpatial : noncopyable {
   [[nodiscard]] float float_from_index(int i) const { return i * _gni; }
   [[nodiscard]] static int encode(const Ind& ci) { return (ci[0] << 20) | (ci[1] << 10) | ci[2]; }
   [[nodiscard]] const Array<Entry>* cell(const Ind& ci) const { return _map.find_ptr(encode(ci)); }
-  // Returns true if more than a quarter of the points lie in cells holding over 8 times points_per_cell points, which
-  // make the searches costly, because the points are too nonuniform for a uniform grid.
+  // Returns true if more than a quarter of the points lie in cells holding over 8 times points_per_cell points (and
+  // over 64), which make the searches costly, because the points are too nonuniform for a uniform grid.
   [[nodiscard]] bool has_too_many_points_in_overfull_cells(float points_per_cell) const;
+  [[nodiscard]] bool is_kdtree() const { return _kd_nodes.num() > 0; }
+  void build_kdtree(CArrayView<Point> points);
+  int build_kd_node(int a, int b);  // Returns the index of the node.
 };
 
 // The search returned by PointSpatial::search().
@@ -116,18 +131,23 @@ class PointSpatial::Search : noncopyable {
   const float _maxdis;
   Result _result{};
   bool _done{false};
-  PriorityQueue<int, k_inline_capacity> _pq;  // The ids of the entered points, ordered by squared distance.
+  // The ids of the entered points, ordered by squared distance; for a kd-tree, it holds instead the indices of
+  // entries, and also nodes as -(node index + 1), keyed by the squared distance to their box.
+  PriorityQueue<int, k_inline_capacity> _pq;
   int _pq_capacity{k_inline_capacity};
   Vec2<Ind> _ssi;      // Search space indices (extents).
   float _disbv2{0.f};  // Squared distance to the search space boundary.
   int _axis{-1};       // Axis to expand next.
   int _dir{-1};        // Direction in which to expand next (0, 1).
-  int _ncellsv{0};     // Number of cells visited.
+  int _ncellsv{0};     // Number of grid cells (or kd-tree nodes) visited.
   int _nelemsv{0};     // Number of points entered into the queue.
 
   Search(const PointSpatial& spatial, const Point& p, float maxdis);
   [[nodiscard]] const Result& current() const { return _result; }
   void advance();  // Set _result to the next closest point, or set _done.
+  void advance_kdtree();
+  [[nodiscard]] float box_dist2(int node_index) const;
+  void reserve_for(int num_more);
   void consider(const Ind& ci);
   void get_closest_next_cell();
   void expand_search_space();
@@ -139,8 +159,39 @@ inline PointSpatial::PointSpatial(CArrayView<Point> points, Options options)
     : _gn(grid_resolution(points, options.points_per_cell)), _gni(1.f / _gn) {
   assertx(_gn > 0 && _gn <= k_max_gn);
   for_int(i, points.num()) _map[encode(indices_from_point(points[i]))].push(Entry{i, points[i]});
-  if (has_too_many_points_in_overfull_cells(options.points_per_cell))
-    Warning("PointSpatial: the points are too nonuniform for a grid");
+  if (has_too_many_points_in_overfull_cells(options.points_per_cell)) {
+    if (options.verbose >= 1)
+      showdf("PointSpatial: the %d points are too nonuniform for a grid (gn=%d); using a kd-tree\n", points.num(),
+             _gn);
+    _map.clear();
+    build_kdtree(points);
+  }
+}
+
+inline void PointSpatial::build_kdtree(CArrayView<Point> points) {
+  _kd_entries.init(points.num());
+  for_int(i, points.num()) _kd_entries[i] = Entry{i, points[i]};
+  _kd_nodes.reserve(4 * points.num() / k_kd_leaf_size + 2);
+  build_kd_node(0, points.num());
+}
+
+inline int PointSpatial::build_kd_node(int a, int b) {
+  const int node_index = _kd_nodes.num();
+  KdNode node{Vec3<float>(BIGFLOAT, BIGFLOAT, BIGFLOAT), Vec3<float>(-BIGFLOAT, -BIGFLOAT, -BIGFLOAT), a, b, -1, -1};
+  for (int i = a; i < b; i++)
+    for_int(c, 3) node.lo[c] = min(node.lo[c], _kd_entries[i].p[c]), node.hi[c] = max(node.hi[c], _kd_entries[i].p[c]);
+  _kd_nodes.push(node);
+  if (b - a <= k_kd_leaf_size) return node_index;
+  int axis = 0;
+  for_int(c, 3) if (node.hi[c] - node.lo[c] > node.hi[axis] - node.lo[axis]) axis = c;
+  const int m = (a + b) / 2;
+  // Break ties by id, so that the tree does not depend on the implementation of nth_element().
+  ranges::nth_element(_kd_entries.begin() + a, _kd_entries.begin() + m, _kd_entries.begin() + b, {},
+                      [axis](const Entry& e) { return std::pair(e.p[axis], e.id); });
+  const int l = build_kd_node(a, m);
+  const int r = build_kd_node(m, b);
+  _kd_nodes[node_index].l = l, _kd_nodes[node_index].r = r;
+  return node_index;
 }
 
 inline PointSpatial::Search PointSpatial::search(const Point& p, float maxdis) const {
@@ -188,13 +239,18 @@ inline bool PointSpatial::has_too_many_points_in_overfull_cells(float points_per
   int num_points = 0, num_in_overfull_cells = 0;
   for (const auto& cell : _map.values()) {
     num_points += cell.num();
-    if (cell.num() > 8.f * points_per_cell) num_in_overfull_cells += cell.num();
+    if (cell.num() > max(8.f * points_per_cell, 64.f)) num_in_overfull_cells += cell.num();
   }
   return num_in_overfull_cells > num_points / 4;
 }
 
 inline PointSpatial::Search::Search(const PointSpatial& spatial, const Point& p, float maxdis)
     : _spatial(spatial), _pcenter(p), _maxdis(maxdis) {
+  if (_spatial.is_kdtree()) {
+    _pq.enter(-1, box_dist2(0));  // The root node.
+    advance();
+    return;
+  }
   const Ind ci = _spatial.indices_from_point(_pcenter);
   assertx(_spatial.indices_inbounds(ci));
   for_int(i, 2) _ssi[i] = ci;
@@ -204,6 +260,7 @@ inline PointSpatial::Search::Search(const PointSpatial& spatial, const Point& p,
 }
 
 inline void PointSpatial::Search::advance() {
+  if (_spatial.is_kdtree()) return advance_kdtree();
   for (;;) {
     if (_pq.empty()) {
       if (_disbv2 >= square(_maxdis)) return void(_done = true);
@@ -220,16 +277,52 @@ inline void PointSpatial::Search::advance() {
   }
 }
 
-inline void PointSpatial::Search::consider(const Ind& ci) {
-  _ncellsv++;
-  const auto* cell = _spatial.cell(ci);
-  if (!cell) return;
-  const int num = _pq.num() + cell->num();
+// The best-first search of the kd-tree: a node popped from the queue enters its children (or its points).
+inline void PointSpatial::Search::advance_kdtree() {
+  for (;;) {
+    if (_pq.empty()) return void(_done = true);
+    const float dis2 = _pq.min_priority();
+    const int value = _pq.remove_min();
+    if (value >= 0) return void(_result = {_spatial._kd_entries[value].id, dis2});
+    const KdNode& node = _spatial._kd_nodes[-value - 1];
+    _ncellsv++;
+    if (node.l < 0) {
+      reserve_for(node.b - node.a);
+      for (int e = node.a; e < node.b; e++) _pq.enter(e, dist2(_pcenter, _spatial._kd_entries[e].p));
+      _nelemsv += node.b - node.a;
+    } else {
+      reserve_for(2);
+      _pq.enter(-(node.l + 1), box_dist2(node.l));
+      _pq.enter(-(node.r + 1), box_dist2(node.r));
+    }
+  }
+}
+
+inline float PointSpatial::Search::box_dist2(int node_index) const {
+  const KdNode& node = _spatial._kd_nodes[node_index];
+  float d2 = 0.f;
+  for_int(c, 3) {
+    const float q = _pcenter[c];
+    const float a = q < node.lo[c] ? node.lo[c] - q : q > node.hi[c] ? q - node.hi[c] : 0.f;
+    d2 += square(a);
+  }
+  return d2;
+}
+
+inline void PointSpatial::Search::reserve_for(int num_more) {
+  const int num = _pq.num() + num_more;
   if (num > _pq_capacity) {
     // Grow the storage in large steps, because repeated reallocations contend for the heap in parallel searches.
     _pq_capacity = max(2 * num, 1024);
     _pq.reserve(_pq_capacity);
   }
+}
+
+inline void PointSpatial::Search::consider(const Ind& ci) {
+  _ncellsv++;
+  const auto* cell = _spatial.cell(ci);
+  if (!cell) return;
+  reserve_for(cell->num());
   for (const auto& e : *cell) _pq.enter(e.id, dist2(_pcenter, e.p));
   _nelemsv += cell->num();
 }

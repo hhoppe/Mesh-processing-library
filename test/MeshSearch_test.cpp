@@ -51,6 +51,17 @@ void test_brute_force() {
     assertx(d2 == brute_force_dist2(mesh, p));
   }
   {
+    // A vertical segment through the surface intersects it at the point on the surface below its upper endpoint.
+    for_int(i, 50) {
+      const float fx = random.unif(), fy = random.unif();
+      const auto [f, pint] = mesh_search.first_along_segment(Point(fx, fy, 1.f), Point(fx, fy, -1.f));
+      assertx(f && abs(pint[0] - fx) < 1e-6f && abs(pint[1] - fy) < 1e-6f);
+      assertx(project_point_triangle(pint, mesh.triangle_points(f)).d2 < 1e-10f);
+    }
+    // A segment that stays above the surface finds no intersection.
+    assertx(!mesh_search.first_along_segment(Point(.2f, .2f, 1.f), Point(.8f, .8f, 1.f)).face);
+  }
+  {
     // With max_dis, a point farther from the mesh finds no face.
     const MeshSearch mesh_search3(mesh, {.max_dis = .1f});
     assertx(mesh_search3.search(Point(.5f, .5f, .2f), nullptr).f);  // The surface is at z = .16.

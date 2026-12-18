@@ -42,6 +42,11 @@ class MeshSearch {
   };
   [[nodiscard]] ResultOnSphere search_on_sphere(const Point& p, Face hint_f, const Point* final_p = nullptr) const;
 
+  // Find the first intersection of the segment (p1, p2) with the mesh, i.e., the one closest to p1 (watertight).
+  [[nodiscard]] TriangleBvh::SegmentResult first_along_segment(const Point& p1, const Point& p2) const {
+    return _bvh.first_along_segment(p1, p2);
+  }
+
   [[nodiscard]] const GMesh& mesh() const { return _mesh; }
 
  private:

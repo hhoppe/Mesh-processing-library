@@ -4,6 +4,7 @@
 #include "libHh/Array.h"
 #include "libHh/Facedistance.h"
 #include "libHh/GMesh.h"
+#include "libHh/GeomOp.h"
 #include "libHh/Random.h"
 using namespace hh;
 
@@ -44,6 +45,60 @@ void test_random(int num_triangles, float spread) {
   }
 }
 
+// Compare first_along_segment() with a linear scan over all the triangles using intersect_segment_with_triangle().
+void test_segments(int num_triangles, float spread) {
+  GMesh mesh;
+  for_int(i, num_triangles) {
+    const Point center(Random::G.unif(), Random::G.unif(), Random::G.unif());
+    Vec3<Point> triangle;
+    for_int(j, 3) for_int(c, 3) triangle[j][c] = center[c] + spread * (Random::G.unif() - .5f);
+    add_triangle(mesh, triangle);
+  }
+  const TriangleBvh bvh(mesh);
+  int num_hits = 0;
+  for_int(j, 300) {
+    Point p1, p2;
+    for_int(c, 3) p1[c] = 1.4f * Random::G.unif() - .2f, p2[c] = 1.4f * Random::G.unif() - .2f;
+    const auto [f, pint] = bvh.first_along_segment(p1, p2);
+    float ref_dist = BIGFLOAT;  // Distance from p1 to the first intersection of the linear scan.
+    for (Face f2 : mesh.faces())
+      if (const auto pint2 = intersect_segment_with_triangle(p1, p2, mesh.triangle_points(f2)))
+        ref_dist = min(ref_dist, dist(p1, *pint2));
+    // The linear scan may miss an intersection on a shared edge, but the watertight test does not; otherwise the
+    // first intersections agree.
+    if (ref_dist != BIGFLOAT) assertx(f && dist(p1, pint) <= ref_dist + 1e-6f);
+    if (!f) continue;
+    num_hits++;
+    assertx(project_point_triangle(pint, mesh.triangle_points(f)).d2 < 1e-10f);
+    assertx(abs(dist(p1, pint) + dist(pint, p2) - dist(p1, p2)) < 1e-5f);  // The point lies on the segment.
+  }
+  assertx(num_hits > 10);
+}
+
+// Segments through the center vertex and the shared edges of a fan of triangles always find an intersection.
+void test_watertight() {
+  GMesh mesh;
+  const Vertex vc = mesh.create_vertex();
+  mesh.set_point(vc, Point(.31f, .47f, .29f));
+  const int n = 7;
+  Array<Vertex> ring;
+  for_int(i, n) {
+    ring.push(mesh.create_vertex());
+    const float angle = float(i) / n * TAU;
+    mesh.set_point(ring.last(),
+                   Point(.31f + std::cos(angle), .47f + std::sin(angle), .29f + .1f * std::sin(3.f * angle)));
+  }
+  for_int(i, n) mesh.create_face(vc, ring[i], ring[(i + 1) % n]);
+  const TriangleBvh bvh(mesh);
+  for_int(j, 2000) {
+    // A point on a random shared edge (the center vertex when u == 0), and a random direction across the surface.
+    const float u = j % 10 == 0 ? 0.f : Random::G.unif();
+    const Point p = interp(mesh.point(vc), mesh.point(ring[j % n]), 1.f - u);
+    const Vector dir(Random::G.unif() - .5f, Random::G.unif() - .5f, 1.f);
+    assertx(bvh.first_along_segment(p - dir * .1f, p + dir * .1f).face);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -76,4 +131,7 @@ int main() {
   for (const int num_triangles : {2, 3, 5, 8, 9, 100, 1000}) test_random(num_triangles, .1f);
   test_random(300, 1.f);    // Large overlapping triangles.
   test_random(1000, .01f);  // Small triangles.
+  test_segments(100, .3f);
+  test_segments(1000, .05f);
+  test_watertight();
 }

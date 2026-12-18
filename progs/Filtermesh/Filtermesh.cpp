@@ -35,11 +35,11 @@
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
 #include "libHh/Set.h"
+#include "libHh/Spatial.h"
 #include "libHh/Stack.h"
 #include "libHh/Stat.h"
 #include "libHh/StringOp.h"
 #include "libHh/Timer.h"
-#include "libHh/TriangleFaceSpatial.h"
 using namespace hh;
 
 namespace {
@@ -3991,32 +3991,18 @@ void do_shootrays(Args& args) {
   assertx(!mesh.empty() && !omesh.empty());
   const Bbox bbox{concatenate(mesh.vertices(), omesh.vertices()) |
                   views::transform([&](Vertex v) { return mesh.point(v); })};
-  const Frame xform = bbox.get_frame_to_small_cube(0.5f);
-  const Frame xform_inverse = ~xform;
-  Array<TriangleFace> trianglefaces;
-  trianglefaces.reserve(omesh.num_faces());
-  {
-    for (Face f : omesh.faces()) {
-      Vec3<Point> triangle = omesh.triangle_points(f);
-      if (1) triangle = widen_triangle(triangle, 1e-4f);
-      for_int(i, 3) triangle[i] *= xform;
-      trianglefaces.push({triangle, f});
-    }
-  }
-  // const int gridn = 120;
-  const int gridn = clamp(int(sqrt(omesh.num_faces() * .05f)), 15, 200);
-  const TriangleFaceSpatial spatial(trianglefaces, gridn);  // Not MeshSearch because of widen_triangle().
+  const MeshSearch mesh_search(omesh, {});  // Its segment intersection is watertight, so no widening is needed.
 
   HH_TIMER("__shoot_rays");
   const bool show_a3d = getenv_bool("SHOOTRAYS_A3D");  // Write the rays as polylines into v.a3d.
   const auto up_fi = show_a3d ? make_unique<WFile>("v.a3d") : nullptr;
   const auto up_oa3d = up_fi ? make_unique<WSA3dStream>((*up_fi)()) : nullptr;
-  const float negdisp = -1e-5f * bbox.max_side() * xform[0, 0];
-  const float maxdisp = raymaxdispfrac * bbox.max_side() * xform[0, 0];
+  const float negdisp = -1e-5f * bbox.max_side();
+  const float maxdisp = raymaxdispfrac * bbox.max_side();
   // The vertices are independent (each reads and writes only its own point and strings), so shoot their rays in
   //  parallel; the statistics and the polylines are then gathered in vertex order, as in a sequential traversal.
   struct Shot {
-    Point p;  // Vertex position, transformed by xform.
+    Point p;  // Vertex position.
     Vector nor;
     Point minp;     // Nearest intersection, or p if none.
     float mindist;  // Signed distance to minp, or BIGFLOAT if no intersection.
@@ -4027,7 +4013,7 @@ void do_shootrays(Args& args) {
     string str;
     for (const int i : subrange) {
       const Vertex v = vertices[i];
-      const Point p = mesh.point(v) * xform;
+      const Point p = mesh.point(v);
       Vector nor(0.f, 0.f, 0.f);
       if (parse_key_vec(mesh.get_string(v), "normal", nor)) {
       } else {
@@ -4047,8 +4033,8 @@ void do_shootrays(Args& args) {
         // After a hit in the first direction, a farther hit in the second direction is of no use.
         const float disp = mindist == BIGFLOAT ? maxdisp : min(maxdisp, abs(mindist));
         const Point p2 = p + nor * (disp * vdir);
-        if (const auto result = spatial.first_along_segment(p1, p2)) {
-          if (const Point pint = result->pint; dist(p, pint) < abs(mindist)) {
+        if (const auto [f, pint] = mesh_search.first_along_segment(p1, p2); f) {
+          if (dist(p, pint) < abs(mindist)) {
             // Each ray starts slightly behind p, so both rays can find the same nearby intersection; its sign is
             //  that of its side of p, rather than that of the ray direction.
             mindist = dot(pint - p, nor) < 0.f ? -dist(p, pint) : dist(p, pint);
@@ -4057,24 +4043,21 @@ void do_shootrays(Args& args) {
         }
       }
       shots[i] = {p, nor, minp, mindist};
-      const Point op = mesh.point(v);
-      mesh.update_string(v, "Opos", csform_vec(str, op));
-      mesh.set_point(v, minp * xform_inverse);
-      const float sdisp = mindist == BIGFLOAT ? 0.f : mindist / xform[0, 0];
-      mesh.update_string(v, "sdisp", csform_vec(str, V(sdisp)));
+      mesh.update_string(v, "Opos", csform_vec(str, p));
+      mesh.set_point(v, minp);
+      mesh.update_string(v, "sdisp", csform_vec(str, V(mindist == BIGFLOAT ? 0.f : mindist)));
     }
   });
   for (const auto& [p, nor, minp, mindist] : shots) {
     if (mindist == BIGFLOAT) {
       Warning("No ray intersection");
     } else {
-      HH_SSTAT(Smindistc, mindist);
-      HH_SSTAT(Smindisto, (mindist / xform[0, 0]));
+      HH_SSTAT(Smindist, mindist);
     }
     if (up_oa3d) {
       A3dElem el(A3dElem::EType::polyline, 0);
-      el.push(A3dVertex(p * xform_inverse, nor, A3dVertexColor(Pixel::black())));
-      el.push(A3dVertex(minp * xform_inverse, nor, A3dVertexColor(Pixel::black())));
+      el.push(A3dVertex(p, nor, A3dVertexColor(Pixel::black())));
+      el.push(A3dVertex(minp, nor, A3dVertexColor(Pixel::black())));
       up_oa3d->write(el);
     }
   }

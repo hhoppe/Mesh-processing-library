@@ -5,6 +5,7 @@
 #include "libHh/Bbox.h"
 #include "libHh/Facedistance.h"
 #include "libHh/GMesh.h"
+#include "libHh/GeomOp.h"
 #include "libHh/Parallel.h"
 #include "libHh/Timer.h"
 #include "libHh/Vector4.h"
@@ -13,12 +14,14 @@
 {
   const TriangleBvh bvh(mesh);
   const auto [f, bary, clp, d2] = bvh.search(p);
+  if (const auto [f2, pint] = bvh.first_along_segment(p1, p2); f2) process(f2, pint);
 }
 #endif
 
 namespace hh {
 
-// Bounding volume hierarchy over the triangles of a mesh, for fast closest-triangle queries from arbitrary points.
+// Bounding volume hierarchy over the triangles of a mesh, for fast closest-triangle queries from arbitrary points, and
+// for the first intersection along a segment.
 // Unlike the uniform grid of MeshSearch, it adapts to the density of the triangles, and it remains fast for points
 // that are far from the mesh.  The mesh must not be modified during the lifetime of the hierarchy.
 // MeshSearch uses it for its global searches.
@@ -69,6 +72,11 @@ class TriangleBvh : noncopyable {
       const Node& child1 = _nodes[2 * node + 1];
       _nodes[node] = {min(child0.low, child1.low), max(child0.high, child1.high)};
     }
+    // Enlarge the boxes slightly, so that rounding errors in the box tests of first_along_segment() cannot exclude a
+    //  box that the segment touches.
+    const float pad = 1e-6f * max(max_abs_element(_nodes[1].low), max_abs_element(_nodes[1].high));
+    const Vector4 pad4(pad, pad, pad, 0.f);
+    for (Node& node : _nodes.slice(1, _nodes.num())) node = {node.low - pad4, node.high + pad4};
   }
 
   struct Result {
@@ -115,6 +123,66 @@ class TriangleBvh : noncopyable {
     }
   }
 
+  struct SegmentResult {
+    Face face;   // It is nullptr if the segment intersects no triangle.
+    Point pint;  // The intersection point closest to p1.
+  };
+  // Find the first intersection of the segment (p1, p2) with the triangles, i.e., the one closest to p1.  The test is
+  // watertight: a segment that crosses an edge or vertex shared by triangles intersects at least one of them.
+  [[nodiscard]] SegmentResult first_along_segment(const Point& p1, const Point& p2) const {
+    SegmentResult result{nullptr, Point{}};
+    const Vector vray = p2 - p1;
+    const float vray2 = mag2(vray);
+    if (!vray2) return result;
+    // A zero component of vray gives a huge but finite inverse, so that its slab is either unbounded or empty.
+    const Vector4 inv4(1.f / (vray[0] ? vray[0] : 1e-30f), 1.f / (vray[1] ? vray[1] : 1e-30f),
+                       1.f / (vray[2] ? vray[2] : 1e-30f), 0.f);
+    const Vector4 p4 = to_vector4(p1);
+    const auto node_entry = [&](int node) {  // Parameter t of the entry of the segment into the box, or BIGFLOAT.
+      const Vector4 ta = (_nodes[node].low - p4) * inv4, tb = (_nodes[node].high - p4) * inv4;
+      const Vector4 tmin = min(ta, tb), tmax = max(ta, tb);
+      const float tnear = max({tmin[0], tmin[1], tmin[2], 0.f});
+      const float tfar = min({tmax[0], tmax[1], tmax[2], 1.f});
+      return tnear <= tfar ? tnear : BIGFLOAT;
+    };
+    float tbest = BIGFLOAT;
+    struct Pending {
+      int node;
+      float t;
+    };
+    Vec<Pending, 32> stack;
+    int num_stack = 0;
+    int node = 1;
+    if (node_entry(node) == BIGFLOAT) return result;
+    for (;;) {
+      if (node < (1 << _depth)) {
+        Pending child0{2 * node, node_entry(2 * node)};
+        Pending child1{2 * node + 1, node_entry(2 * node + 1)};
+        if (child1.t < child0.t) std::swap(child0, child1);  // Visit the nearer child first.
+        if (child1.t < tbest) stack[num_stack++] = child1;
+        if (child0.t < tbest) {
+          node = child0.node;
+          continue;
+        }
+      } else {
+        const int j = node - (1 << _depth);
+        for_intL(i, node_begin(_depth, j), node_begin(_depth, j + 1)) {
+          if (const auto pint = intersect_segment_watertight(p1, p2, _triangles[i].points)) {
+            if (const float t = dot(*pint - p1, vray) / vray2; t < tbest) {
+              tbest = t;
+              result = {_triangles[i].face, *pint};
+            }
+          }
+        }
+      }
+      do {
+        if (!num_stack) return result;
+        --num_stack;
+      } while (stack[num_stack].t >= tbest);
+      node = stack[num_stack].node;
+    }
+  }
+
  private:
   static constexpr int k_max_leaf_triangles = 4;
   struct Triangle {
@@ -129,11 +197,37 @@ class TriangleBvh : noncopyable {
   Array<Triangle> _triangles;
   Array<Node> _nodes;
 
-  [[nodiscard]] static Vector4 to_vector4(const Point& p) { return Vector4(V(p[0], p[1], p[2], 0.f)); }
+  [[nodiscard]] static Vector4 to_vector4(const Point& p) { return Vector4(p[0], p[1], p[2], 0.f); }
   [[nodiscard]] int node_begin(int level, int j) const { return int((int64_t{j} * _num) >> level); }
   [[nodiscard]] float node_dist2(const Vector4& p4, int node) const {
     const Node& n = _nodes[node];
     return mag2(max(max(n.low - p4, p4 - n.high), Vector4(0.f)));
+  }
+
+  // Intersection of the segment (p1, p2) with the triangle, if any.  The inside test is watertight, as in Woop,
+  // Benthin, and Wald, "Watertight ray/triangle intersection", JCGT 2013: each vertex is projected along the segment
+  // onto a plane perpendicular to it (identically for all the triangles sharing the vertex), and the edge functions
+  // of the projected vertices are evaluated exactly in double precision, so that the triangles sharing an edge or a
+  // vertex agree exactly on which side of it the segment passes.  The intersection point is that of the segment with
+  // the plane of the triangle.
+  [[nodiscard]] static std::optional<Point> intersect_segment_watertight(const Point& p1, const Point& p2,
+                                                                         const Vec3<Point>& triangle) {
+    const Vector vray = p2 - p1;
+    const int kz = arg_max(abs(vray)), kx = mod3(kz + 1), ky = mod3(kz + 2);
+    const float sx = vray[kx] / vray[kz], sy = vray[ky] / vray[kz];
+    Vec3<Vec2<float>> q;  // Projected vertices.
+    for_int(i, 3) {
+      const Vector v = triangle[i] - p1;
+      q[i] = V(v[kx] - sx * v[kz], v[ky] - sy * v[kz]);
+    }
+    // Each product of two floats is exact in double precision, so the sign of each edge function is exact.
+    const auto edge_function = [&](int i, int j) {
+      return double(q[i][0]) * double(q[j][1]) - double(q[i][1]) * double(q[j][0]);
+    };
+    const double e0 = edge_function(1, 2), e1 = edge_function(2, 0), e2 = edge_function(0, 1);
+    const bool inside = (e0 >= 0. && e1 >= 0. && e2 >= 0.) || (e0 <= 0. && e1 <= 0. && e2 <= 0.);
+    if (!inside || (e0 == 0. && e1 == 0. && e2 == 0.)) return {};  // (The segment lies in the triangle plane.)
+    return intersect_segment_with_plane(p1, p2, plane_of_triangle(triangle));
   }
 };
 

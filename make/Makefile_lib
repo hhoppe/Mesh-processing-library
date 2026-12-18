@@ -26,7 +26,7 @@ built_ob.$(extobj).$(build_variant):
 	@touch built_ob.$(extobj).$(build_variant)
 
 mostlyclean:
-	rm -f $(obj) $(tlib) built_ob.$(extobj).* built_as.$(extasm).* $(CRUMBS)
+	rm -f $(obj) $(tlib) built_ob.$(extobj).* built_as.$(extasm).* built_lib.$(extlib).* $(CRUMBS)
 clean: mostlyclean
 deepclean: clean
 	rm -f $(make_dep)
@@ -36,26 +36,38 @@ goal_patterns += $(make_dep) $(tlib) %.$(extobj) %.$(extasm)
 .PHONY: $(phony_targets)
 $(check_goals)
 
+# The library is rebuilt from scratch whenever its list of objects changes (e.g., after a source file is removed),
+# because "lib" and "ar cr" only add or replace members.  The file built_lib.$(extlib).objects records the list; it is
+# rewritten while this makefile is read, and only if the list differs, so an unchanged list leaves the library
+# untouched.  This requires $(file <...), from GNU make 4.2; older versions (e.g., 3.81 on macOS) omit the check.
+lib_objects_file :=
+ifeq ($(filter 3.% 4.0 4.0.% 4.1 4.1.%,$(MAKE_VERSION)),)
+  lib_objects_file := built_lib.$(extlib).objects
+  ifneq ($(file <$(lib_objects_file)),$(obj))
+    $(file >$(lib_objects_file),$(obj))
+  endif
+endif
+# Whether "lib" must create the library from all the objects, rather than update it with the changed ones.
+lib_from_scratch = $(or $(if $(call file_exists,$(tlib)),,1),$(filter $(lib_objects_file),$?))
+
 ifeq ($(CXX),cl)  # (Was: ifeq ($(extobj),obj))
 
   # Compile library C code using "-Zl" flag to omit reference to standard C (rather than C++) library,
   c-all += -Zl
 
-  $(tlib): $(obj)
-	lib -nologo $(if $(call file_exists,$(tlib)),$@ $?,-out:$@ $^) $(ltcg)
-  # The above version only rebuilds from scratch if the library does not exist.
-  #	@echo obj=$(obj) mod=$?
-  #	lib -nologo -out:$@ $^
+  $(tlib): $(obj) $(lib_objects_file)
+	lib -nologo $(if $(lib_from_scratch),-out:$@ $(obj),$@ $(filter-out $(lib_objects_file),$?)) $(ltcg)
 
 else
 
-  $(tlib): $(obj)  # Note that "ar cr" does a merge; flag "c" only creates library if it does not already exist.
-	@if [ ! -f $(tlib) ]; then \
+  $(tlib): $(obj) $(lib_objects_file)  # Note that "ar cr" merges; flag "c" only creates library if it does not exist.
+	@if [ ! -f $@ ] || [ -n '$(filter $(lib_objects_file),$?)' ]; then \
 	  echo Creating library $@; \
+	  rm -f $@; \
 	  $(AR) cr $@ $(obj); \
 	else \
-	  echo Updating library $@ by merging files $?; \
-	  $(AR) cr $@ $?; \
+	  echo Updating library $@ by merging files $(filter-out $(lib_objects_file),$?); \
+	  $(AR) cr $@ $(filter-out $(lib_objects_file),$?); \
 	fi
 	@$(RANLIB) $@
 

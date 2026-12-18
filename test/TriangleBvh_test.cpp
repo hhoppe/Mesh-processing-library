@@ -99,6 +99,56 @@ void test_watertight() {
   }
 }
 
+// The intersection of the segment (p1, p2) with the triangle, computed in double precision (Moller and Trumbore):
+// the parameter t along the segment, and the smallest barycentric coordinate (negative outside the triangle).
+std::optional<std::pair<double, double>> intersect_segment_double(const Point& p1, const Point& p2,
+                                                                  const Vec3<Point>& triangle) {
+  const auto a = convert<double>(triangle[0]), b = convert<double>(triangle[1]), c = convert<double>(triangle[2]);
+  const auto q1 = convert<double>(p1), dir = convert<double>(p2) - q1;
+  const auto e1 = b - a, e2 = c - a, h = cross(dir, e2);
+  const double det = dot(e1, h);
+  if (det == 0.) return {};
+  const auto s = q1 - a, q = cross(s, e1);
+  const double u = dot(s, h) / det, v = dot(dir, q) / det, t = dot(e2, q) / det;
+  if (t < 0. || t > 1.) return {};
+  return std::pair{t, min({1. - u - v, u, v})};
+}
+
+// Long thin triangles in random orientations (which the hierarchy enters as several pieces), compared with a linear
+// scan for both closest points and segment intersections.
+void test_slivers() {
+  GMesh mesh;
+  for_int(i, 300) {
+    const Point center(Random::G.unif(), Random::G.unif(), Random::G.unif());
+    Vector dir(Random::G.unif() - .5f, Random::G.unif() - .5f, Random::G.unif() - .5f);
+    assertx(dir.normalize());
+    const Vector side = normalized(cross(dir, Vector(.3f, .5f, .7f))) * 1e-3f;
+    add_triangle(mesh, Vec3<Point>(center - dir * .4f, center + dir * .4f, center + side));
+  }
+  const TriangleBvh bvh(mesh);
+  for_int(j, 200) {
+    Point p1, p2;
+    for_int(c, 3) p1[c] = Random::G.unif(), p2[c] = Random::G.unif();
+    // The reference intersections are computed in double precision, in which the barycentric coordinates of a sliver
+    // are accurate; an intersection near a sliver boundary (within 1e-6 in barycentric terms) may be found or not.
+    float mind2 = BIGFLOAT, inside_dist = BIGFLOAT, near_dist = BIGFLOAT;
+    for (Face f : mesh.faces()) {
+      const Vec3<Point> triangle = mesh.triangle_points(f);
+      mind2 = min(mind2, project_point_triangle(p1, triangle).d2);
+      if (const auto result = intersect_segment_double(p1, p2, triangle)) {
+        const auto [t, min_bary] = *result;
+        const float d = float(t) * dist(p1, p2);
+        if (min_bary > 1e-6) inside_dist = min(inside_dist, d);
+        if (min_bary > -1e-6) near_dist = min(near_dist, d);
+      }
+    }
+    assertx(bvh.search(p1).d2 == mind2);
+    const auto [f, pint] = bvh.first_along_segment(p1, p2);
+    if (inside_dist != BIGFLOAT) assertx(f && dist(p1, pint) <= inside_dist + 1e-5f);
+    if (f) assertx(near_dist <= dist(p1, pint) + 1e-5f);
+  }
+}
+
 // A hierarchy over a list of triangles, two of which (a quad) share a face.
 void test_triangle_list() {
   const Face f1 = Face(intptr_t{1}), f2 = Face(intptr_t{2});
@@ -152,5 +202,6 @@ int main() {
   test_segments(100, .3f);
   test_segments(1000, .05f);
   test_watertight();
+  test_slivers();
   test_triangle_list();
 }

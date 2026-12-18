@@ -37,19 +37,45 @@ class TriangleBvh : noncopyable {
   explicit TriangleBvh(const GMesh& mesh) : TriangleBvh(triangles_of_mesh(mesh)) {}
 
   // Several triangles may be associated with the same face (e.g., the two triangles of a quadrilateral).
-  explicit TriangleBvh(CArrayView<Triangle> triangles) : _num(triangles.num()) {
+  explicit TriangleBvh(CArrayView<Triangle> triangles) {
     HH_STIMER("__trianglebvh_build");
+    // The references to the triangles.  A long thin triangle whose box is much larger than the triangle (e.g., a
+    // sliver oblique to the axes) is entered as several pieces, each with the box of its part within a slab, so that
+    // its boxes do not overlap those of many other triangles ("early split clipping", Ernst and Greiner, 2007).
+    Array<int> first_ref(triangles.num() + 1);
+    parallel_for({.cycles_per_elem = 60}, range(triangles.num()),
+                 [&](const int i) { first_ref[i + 1] = num_pieces(triangles[i].points); });
+    first_ref[0] = 0;
+    for_int(i, triangles.num()) first_ref[i + 1] += first_ref[i];
+    _num = first_ref.last();
     const int n = _num;
+    Array<Bbox<float, 3>> ref_boxes(n);
+    Array<int> ref_triangle(n);
+    parallel_for({.cycles_per_elem = 50}, range(triangles.num()), [&](const int i) {
+      const Vec3<Point>& points = triangles[i].points;
+      const int m = first_ref[i + 1] - first_ref[i];
+      const Bbox bbox{points};
+      const int axis = arg_max(bbox[1] - bbox[0]);
+      for_int(k, m) {
+        const int ref = first_ref[i] + k;
+        ref_triangle[ref] = i;
+        if (m == 1) {
+          ref_boxes[ref] = bbox;
+        } else {
+          const float a = k == 0 ? bbox[0][axis] : interp(bbox[1][axis], bbox[0][axis], float(k) / m);
+          const float b = k == m - 1 ? bbox[1][axis] : interp(bbox[1][axis], bbox[0][axis], float(k + 1) / m);
+          ref_boxes[ref] = clipped_box(points, axis, a, b);
+        }
+      }
+    });
     while ((n >> _depth) > k_max_leaf_triangles) _depth++;
     struct Entry {
       Point center;
       int index;
     };
     Array<Entry> entries(n);
-    parallel_for(range(n), [&](const int i) {
-      const Bbox bbox{triangles[i].points};
-      entries[i] = {interp(bbox[0], bbox[1]), i};
-    });
+    parallel_for({.cycles_per_elem = 10}, range(n),
+                 [&](const int i) { entries[i] = {interp(ref_boxes[i][0], ref_boxes[i][1]), i}; });
     for_int(level, _depth) {
       const uint64_t cycles_per_elem = uint64_t(n >> level) * 20;
       parallel_for({.cycles_per_elem = cycles_per_elem}, range(1 << level), [&](const int j) {
@@ -61,14 +87,13 @@ class TriangleBvh : noncopyable {
                          [&](const Entry& a, const Entry& b) { return a.center[axis] < b.center[axis]; });
       });
     }
-    _triangles.init(n);
-    parallel_for(range(n), [&](const int i) { _triangles[i] = triangles[entries[i].index]; });
+    _triangles.init(n);  // A copy of the triangle of each reference, in the order of the leaves.
+    parallel_for({.cycles_per_elem = 20}, range(n),
+                 [&](const int i) { _triangles[i] = triangles[ref_triangle[entries[i].index]]; });
     _nodes.init(2 << _depth);
-    parallel_for(range(1 << _depth), [&](const int j) {
+    parallel_for({.cycles_per_elem = 40}, range(1 << _depth), [&](const int j) {
       Bbox<float, 3> bbox;
-      for_intL(i, node_begin(_depth, j), node_begin(_depth, j + 1)) {
-        for (const Point& p : _triangles[i].points) bbox.union_with(p);
-      }
+      for_intL(i, node_begin(_depth, j), node_begin(_depth, j + 1)) bbox.union_with(ref_boxes[entries[i].index]);
       _nodes[(1 << _depth) + j] = {to_vector4(bbox[0]), to_vector4(bbox[1])};
     });
     for (int node = (1 << _depth) - 1; node >= 1; --node) {
@@ -189,18 +214,52 @@ class TriangleBvh : noncopyable {
 
  private:
   static constexpr int k_max_leaf_triangles = 4;
+  static constexpr int k_max_pieces = 16;
   struct Node {
     Vector4 low, high;  // Bounding box, with zero fourth coordinates.
   };
-  const int _num;
+  int _num;  // Number of references to triangles.
   int _depth{0};
   Array<Triangle> _triangles;
   Array<Node> _nodes;
 
+  // Number of pieces into which to split the triangle, based on the ratio of the surface area of its box to its area,
+  // which ranges from about 4 to about 10 for a well-shaped triangle, depending on its orientation.  A lower threshold
+  // would also split the mildly elongated triangles of meshes from scans, which did not speed up their searches.
+  [[nodiscard]] static int num_pieces(const Vec3<Point>& points) {
+    const Bbox bbox{points};
+    const Vector diagonal = bbox[1] - bbox[0];
+    const float box_area = 2.f * (diagonal[0] * diagonal[1] + diagonal[1] * diagonal[2] + diagonal[2] * diagonal[0]);
+    const float area = .5f * mag(cross(points[0], points[1], points[2]));
+    const float ratio = box_area / max(area, 1e-30f);
+    // The comparisons also handle a NaN ratio (one piece) and an infinite one (k_max_pieces).
+    if (!(ratio >= 256.f)) return 1;
+    return ratio >= 128.f * k_max_pieces ? k_max_pieces : int(ratio / 128.f);
+  }
+
+  // Box of the part of the triangle within the slab a <= p[axis] <= b.
+  [[nodiscard]] static Bbox<float, 3> clipped_box(const Vec3<Point>& points, int axis, float a, float b) {
+    Bbox<float, 3> bbox;
+    for_int(i, 3) {
+      const Point& p = points[i];
+      const Point& q = points[mod3(i + 1)];
+      if (p[axis] >= a && p[axis] <= b) bbox.union_with(p);
+      for (const float plane : {a, b}) {
+        if ((p[axis] < plane) != (q[axis] < plane)) {  // The edge crosses the plane.
+          Point r = p + (q - p) * ((plane - p[axis]) / (q[axis] - p[axis]));
+          r[axis] = plane;
+          bbox.union_with(r);
+        }
+      }
+    }
+    return bbox;
+  }
+
   [[nodiscard]] static Array<Triangle> triangles_of_mesh(const GMesh& mesh) {
     const Array<Face> faces(mesh.faces());
     Array<Triangle> triangles(faces.num());
-    parallel_for(range(faces.num()), [&](const int i) { triangles[i] = {mesh.triangle_points(faces[i]), faces[i]}; });
+    parallel_for({.cycles_per_elem = 100}, range(faces.num()),
+                 [&](const int i) { triangles[i] = {mesh.triangle_points(faces[i]), faces[i]}; });
     return triangles;
   }
   [[nodiscard]] static Vector4 to_vector4(const Point& p) { return Vector4(p[0], p[1], p[2], 0.f); }

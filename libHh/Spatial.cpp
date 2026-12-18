@@ -64,7 +64,7 @@ void BasePointSpatial::shrink_to_fit() {
   for (auto& cell : _map.values()) cell.shrink_to_fit();
 }
 
-void BasePointSpatial::add_cell(const Ind& ci, DistanceQueue& pq, const Point& pcenter, VisitedSet& /*set*/) const {
+void BasePointSpatial::add_cell(const Ind& ci, DistanceQueue& pq, const Point& pcenter) const {
   // SHOW("add_cell", ci);
   const int en = encode(ci);
   const auto* cell = _map.find_ptr(en);
@@ -105,16 +105,12 @@ void BaseSpatialSearch::advance() {
       expand_search_space();
       continue;
     }
-    float dis2 = _pq.min_priority();
+    const float dis2 = _pq.min_priority();
     if (dis2 > _disbv2) {
       expand_search_space();
       continue;
     }
-    Univ u = _pq.min();
-    _spatial.pq_refine(_pq, _pcenter);
-    if (_pq.min() != u || _pq.min_priority() != dis2) continue;
-    dis2 = _pq.min_priority();
-    u = _pq.remove_min();
+    const Univ u = _pq.remove_min();
     _result = {_spatial.pq_id(u), dis2};
     return;
   }
@@ -124,7 +120,7 @@ void BaseSpatialSearch::consider(const Ind& ci) {
   // SHOW("consider", ci);
   _ncellsv++;
   const int n = _pq.num();
-  _spatial.add_cell(ci, _pq, _pcenter, _setevis);
+  _spatial.add_cell(ci, _pq, _pcenter);
   _nelemsv += _pq.num() - n;
 }
 
@@ -185,7 +181,7 @@ void IPointSpatial::clear() {
   _map.clear();
 }
 
-void IPointSpatial::add_cell(const Ind& ci, DistanceQueue& pq, const Point& pcenter, VisitedSet& /*set*/) const {
+void IPointSpatial::add_cell(const Ind& ci, DistanceQueue& pq, const Point& pcenter) const {
   const int en = encode(ci);
   const auto* cell = _map.find_ptr(en);
   if (!cell) return;

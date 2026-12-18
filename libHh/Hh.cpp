@@ -268,12 +268,14 @@ class CleanUp {
 };
 
 // Returns true if the warning message matches the regular expression in the environment variable ASSERTW_IGNORE.
+// The statics are never destroyed, because the summary of warnings also calls this function during program exit,
+// after the destruction of any static constructed later than the Warnings object.
 bool warning_is_ignored(const string& message) {
-  static const string pattern = getenv_string("ASSERTW_IGNORE");
+  static const string& pattern = *new string(getenv_string("ASSERTW_IGNORE"));
   if (pattern == "") return false;
-  static const std::regex regex = [&] {
+  static const std::regex& regex = *[&] {
     try {
-      return std::regex(pattern);
+      return new std::regex(pattern);
     } catch (const std::regex_error& e) {
       assertnever("Invalid regular expression in ASSERTW_IGNORE='" + pattern + "': " + e.what());
     }

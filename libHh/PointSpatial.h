@@ -1,6 +1,6 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#ifndef MESH_PROCESSING_LIBHH_SPATIAL_H_
-#define MESH_PROCESSING_LIBHH_SPATIAL_H_
+#ifndef MESH_PROCESSING_LIBHH_POINTSPATIAL_H_
+#define MESH_PROCESSING_LIBHH_POINTSPATIAL_H_
 
 #include <bit>  // popcount().
 
@@ -282,4 +282,4 @@ template <typename T> void PointSpatial<T>::Search::expand_search_space() {
 
 }  // namespace hh
 
-#endif  // MESH_PROCESSING_LIBHH_SPATIAL_H_
+#endif  // MESH_PROCESSING_LIBHH_POINTSPATIAL_H_

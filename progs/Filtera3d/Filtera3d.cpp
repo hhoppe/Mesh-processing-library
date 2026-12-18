@@ -10,9 +10,9 @@
 #include "libHh/HashPoint.h"  // for -joinlines
 #include "libHh/Kdtree.h"     // for -intersect
 #include "libHh/MathOp.h"
+#include "libHh/PointSpatial.h"
 #include "libHh/Polygon.h"  // for -intersect
 #include "libHh/Random.h"   // for -noise
-#include "libHh/Spatial.h"
 #include "libHh/Stat.h"
 #include "libHh/Vec.h"
 using namespace hh;

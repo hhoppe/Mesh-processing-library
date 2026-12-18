@@ -166,6 +166,7 @@
     <ClInclude Include="ParallelCoords.h" />
     <ClInclude Include="Pixel.h" />
     <ClInclude Include="Ply.h" />
+    <ClInclude Include="PointSpatial.h" />
     <ClInclude Include="PointsInput.h" />
     <ClInclude Include="Polygon.h" />
     <ClInclude Include="Pool.h" />
@@ -186,7 +187,6 @@
     <ClInclude Include="Set.h" />
     <ClInclude Include="SimpleTimer.h" />
     <ClInclude Include="SingularValueDecomposition.h" />
-    <ClInclude Include="Spatial.h" />
     <ClInclude Include="Stack.h" />
     <ClInclude Include="Stat.h" />
     <ClInclude Include="StridedArrayView.h" />

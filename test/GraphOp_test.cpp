@@ -2,8 +2,8 @@
 #include "libHh/GraphOp.h"
 
 #include "libHh/Matrix.h"
+#include "libHh/PointSpatial.h"
 #include "libHh/Random.h"
-#include "libHh/Spatial.h"
 #include "libHh/Stat.h"
 #include "libHh/Vec.h"
 using namespace hh;

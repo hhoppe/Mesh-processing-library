@@ -34,12 +34,12 @@
 #include "libHh/MeshOp.h"
 #include "libHh/Mk3d.h"
 #include "libHh/Mklib.h"
+#include "libHh/PointSpatial.h"
 #include "libHh/PointsInput.h"
 #include "libHh/Polygon.h"
 #include "libHh/Principal.h"
 #include "libHh/RangeOp.h"  // truncate()
 #include "libHh/Set.h"
-#include "libHh/Spatial.h"
 #include "libHh/Stat.h"
 #include "libHh/StringOp.h"
 #include "libHh/Timer.h"

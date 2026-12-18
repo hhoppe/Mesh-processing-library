@@ -5,11 +5,11 @@
 #include "libHh/Array.h"
 #include "libHh/Geometry.h"
 #include "libHh/Graph.h"
+#include "libHh/PointSpatial.h"
 #include "libHh/PriorityQueue.h"
 #include "libHh/Queue.h"
 #include "libHh/RangeOp.h"  // fill(), truncate()
 #include "libHh/Set.h"
-#include "libHh/Spatial.h"
 #include "libHh/Stat.h"
 #include "libHh/UnionFind.h"
 

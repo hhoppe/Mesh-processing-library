@@ -28,6 +28,7 @@
 #include "libHh/MeshOp.h"  // Vnors, ...
 #include "libHh/MeshSearch.h"
 #include "libHh/Ply.h"
+#include "libHh/PointSpatial.h"
 #include "libHh/Polygon.h"
 #include "libHh/Principal.h"  // principal_components()
 #include "libHh/PriorityQueue.h"
@@ -35,7 +36,6 @@
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
 #include "libHh/Set.h"
-#include "libHh/Spatial.h"
 #include "libHh/Stack.h"
 #include "libHh/Stat.h"
 #include "libHh/StringOp.h"

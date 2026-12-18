@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#include "libHh/Spatial.h"
+#include "libHh/PointSpatial.h"
 
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
@@ -44,7 +44,7 @@ void verify_nearest(const PointSpatial<int>& sp, const Point& query, CArrayView<
 
 int main() {
   my_setenv("SHOW_STATS", "-2");
-  // The clustered points below trigger this warning, whose message would include a line number of Spatial.h.
+  // The clustered points below trigger this warning, whose message would include a line number of PointSpatial.h.
   my_setenv("ASSERTW_IGNORE", "PointSpatial: the points are too nonuniform for a grid");
   {
     PointSpatial<int> sp(40);

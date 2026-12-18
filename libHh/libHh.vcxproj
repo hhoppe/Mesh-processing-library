@@ -196,7 +196,6 @@
     <ClInclude Include="Timer.h" />
     <ClInclude Include="TriangleBvh.h" />
     <ClInclude Include="UnionFind.h" />
-    <ClInclude Include="Univ.h" />
     <ClInclude Include="VariadicMacros.h" />
     <ClInclude Include="Vec.h" />
     <ClInclude Include="Vector4.h" />

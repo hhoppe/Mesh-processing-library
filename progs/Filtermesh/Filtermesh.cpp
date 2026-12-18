@@ -4033,13 +4033,11 @@ void do_shootrays(Args& args) {
         // After a hit in the first direction, a farther hit in the second direction is of no use.
         const float disp = mindist == BIGFLOAT ? maxdisp : min(maxdisp, abs(mindist));
         const Point p2 = p + nor * (disp * vdir);
-        if (const auto [f, pint] = mesh_search.first_along_segment(p1, p2); f) {
-          if (dist(p, pint) < abs(mindist)) {
-            // Each ray starts slightly behind p, so both rays can find the same nearby intersection; its sign is
-            //  that of its side of p, rather than that of the ray direction.
-            mindist = dot(pint - p, nor) < 0.f ? -dist(p, pint) : dist(p, pint);
-            minp = pint;
-          }
+        if (const auto [f, pint] = mesh_search.first_along_segment(p1, p2); f && dist(p, pint) < abs(mindist)) {
+          // Each ray starts slightly behind p, so both rays can find the same nearby intersection; its sign is
+          //  that of its side of p, rather than that of the ray direction.
+          mindist = dot(pint - p, nor) < 0.f ? -dist(p, pint) : dist(p, pint);
+          minp = pint;
         }
       }
       shots[i] = {p, nor, minp, mindist};

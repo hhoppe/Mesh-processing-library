@@ -11,6 +11,7 @@
 #include "libHh/MeshSearch.h"
 #include "libHh/Parallel.h"
 #include "libHh/Polygon.h"
+#include "libHh/Pool.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
 #include "libHh/Timer.h"
@@ -36,7 +37,7 @@ bool vertexpts = false;
 bool unitcube0 = false;
 bool unitdiag0 = true;
 bool maxerror = false;
-bool flat = false;  // For the subsequently read meshes, use face normals (as in flat shading) for the normal error.
+bool flat = false;  // For the subsequently named meshes, use face normals (as in flat shading) for the normal error.
 
 Array<GMesh> meshes;  // Meshes to compare.
 Frame xform;          // Space -> "small" unit cube around all meshes.
@@ -45,12 +46,19 @@ float g_side0;
 float g_diag0;
 float bbdiag;
 
+struct MeshFile {
+  string filename;
+  bool flat;  // The value of `flat` when the mesh was named.
+};
+Array<MeshFile> mesh_files;  // The meshes named by -mfile, which are read by -distance.
+
 void do_mfile(Args& args) {
-  const string filename = args.get_filename();
-  assertx(meshes.num() < 2);
-  meshes.add(1);
-  GMesh& mesh = meshes.last();
-  mesh.read(RFile(filename)());
+  assertx(mesh_files.num() < 2);
+  mesh_files.push({args.get_filename(), flat});
+}
+
+// Compute the vertex normals, and the colors and normals of the corners.
+void compute_attributes(GMesh& mesh, bool use_flat) {
   parallel_for({.cycles_per_elem = 2000}, mesh.vertices(), [&](Vertex v) {
     const Vnors vnors(mesh, v);
     v_normal(v) = vnors.is_unique() ? vnors.unique_nor() : Vector(BIGFLOAT, BIGFLOAT, BIGFLOAT);
@@ -62,7 +70,7 @@ void do_mfile(Args& args) {
       {
         Vector& a = c_normal(c);
         Face f = mesh.corner_face(c);
-        if (flat) {
+        if (use_flat) {
           a = get_normal_dir(mesh.triangle_points(f));
           a.normalize();  // A degenerate face keeps a zero normal.
         } else {
@@ -71,6 +79,17 @@ void do_mfile(Args& args) {
       }
     }
   });
+}
+
+// Read the meshes named by -mfile, concurrently, and then compute their attributes (each in parallel).
+void read_meshes() {
+  HH_TIMER("_read_meshes");
+  meshes.init(mesh_files.num());
+  {
+    const Pool::ThreadSafe pool_thread_safe;  // The meshes allocate their elements concurrently.
+    parallel_for(range(meshes.num()), [&](const int i) { meshes[i].read(RFile(mesh_files[i].filename)()); });
+  }
+  for_int(i, meshes.num()) compute_attributes(meshes[i], mesh_files[i].flat);
 }
 
 struct PStats {
@@ -217,8 +236,9 @@ void compute_mesh_distance(GMesh& mesh_s, const GMesh& mesh_d, PStats& pastats) 
 }
 
 void do_distance() {
+  assertx(mesh_files.num() == 2);
+  read_meshes();
   HH_TIMER("_distance");
-  assertx(meshes.num() == 2);
   if (vertexpts) assertx(!flat);  // A vertex has no face normal.
   int maxnfaces = 0;
   for_int(imesh, 2) {

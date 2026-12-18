@@ -28,7 +28,7 @@
 #include "libHh/Spatial.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
-#include "libHh/TriangleFaceSpatial.h"
+#include "libHh/TriangleBvh.h"
 using namespace hh;
 
 namespace {
@@ -564,30 +564,24 @@ void project_points_spatially() {
       pt.clp[i] = result.clp;
     });
   } else {
-    Array<TriangleFace> trianglefaces;
+    // Each quad contributes its two triangles, both associated with the quad face.
+    Array<TriangleBvh::Triangle> triangles;
     Polygon poly(4);
     for (Face f : mesh.faces()) {
       if (mesh.is_triangle(f)) {
-        Vec3<Point> triangle = mesh.triangle_points(f);
-        for_int(i, 3) triangle[i] *= xform;
-        trianglefaces.push({triangle, f});
+        triangles.push({mesh.triangle_points(f), f});
       } else {
         mesh.polygon(f, poly);
         assertx(poly.num() == 4);
         if (dist2(poly[0], poly[2]) > dist2(poly[1], poly[3]) * square(k_gim_diagonal_factor))
           rotate(poly, poly.begin() + 1);
-        for_int(i, 4) poly[i] *= xform;
-        trianglefaces.push({V(poly[0], poly[1], poly[2]), f});
-        trianglefaces.push({V(poly[0], poly[2], poly[3]), f});
+        triangles.push({V(poly[0], poly[1], poly[2]), f});
+        triangles.push({V(poly[0], poly[2], poly[3]), f});
       }
     }
-    // const int gridn = nv < 10'000 ? 15 : nv < 30'000 ? 25 : 35
-    const int gridn = clamp(int(sqrt(mesh.num_faces() * .05f)), 15, 200);
-    TriangleFaceSpatial spatial(trianglefaces, gridn);  // Not MeshSearch because of triangulated mesh quads.
+    const TriangleBvh bvh(triangles);
     parallel_for({.cycles_per_elem = 2'000}, range(pt.co.num()), [&](const int i) {
-      SpatialSearch<TriangleFace*> ss(&spatial, pt.co[i] * xform);
-      const TriangleFace* triangleface = (*ss.begin()).id;
-      ar_face[i] = triangleface->face;
+      ar_face[i] = bvh.search(pt.co[i]).face;
       Bary bary;
       project_point(pt.co[i], ar_face[i], bary, pt.clp[i]);
     });

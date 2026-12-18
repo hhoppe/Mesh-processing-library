@@ -23,7 +23,7 @@
 #include "libHh/Stat.h"
 #include "libHh/SubMesh.h"
 #include "libHh/Timer.h"
-#include "libHh/TriangleFaceSpatial.h"
+#include "libHh/TriangleBvh.h"
 using namespace hh;
 
 namespace {
@@ -750,20 +750,14 @@ void update_local(SubMesh& smesh, const Mvcvih& mvcvih) {
 void local_all_project(const SubMesh& smesh, const Set<Face>& setgoodf, LocalPoints& lp, const Set<int>& setbadpts) {
   HH_STIMER("___lallproject");
   const GMesh& mesh = smesh.mesh();
-  Array<TriangleFace> trianglefaces;
-  for (Face f : mesh.faces()) {
-    if (!setgoodf.contains(smesh.orig_face(f))) continue;
-    Vec3<Point> triangle = mesh.triangle_points(f);
-    for_int(i, 3) triangle[i] *= xform;
-    trianglefaces.push({triangle, f});
-  }
-  TriangleFaceSpatial spatial(trianglefaces, 60);  // Not MeshSearch because of face subset selection using `setgoodf`.
+  Array<TriangleBvh::Triangle> triangles;  // Only those of the faces in setgoodf.
+  for (Face f : mesh.faces())
+    if (setgoodf.contains(smesh.orig_face(f))) triangles.push({mesh.triangle_points(f), f});
+  const TriangleBvh bvh(triangles);
   HH_STIMER("____lspatialproject");
   for (const auto [i, pi] : enumerate(lp.point)) {
     if (setbadpts.contains(pi)) {
-      SpatialSearch<TriangleFace*> ss(&spatial, co[pi] * xform);
-      const TriangleFace* triangleface = (*ss.begin()).id;
-      lp.scmf[i] = triangleface->face;
+      lp.scmf[i] = assertx(bvh.search(co[pi]).face);
     } else {
       Face f = trfmm(gcmf[pi], gmesh, smesh.orig_mesh());
       lp.scmf[i] = smesh.get_face(f, gscmfi[pi]);

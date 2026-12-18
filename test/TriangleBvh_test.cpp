@@ -99,6 +99,24 @@ void test_watertight() {
   }
 }
 
+// A hierarchy over a list of triangles, two of which (a quad) share a face.
+void test_triangle_list() {
+  const Face f1 = Face(intptr_t{1}), f2 = Face(intptr_t{2});
+  const Array<TriangleBvh::Triangle> triangles{
+      {V(Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f)), f1},
+      {V(Point(0.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)), f1},
+      {V(Point(0.f, 0.f, 1.f), Point(1.f, 0.f, 1.f), Point(0.f, 1.f, 1.f)), f2},
+  };
+  const TriangleBvh bvh(triangles);
+  assertx(bvh.search(Point(.8f, .2f, .1f)).face == f1);
+  assertx(bvh.search(Point(.2f, .8f, .1f)).face == f1);
+  assertx(bvh.search(Point(.2f, .2f, .9f)).face == f2);
+  const auto [f, pint] = bvh.first_along_segment(Point(.3f, .6f, 2.f), Point(.3f, .6f, -1.f));
+  assertx(f == f2 && pint == Point(.3f, .6f, 1.f));
+  const Array<TriangleBvh::Triangle> no_triangles;
+  assertx(!TriangleBvh(no_triangles).search(Point(0.f, 0.f, 0.f)).face);
+}
+
 }  // namespace
 
 int main() {
@@ -134,4 +152,5 @@ int main() {
   test_segments(100, .3f);
   test_segments(1000, .05f);
   test_watertight();
+  test_triangle_list();
 }

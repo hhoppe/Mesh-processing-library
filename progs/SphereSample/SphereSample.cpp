@@ -24,7 +24,6 @@
 #include "libHh/SphereImage.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
-#include "libHh/TriangleFaceSpatial.h"
 #include "libHh/Vector4.h"
 using namespace hh;
 

@@ -20,8 +20,8 @@
 
 namespace hh {
 
-// Bounding volume hierarchy over the triangles of a mesh, for fast closest-triangle queries from arbitrary points, and
-// for the first intersection along a segment.
+// Bounding volume hierarchy over the triangles of a mesh (or over a list of triangles, each associated with a mesh
+// face), for fast closest-triangle queries from arbitrary points, and for the first intersection along a segment.
 // Unlike the uniform grid of MeshSearch, it adapts to the density of the triangles, and it remains fast for points
 // that are far from the mesh.  The mesh must not be modified during the lifetime of the hierarchy.
 // MeshSearch uses it for its global searches.
@@ -29,10 +29,17 @@ namespace hh {
 // at offset j within level l spans the triangles [j * n / 2^l, (j + 1) * n / 2^l).
 class TriangleBvh : noncopyable {
  public:
-  explicit TriangleBvh(const GMesh& mesh) : _num(mesh.num_faces()) {
+  struct Triangle {
+    Vec3<Point> points;
+    Face face;
+  };
+
+  explicit TriangleBvh(const GMesh& mesh) : TriangleBvh(triangles_of_mesh(mesh)) {}
+
+  // Several triangles may be associated with the same face (e.g., the two triangles of a quadrilateral).
+  explicit TriangleBvh(CArrayView<Triangle> triangles) : _num(triangles.num()) {
     HH_STIMER("__trianglebvh_build");
     const int n = _num;
-    const Array<Face> faces(mesh.faces());
     while ((n >> _depth) > k_max_leaf_triangles) _depth++;
     struct Entry {
       Point center;
@@ -40,7 +47,7 @@ class TriangleBvh : noncopyable {
     };
     Array<Entry> entries(n);
     parallel_for(range(n), [&](const int i) {
-      const Bbox bbox{mesh.triangle_points(faces[i])};
+      const Bbox bbox{triangles[i].points};
       entries[i] = {interp(bbox[0], bbox[1]), i};
     });
     for_int(level, _depth) {
@@ -55,10 +62,7 @@ class TriangleBvh : noncopyable {
       });
     }
     _triangles.init(n);
-    parallel_for(range(n), [&](const int i) {
-      const Face f = faces[entries[i].index];
-      _triangles[i] = {mesh.triangle_points(f), f};
-    });
+    parallel_for(range(n), [&](const int i) { _triangles[i] = triangles[entries[i].index]; });
     _nodes.init(2 << _depth);
     parallel_for(range(1 << _depth), [&](const int j) {
       Bbox<float, 3> bbox;
@@ -185,10 +189,6 @@ class TriangleBvh : noncopyable {
 
  private:
   static constexpr int k_max_leaf_triangles = 4;
-  struct Triangle {
-    Vec3<Point> points;
-    Face face;
-  };
   struct Node {
     Vector4 low, high;  // Bounding box, with zero fourth coordinates.
   };
@@ -197,6 +197,12 @@ class TriangleBvh : noncopyable {
   Array<Triangle> _triangles;
   Array<Node> _nodes;
 
+  [[nodiscard]] static Array<Triangle> triangles_of_mesh(const GMesh& mesh) {
+    const Array<Face> faces(mesh.faces());
+    Array<Triangle> triangles(faces.num());
+    parallel_for(range(faces.num()), [&](const int i) { triangles[i] = {mesh.triangle_points(faces[i]), faces[i]}; });
+    return triangles;
+  }
   [[nodiscard]] static Vector4 to_vector4(const Point& p) { return Vector4(p[0], p[1], p[2], 0.f); }
   [[nodiscard]] int node_begin(int level, int j) const { return int((int64_t{j} * _num) >> level); }
   [[nodiscard]] float node_dist2(const Vector4& p4, int node) const {

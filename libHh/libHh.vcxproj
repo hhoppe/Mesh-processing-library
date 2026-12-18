@@ -196,7 +196,6 @@
     <ClInclude Include="Tally.h" />
     <ClInclude Include="Timer.h" />
     <ClInclude Include="TriangleBvh.h" />
-    <ClInclude Include="TriangleFaceSpatial.h" />
     <ClInclude Include="UnionFind.h" />
     <ClInclude Include="Univ.h" />
     <ClInclude Include="VariadicMacros.h" />

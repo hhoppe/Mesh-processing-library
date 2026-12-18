@@ -24,24 +24,14 @@ template <typename T> [[nodiscard]] size_t my_hash(const T& v) { return std::has
 
 namespace details {
 
-template <typename T = size_t> [[nodiscard]] T boost_hash_mix(T x) {  // Templated only to enable "if constexpr".
-  static_assert(sizeof(size_t) == 4 || sizeof(size_t) == 8);
-  if constexpr (sizeof(size_t) == 4) {
-    uint32_t const m1 = 0x21f0aaad;
-    uint32_t const m2 = 0x735a2d97;
-    x ^= x >> 16;
-    x *= m1;
-    x ^= x >> 15;
-    x *= m2;
-    x ^= x >> 15;
-  } else {
-    uint64_t const m = 0xe9846af9b1a615d;
-    x ^= x >> 32;
-    x *= m;
-    x ^= x >> 32;
-    x *= m;
-    x ^= x >> 28;
-  }
+[[nodiscard]] inline size_t boost_hash_mix(size_t x) {
+  static_assert(sizeof(size_t) == 8);
+  const uint64_t m = 0xe9846af9b1a615d;
+  x ^= x >> 32;
+  x *= m;
+  x ^= x >> 32;
+  x *= m;
+  x ^= x >> 28;
   return x;
 }
 

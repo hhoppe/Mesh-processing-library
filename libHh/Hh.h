@@ -147,7 +147,7 @@
 // Hint that the memory at address p will soon be read, to start loading it into the cache.  (There is no standard.)
 #if defined(__GNUC__) || defined(__clang__)
 #define HH_PREFETCH(p) __builtin_prefetch(p)
-#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
+#elif defined(_MSC_VER) && defined(_M_X64)
 #include <xmmintrin.h>  // _mm_prefetch()
 #define HH_PREFETCH(p) _mm_prefetch(reinterpret_cast<const char*>(p), _MM_HINT_T0)
 #else

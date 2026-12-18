@@ -75,8 +75,7 @@ CGridView<D, T>             (const elements)
 - `Bary`, `Uv`: barycentric coordinates within a triangle, and 2D texture coordinates.
 - `Polygon`: array of `Point`s, with normal, area, clipping, and intersection operations.
 - `Quaternion`: unit quaternion representing a 3D rotation, with `slerp()` and `squad()` interpolation.
-- `PointSpatial<T>`, `SpatialSearch<T>`: uniform grid over the unit cube, for finding elements
-  nearest to a point.
+- `PointSpatial<T>`: uniform grid over the unit cube, whose `search()` finds the points nearest a query point.
 - `Vector4`, `VectorF<n>`: vectors of `float` accelerated using SSE or NEON instructions.
 - `Lls`, `SparseLls`: linear least-squares solvers (dense QR or SVD, and sparse conjugate gradient).
 - `maximize_linear_program()`, `maximize_over_halfspaces()`: linear programming (simplex method).

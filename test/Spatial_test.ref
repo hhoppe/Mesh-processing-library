@@ -32,4 +32,9 @@ found = Array<int>(2) {
   2
   3
 }
+sp.gn() = 3
 i=203 round_fraction_digits(d2, 1e6f)=0.001846
+volume    gn=13
+sphere    gn=21
+segment   gn=682
+clustered gn=12

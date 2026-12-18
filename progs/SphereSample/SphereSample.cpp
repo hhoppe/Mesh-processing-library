@@ -1086,18 +1086,13 @@ void do_load_map(Args& args) {
   scheme = "domain";      // Any scheme will do.
   create(false);
   for (Vertex v : g_mesh.vertices()) g_mesh.set_point(v, Point(BIGFLOAT, 0.f, 0.f));
-  Array<Point> arp;
-  arp.reserve(g_mesh.num_vertices());  // Necessary to prevent reallocation.
   PointSpatial<Vertex> spatial(max(10, gridn));
-  for (Vertex v : g_mesh.vertices()) {
-    arp.push(v_domainp(v) * k_fdomain_to_spatialbb);
-    spatial.enter(v, &arp.last());
-  }
+  for (Vertex v : g_mesh.vertices()) spatial.enter(v, v_domainp(v) * k_fdomain_to_spatialbb);
   for (Vertex domain_v : domain_mesh.vertices()) {
     const Point& sphp = v_sph(domain_v);
     const Point& domainp = domain_mesh.point(domain_v);
     int nfaces = 0;
-    SpatialSearch<Vertex> ss(&spatial, domainp * k_fdomain_to_spatialbb);
+    auto ss = spatial.search(domainp * k_fdomain_to_spatialbb);
     for (const auto [vv, d2] : ss) {
       if (d2 > 1e-12f) break;
       nfaces++;

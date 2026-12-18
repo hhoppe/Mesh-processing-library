@@ -190,7 +190,7 @@ void init_output() {
 
 void compute_tp(int i, int& n, Frame& frame) {
   InlinedArray<Point, 40> pa;
-  SpatialSearch<int> ss(&*SPp, co_cube[i]);
+  auto ss = SPp->search(co_cube[i]);
   for (const auto [pi, d2] : ss) {
     if ((pa.num() >= minkintp && d2 > square(samplingd_cube)) || pa.num() >= maxkintp) break;
     pa.push(co[pi]);
@@ -535,7 +535,7 @@ void orient_tp() {
 // Given the point p and its version p_cube in the unit cube, find the unsigned distance to the centroid of the k
 // nearest data points.
 float compute_unsigned(const Point& p, const Point& p_cube, Point& proj) {
-  SpatialSearch<int> ss(&*SPp, p_cube);
+  auto ss = SPp->search(p_cube);
   Homogeneous h;
   const int k = 1;  // Make a parameter?
   for (const auto [pi, unused_d2] : ss | truncate(k)) h += co[pi];
@@ -550,7 +550,7 @@ float compute_unsigned(const Point& p, const Point& p_cube, Point& proj) {
 float compute_signed(const Point& p, const Point& p_cube, Point& proj) {
   int tpi;
   {
-    SpatialSearch<int> ss(&*SPpc, p_cube);
+    auto ss = SPpc->search(p_cube);
     tpi = (*ss.begin()).id;
   }
   const Vector vptopc = p - pcorg[tpi];
@@ -563,12 +563,12 @@ float compute_signed(const Point& p, const Point& p_cube, Point& proj) {
     return k_Contour_undefined;
   if (1) {
     // Check that the projected point is close to a data point.
-    SpatialSearch<int> ss(&*SPp, proj_cube);
+    auto ss = SPp->search(proj_cube);
     if ((*ss.begin()).d2 > square(samplingd_cube)) return k_Contour_undefined;
   }
   if (prop) {
     // Check that the grid point is close to a data point.
-    SpatialSearch<int> ss(&*SPp, p_cube);
+    auto ss = SPp->search(p_cube);
     const float d2 = (*ss.begin()).d2;
     const float grid_diagonal2 = square(1.f / gridsize) * 3.f;
     const float fudge = 1.2f;
@@ -727,9 +727,7 @@ void process() {
   }
   {
     HH_TIMER("_SPp");
-    const int n = is_3d ? (num > 100'000 ? 60 : num > 5000 ? 36 : 20) : (num > 1000 ? 36 : 20);
-    SPp.emplace(n);
-    for_int(i, num) SPp->enter(i, &co_cube[i]);
+    SPp.emplace(co_cube);
   }
   if (!unsigneddis) {
     gpcpseudo.emplace();
@@ -737,13 +735,9 @@ void process() {
     process_principal();
     {
       HH_TIMER("_SPpc");
-      const int n = is_3d ? (num > 100'000 ? 60 : num > 5000 ? 36 : 20) : (num > 1000 ? 36 : 20);
-      SPpc.emplace(n);
       pcorg_cube.init(num);
-      for_int(i, num) {
-        pcorg_cube[i] = pcorg[i] * xform;
-        SPpc->enter(i, &pcorg_cube[i]);
-      }
+      for_int(i, num) pcorg_cube[i] = pcorg[i] * xform;
+      SPpc.emplace(pcorg_cube);
     }
     orient_tp();
     gpcpseudo.reset();

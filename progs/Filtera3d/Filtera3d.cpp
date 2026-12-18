@@ -356,9 +356,9 @@ bool compute_mindis(const Point& p) {
   static int pn = 1;
   static unique_ptr<PointSpatial<int>> SPp;
   if (!SPp) SPp = make_unique<PointSpatial<int>>(30);
-  SpatialSearch<int> ss(SPp.get(), p, mindis);  // Look no farther than mindis.
+  auto ss = SPp->search(p, mindis);  // Look no farther than mindis.
   if (!ranges::empty(ss) && (*ss.begin()).d2 < square(mindis)) return true;
-  SPp->enter(pn++, new Point(p));  // Never deleted.
+  SPp->enter(pn++, p);
   return false;
 }
 
@@ -685,15 +685,12 @@ void compute_outlier() {
   const Frame xform = Bbox{points}.get_frame_to_cube();
   // Search a normalized copy, so that the output points are the input points exactly.
   Array<Point> pa_cube(va.num());
-  PointSpatial<int> SPp(30);
-  for_int(i, pa_cube.num()) {
-    pa_cube[i] = va[i].p * xform;
-    SPp.enter(i, &pa_cube[i]);
-  }
+  for_int(i, pa_cube.num()) pa_cube[i] = va[i].p * xform;
+  const PointSpatial spatial(pa_cube);
   int num_outliers = 0;
   assertx(va.num() > outliern);  // Else the search below advances past the end.
   for_int(i, va.num()) {
-    SpatialSearch<int> ss(&SPp, pa_cube[i]);
+    auto ss = spatial.search(pa_cube[i]);
     // The first search result is this point itself, so advancing outliern times reaches its outliern'th neighbor.
     const auto [unused_id, d2] = *ranges::next(ss.begin(), outliern);
     const float d = my_sqrt(d2) / xform[0, 0];

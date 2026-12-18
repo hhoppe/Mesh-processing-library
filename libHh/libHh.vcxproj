@@ -83,7 +83,6 @@
     <ClCompile Include="Random.cpp" />
     <ClCompile Include="SphereImage.cpp" />
     <ClCompile Include="SrMesh.cpp" />
-    <ClCompile Include="Spatial.cpp" />
     <ClCompile Include="Stat.cpp" />
     <ClCompile Include="SubMesh.cpp" />
     <ClCompile Include="Timer.cpp" />

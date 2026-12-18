@@ -730,8 +730,7 @@ void remove_layer_outliers(float thickness_factor) {
   constexpr float cos_max_angle = .5f;
   const int npts = pt.co.num();
   const Array<Point> pts_cube{pt.co | views::transform([](const Point& p) { return p * xform; })};
-  const int gridn = clamp(int(std::cbrt(npts / 4.f)), 10, 300);
-  const IPointSpatial spatial(gridn, pts_cube);
+  const PointSpatial spatial(pts_cube);
   Array<bool> remove(npts, false);
   parallel_for({.cycles_per_elem = 30'000}, range(npts), [&](const int i) {
     InlinedArray<Vertex, 4> va;
@@ -739,7 +738,7 @@ void remove_layer_outliers(float thickness_factor) {
     Vector fnor = cross(mesh.point(va[0]), mesh.point(va[1]), mesh.point(va[2]));
     if (!fnor.normalize()) return;
     Array<Point> layer;
-    SpatialSearch<int> ss(&spatial, pt.clp[i] * xform);
+    auto ss = spatial.search(pt.clp[i] * xform);
     for (const auto [j, d2] : ss | truncate(max_candidates)) {
       dummy_use(d2);
       if (pt.nor.num() && dot(pt.nor[j], fnor) < cos_max_angle * mag(pt.nor[j])) continue;

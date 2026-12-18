@@ -168,7 +168,7 @@ template <invocable_r<float, int, int> Func> [[nodiscard]] Graph<int> graph_mst(
     ASSERTXX(pa.ok(i) && !inset[i]);
     if (i) gnew.enter_undirected(i, closest[i]);
     inset[i] = true;
-    SpatialSearch<int> ss(&sp, pa[i]);
+    auto ss = sp.search(pa[i]);
     for (const auto [j, d2] : ss) {
       if (d2 > square(thresh)) break;
       if (inset[j]) continue;
@@ -216,7 +216,7 @@ template <typename T, invocable_r<float, const T&, const T&> Func>
   Graph<int> gnew;
   for_int(i, pa.num()) gnew.enter(i);
   for_int(i, pa.num()) {
-    SpatialSearch<int> ss(&sp, pa[i]);
+    auto ss = sp.search(pa[i]);
     // One extra result, because the first one is the point pa[i] itself.
     for (const auto [j, unused_d2] : ss | truncate(kcl + 1)) {
       if (j != i) gnew.enter(i, j);

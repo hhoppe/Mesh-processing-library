@@ -4254,7 +4254,6 @@ void do_trimpts(Args& args) {
   assertx(!mesh.empty());
   const Bbox bbox{mesh.vertices() | views::transform([&](Vertex v) { return mesh.point(v); })};
   const Frame xform = bbox.get_frame_to_small_cube();
-  PointSpatial<int> spatial(800);
   Array<Point> points;
   {
     RFile fi(filename);
@@ -4277,9 +4276,9 @@ void do_trimpts(Args& args) {
       }
       points.push(p);
     }
-    for_int(i, points.num()) spatial.enter(i, &points[i]);
     showdf("Read %d inbound points out of %d points from %s\n", points.num(), totpts, filename.c_str());
   }
+  const PointSpatial spatial(points);
   if (getenv_bool("CIRCUMRADIUS")) {  // Note: not really the circumradius!
     // But probably we should use the minimum bounding sphere anyways.
     Array<Face> faces_to_destroy;
@@ -4288,7 +4287,7 @@ void do_trimpts(Args& args) {
       const Point pc = interp(triangle);  // Note: not really the circumcenter!
       const float circumd = dist(pc, triangle[0]);
       const float maxd = circumd * dtrim * xform[0, 0];
-      SpatialSearch<int> ss(&spatial, pc * xform, maxd);
+      auto ss = spatial.search(pc * xform, maxd);
       if (ranges::empty(ss) || (*ss.begin()).d2 > square(maxd)) faces_to_destroy.push(f);
     }
     showdf("Destroying %d faces\n", faces_to_destroy.num());
@@ -4300,7 +4299,7 @@ void do_trimpts(Args& args) {
     for (Vertex v : mesh.vertices()) {
       Point p = mesh.point(v) * xform;
       assertx(p[0] > 0.f && p[0] < 1.f && p[1] > 0.f && p[1] < 1.f && p[2] > 0.f && p[2] < 1.f);
-      SpatialSearch<int> ss(&spatial, p, maxd);
+      auto ss = spatial.search(p, maxd);
       if (ranges::empty(ss) || (*ss.begin()).d2 > square(maxd)) {
         nvtoofar++;
         mesh.flags(v).flag(vflag_toofar) = true;

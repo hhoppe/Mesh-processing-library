@@ -9,6 +9,7 @@
 #include "libHh/ConsoleProgress.h"
 #include "libHh/MathOp.h"  // my_mod()
 #include "libHh/Matrix.h"
+#include "libHh/Parallel.h"
 
 namespace hh {
 
@@ -88,7 +89,7 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   }
 
   // ** Approach-dependent:
-  // Simple version of Limited-memory Broyden-Fletcher-Goldfarb-Shanno algorithm.
+  // Limited-memory Broyden-Fletcher-Goldfarb-Shanno algorithm.
   // See: https://en.wikipedia.org/wiki/Limited-memory_BFGS
   // Liu, D. C.; Nocedal, J. (1989). "On the limited memory method for large scale optimization".
   //  Mathematical Programming B 45 (3): 503-528.  doi:10.1007/BF01589116.
@@ -97,45 +98,68 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   // Useful: https://web.archive.org/web/20231002054213/https://aria42.com/blog/2014/12/understanding-lbfgs
   // (e.g. fortran implementation in https://users.iems.northwestern.edu/~nocedal/lbfgs.html
   //   and threadsafe C version in https://github.com/chokkan/liblbfgs )
-  // (_m not constexpr because V() later accesses it as a const reference)
-  const int _m = 6;          // Number of stored prior gradients and differences; recommended range 3..7.
+  // The search direction -H * g is a linear combination of g and the stored vectors s_k and y_k, so the two-loop
+  //  recursion of [Nocedal 1980] is evaluated on the coefficients of that combination, using the dot products among
+  //  these vectors (as in the "vector-free" L-BFGS of Chen et al. 2014).  Each iteration then makes only two passes
+  //  over the stored vectors: one to store the new pair and compute its dot products (and those of g), and one to
+  //  form the direction.  The stored vectors are single-precision, which halves the memory traffic; all sums are
+  //  double-precision.  The passes are parallelized over blocks of fixed size, and the partial sums of the blocks are
+  //  accumulated in order, so the results are independent of the number of threads.
+  static constexpr int k_m = 6;  // Number of stored prior steps and gradient differences; recommended range 3..7.
+  static constexpr int k_block_size = 4096;  // Number of elements per block of the parallel passes.
   const double _eps = 1e-6;  // mag(_g) < _eps*max(1., mag(_x)); default 1e-5 in github.com/chokkan/liblbfgs.
   Array<double> _g;          // The current gradient.
-  Array<double> _tmp;        // Temporary storage.
+  Array<double> _gprev;      // The gradient at the start of the line search.
   Array<double> _xinit;      // Value of _x at the start of the line search.
-  Array<double> _rho;        // Scalars \rho from [Nocedal 1980].
-  Array<double> _alphak;     // Used in the formula that computes H * g.
-  Matrix<double> _as;        // Last _m search step          (s_k = x_k - x_{k-1}).
-  Matrix<double> _ay;        // Last _m gradient differences (y_k = g_k - g_{k-1}).
+  Array<double> _p;          // The search direction.
+  // Stored vectors: the last k_m search steps (s_k = x_k - x_{k-1}) in rows 0..k_m-1 and the corresponding gradient
+  //  differences (y_k = g_k - g_{k-1}) in rows k_m..2*k_m-1.
+  Matrix<float> _hist;
+  using VecH = Vec<double, 2 * k_m>;  // A value for each row of _hist.
+  Vec<VecH, 2 * k_m> _gram{};         // Dot products among the rows of _hist.
+  VecH _hist_g{};                     // Dot products of the rows of _hist with _g.
   NonlinearOptimization(void*, ArrayView<double> x, Eval eval)
-      : _x(std::move(x)),
-        _n(_x.num()),
-        _eval(eval),
-        _g(_n),
-        _tmp(_n),
-        _xinit(_n),
-        _rho(_m),
-        _alphak(_m),
-        _as(V(_m, _n)),
-        _ay(V(_m, _n)) {
-    assertx(_n > 0 && _m > 0);
+      : _x(std::move(x)), _n(_x.num()), _eval(eval), _g(_n), _gprev(_n), _xinit(_n), _p(_n), _hist(V(2 * k_m, _n)) {
+    assertx(_n > 0);
+    for_int(k, 2 * k_m) fill(_hist[k], 0.f);  // The dot products computed with the unused rows are then defined.
   }
-  // Backtracking line search to find approximate minimum of f=_eval() along direction p,
-  //  with initial step size alpha.  Updates number of evaluations neval.  Returns success.
-  [[nodiscard]] bool line_search(double& f, CArrayView<double> p, double& alpha, int& neval, int iter) {
+  [[nodiscard]] int num_blocks() const { return (_n + k_block_size - 1) / k_block_size; }
+  // Evaluates func(i0, i1) over the blocks [i0, i1) in parallel, given the cycles per element.
+  template <typename Func> void for_blocks(uint64_t cycles_per_elem, const Func& func) const {
+    parallel_for({.cycles_per_elem = cycles_per_elem * k_block_size}, range(num_blocks()),
+                 [&](const int b) { func(b * k_block_size, min(_n, (b + 1) * k_block_size)); });
+  }
+  // Returns the sum over the blocks of func(i0, i1), accumulated in the order of the blocks.
+  template <typename Func> [[nodiscard]] double sum_blocks(uint64_t cycles_per_elem, const Func& func) const {
+    Array<double> sums(num_blocks());
+    for_blocks(cycles_per_elem, [&](int i0, int i1) { sums[i0 / k_block_size] = func(i0, i1); });
+    double sum = 0.;
+    for (const double s : sums) sum += s;
+    return sum;
+  }
+  [[nodiscard]] double dot_blocks(CArrayView<double> a, CArrayView<double> b) const {
+    return sum_blocks(2, [&](int i0, int i1) {
+      double sum = 0.;
+      for_intL(i, i0, i1) sum += a[i] * b[i];
+      return sum;
+    });
+  }
+  // Returns whether mag(_g) is negligible relative to max(1., mag(_x)).
+  [[nodiscard]] bool converged() const { return sqrt(dot_blocks(_g, _g) / max(dot_blocks(_x, _x), 1.)) <= _eps; }
+  // Backtracking line search to find approximate minimum of f=_eval() along direction _p, whose dot product with
+  //  the gradient is gp, with initial step size alpha.  Updates number of evaluations neval.  Returns success.
+  [[nodiscard]] bool line_search(double& f, double gp, double& alpha, int& neval, int iter) {
     // https://en.wikipedia.org/wiki/Backtracking_line_search
     const double finit = f;  // The initial f.
-    _xinit.assign(_x);       // The initial _x.
     const double c = .5;     // Factor for the Armijo-Goldstein condition.
     const double tau = .5;   // Backtracking factor (used in a geometric sequence on alpha).
-    const double m = dot(_g, p);
-    assertx(m < 0.);  // Must be a descent direction.
+    assertx(gp < 0.);        // Must be a descent direction.
     for (;;) {
-      for_int(i, _n) _x[i] = _xinit[i] + alpha * p[i];
+      for_blocks(2, [&](int i0, int i1) { for_intL(i, i0, i1) _x[i] = _xinit[i] + alpha * _p[i]; });
       f = _eval(_g);  // Evaluate both the objective f and its gradient _g at _x.
       neval++;
       if (_debug >= 2) show_debug("", iter, neval, f, mag(_g));
-      if (finit - f >= -alpha * (c * m)) return true;  // The Armijo-Goldstein condition is satisfied.
+      if (finit - f >= -alpha * (c * gp)) return true;  // The Armijo-Goldstein condition is satisfied.
       alpha *= tau;
       if (alpha < 1e-10) {
         Warning("line_search fails to converge");
@@ -143,22 +167,62 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
       }
     }
   }
+  // Store the step alpha * _p and the gradient difference _g - _gprev into the rows ic and k_m + ic of _hist, and
+  //  update the dot products among the rows of _hist and with _g.
+  void store_pair(int ic, double alpha) {
+    struct Dots {
+      VecH s{}, y{}, g{};
+    };
+    Array<Dots> block_dots(num_blocks());
+    float* const sn = _hist[ic].data();
+    float* const yn = _hist[k_m + ic].data();
+    constexpr int k_subblock_size = 512;  // The new pair and _g in a subblock remain in the L1 cache.
+    for_blocks(8 * k_m, [&](int i0, int i1) {
+      Dots& dots = block_dots[i0 / k_block_size];
+      for (int j0 = i0; j0 < i1; j0 += k_subblock_size) {
+        const int j1 = min(j0 + k_subblock_size, i1);
+        for_intL(i, j0, j1) sn[i] = float(alpha * _p[i]), yn[i] = float(_g[i] - _gprev[i]);
+        for_int(k, 2 * k_m) {
+          const float* const h = _hist[k].data();
+          double ds = 0., dy = 0., dg = 0.;
+          for_intL(i, j0, j1) {
+            const double hi = h[i];
+            ds += hi * sn[i], dy += hi * yn[i], dg += hi * _g[i];
+          }
+          dots.s[k] += ds, dots.y[k] += dy, dots.g[k] += dg;
+        }
+      }
+    });
+    Dots dots;
+    for (const Dots& d : block_dots) dots.s += d.s, dots.y += d.y, dots.g += d.g;
+    for_int(k, 2 * k_m) {
+      _gram[k][ic] = _gram[ic][k] = dots.s[k];
+      _gram[k][k_m + ic] = _gram[k_m + ic][k] = dots.y[k];
+    }
+    _hist_g = dots.g;
+  }
   bool solve_i() {
-    int ic = 0;            // Index into the circular buffers _as, _ay.
-    int npairs = 0;        // Number of pairs (s_k, y_k) stored in the circular buffers, at most _m.
+    int ic = 0;            // Index of the next pair in the circular buffer of _hist.
+    int npairs = 0;        // Number of pairs (s_k, y_k) stored in the circular buffer, at most k_m.
     double f = _eval(_g);  // Evaluate both the objective f and its gradient _g at _x.
     int neval = 1;         // Number of times that _eval is called.
-    if (mag(_g) / max(mag(_x), 1.) <= _eps) {  // Already converged, e.g. at a stationary point?
+    if (converged()) {     // Already converged, e.g. at a stationary point?
       if (_debug >= 1) show_debug("converged", 0, neval, f, mag(_g));
       return true;
     }
-    for_int(i, _n) _as[ic, i] = -_g[i];  // The initial line search direction.
-    double alpha = 1. / mag(_g);         // The initial step size.
-    double gamma = alpha;                // Scale of the initial inverse Hessian; then set from the latest stored pair.
-    Array<double> fs{f};                 // The function value at the start and after each iteration.
+    const double magg2 = dot_blocks(_g, _g);
+    // The initial search direction.
+    for_blocks(1, [&](int i0, int i1) { for_intL(i, i0, i1) _p[i] = -_g[i]; });
+    double gp = -magg2;               // The dot product of _g and _p.
+    double alpha = 1. / sqrt(magg2);  // The initial step size.
+    // Scale of the initial inverse Hessian; then set from the latest stored pair.
+    double gamma = alpha;
+    Vec<double, k_m> rho{};  // Scalars \rho from [Nocedal 1980].
+    Array<double> fs{f};     // The function value at the start and after each iteration.
     for_int(iter, 1000) {
-      _tmp.assign(_g);  // Archive the current gradient.
-      if (!line_search(f, _as[ic], alpha, neval, iter)) {
+      std::swap(_gprev, _g);  // Archive the current gradient.
+      _xinit.assign(_x);      // The initial _x of the line search.
+      if (!line_search(f, gp, alpha, neval, iter)) {
         if (_debug >= 1) show_debug("line_search_failed", iter, neval, f, mag(_g));
         return false;
       }
@@ -168,7 +232,7 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
         if (_debug >= 1) show_debug("max_neval", iter, neval, f, mag(_g));
         return true;
       }
-      if (mag(_g) / max(mag(_x), 1.) <= _eps) {  // Numerically converged?
+      if (converged()) {  // Numerically converged?
         if (_debug >= 1) show_debug("converged", iter, neval, f, mag(_g));
         return true;
       }
@@ -178,36 +242,58 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
         if (_debug >= 1) show_debug("small_decrease", iter, neval, f, mag(_g));
         return true;
       }
-      _as[ic] *= alpha;                             // Record the search step.
-      for_int(i, _n) _ay[ic, i] = _g[i] - _tmp[i];  // Record the gradient difference.
-      const double ys = dot(_ay[ic], _as[ic]);
-      const double yy = dot(_ay[ic], _ay[ic]);
+      store_pair(ic, alpha);
+      const double ys = _gram[ic][k_m + ic], yy = _gram[k_m + ic][k_m + ic], ss = _gram[ic][ic];
       // The backtracking line search does not enforce the curvature condition (dot(y, s) > 0), so keep the new pair
       // only if it satisfies it; otherwise the updated Hessian approximation would not be positive definite, and the
-      // new search direction need not be a descent direction.
-      if (ys > 1e-10 * sqrt(yy * mag2(_as[ic]))) {
-        _rho[ic] = 1. / ys;
+      // new search direction need not be a descent direction.  A rejected pair is overwritten by the next one; as it
+      // replaced the oldest pair if the buffer was full, that pair is no longer used.
+      if (ys > 1e-10 * sqrt(yy * ss)) {
+        rho[ic] = 1. / ys;
         gamma = ys / yy;
-        ic = my_mod(ic + 1, _m);  // Roll the circular buffers.
-        npairs = min(npairs + 1, _m);
-      } else if (_debug >= 2) {
-        showf("NonlinearOptimization iter=%-3d skips the update with dot(y, s)=%g\n", iter, ys);
+        ic = my_mod(ic + 1, k_m);  // Roll the circular buffer.
+        npairs = min(npairs + 1, k_m);
+      } else {
+        npairs = min(npairs, k_m - 1);
+        if (_debug >= 2) showf("NonlinearOptimization iter=%-3d skips the update with dot(y, s)=%g\n", iter, ys);
       }
-      // Compute -H*_g using [Nocedal 1980].
-      for_int(i, _n) _tmp[i] = -_g[i];
+      // Compute the coefficients (cg, c) of the direction -H*_g = cg * _g + sum_k c[k] * _hist[k] using the two-loop
+      //  recursion of [Nocedal 1980].
+      double cg = -1.;
+      VecH c{};
+      Vec<double, k_m> alphak{};
+      const auto dot_with_direction = [&](int k) {  // Dot product of _hist[k] with the current combination.
+        double sum = cg * _hist_g[k];
+        for_int(j, 2 * k_m) if (c[j]) sum += c[j] * _gram[k][j];
+        return sum;
+      };
+      int j = ic;
       for_int(i, npairs) {
-        ic = my_mod(ic - 1, _m);
-        _alphak[ic] = _rho[ic] * dot(_as[ic], _tmp);
-        _tmp += -_alphak[ic] * _ay[ic];
+        j = my_mod(j - 1, k_m);
+        alphak[j] = rho[j] * dot_with_direction(j);
+        c[k_m + j] -= alphak[j];
       }
-      _tmp *= gamma;
+      cg *= gamma;
+      c *= gamma;
       for_int(i, npairs) {
-        const double beta = _alphak[ic] - _rho[ic] * dot(_ay[ic], _tmp);
-        _tmp += beta * _as[ic];
-        ic = my_mod(ic + 1, _m);
+        const double beta = rho[j] * dot_with_direction(k_m + j);
+        c[j] += alphak[j] - beta;
+        j = my_mod(j + 1, k_m);
       }
-      _as[ic].assign(_tmp);  // The new search direction.
-      alpha = 1.;            // The new step size.
+      // Form the new search direction and its dot product with the gradient.
+      gp = sum_blocks(2 * k_m, [&](int i0, int i1) {
+        for_intL(i, i0, i1) _p[i] = cg * _g[i];
+        for_int(k, 2 * k_m) {
+          if (!c[k]) continue;
+          const float* const h = _hist[k].data();
+          const double ck = c[k];
+          for_intL(i, i0, i1) _p[i] += ck * h[i];
+        }
+        double sum = 0.;
+        for_intL(i, i0, i1) sum += _p[i] * _g[i];
+        return sum;
+      });
+      alpha = 1.;  // The new step size.
     }
     assertnever("NonlinearOptimization fails unexpectedly");
   }

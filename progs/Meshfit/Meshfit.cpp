@@ -29,6 +29,7 @@
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
 #include "libHh/TriangleBvh.h"
+#include "libHh/Vector4.h"
 using namespace hh;
 
 namespace {
@@ -878,6 +879,370 @@ void do_gfit(Args& args) {
 
 // *** fgfit
 
+// Calls func(i0, i1) in parallel for the blocks [i0, i1) of size block_size that partition [0, n).
+template <typename Func> void for_blocks(int n, int block_size, uint64_t cycles_per_elem, const Func& func) {
+  const int num_blocks = (n + block_size - 1) / block_size;
+  parallel_for({.cycles_per_elem = cycles_per_elem * block_size}, range(num_blocks),
+               [&](const int b) { func(b * block_size, min(n, (b + 1) * block_size)); });
+}
+
+// Returns the sum over those blocks of func(i0, i1), accumulated in the order of the blocks, so that it does not
+// depend on the number of threads.
+template <typename Func>
+[[nodiscard]] double sum_blocks(int n, int block_size, uint64_t cycles_per_elem, const Func& func) {
+  Array<double> sums((n + block_size - 1) / block_size);
+  for_blocks(n, block_size, cycles_per_elem, [&](int i0, int i1) { sums[i0 / block_size] = func(i0, i1); });
+  double sum = 0.;
+  for (const double s : sums) sum += s;
+  return sum;
+}
+
+// The energy of fgfit on a triangle mesh, and its gradient.  The connectivity is constant during fgfit, so the
+// vertices, faces, and their adjacencies are copied into flat arrays, over which the energy and gradient are evaluated
+// in parallel (rather than by traversing the GMesh), and the mesh is updated only at the end.  As in
+// reproject_from_cmf(), each point is reprojected by a walk from its closest face over the faces adjacent to the
+// vertices of that face.  All sums are accumulated in a fixed order, so the results do not depend on the number of
+// threads.
+class FlatFgfit : noncopyable {
+ public:
+  explicit FlatFgfit(int niter);
+  [[nodiscard]] ArrayView<double> x() { return _x; }      // Unknown vertex coordinates, as seen by the optimizer.
+  [[nodiscard]] double eval(ArrayView<double> ret_grad);  // Evaluate the energy at x() and its gradient.
+  void set_mesh_points() const;                           // Copy the positions of the unknown vertices into the mesh.
+  void finish() const;                                    // Also update the closest faces of the points.
+
+ private:
+  // Rows of integers stored contiguously.
+  struct Rows {
+    Rows() { start.push(0); }
+    Array<int> start;  // Row i is data[start[i] .. start[i + 1]).
+    Array<int> data;
+    void end_row() { start.push(data.num()); }
+    [[nodiscard]] CArrayView<int> operator[](int i) const { return data.slice(start[i], start[i + 1]); }
+  };
+  struct FaceBox {
+    Vector4 low, high;  // Bounding box, with zero fourth coordinates.
+  };
+  struct Contribution {
+    int vi;
+    Vector grad;
+  };
+  // The gradient contributions of the points are computed in chunks of points, and are placed in buckets by block of
+  // vertices, so that each block of vertices can then accumulate its contributions in parallel and in a fixed order.
+  static constexpr int k_point_chunks = 128, k_vertex_blocks = 128;
+  static constexpr int k_block_size = 4096;          // For the sums over vertices and faces.
+  const double _scale{k_fgfit_scale * xform_scale};  // Maps original coordinates to those seen by the optimizer.
+  const int _niter;
+  int _iter{0};
+  Array<Vertex> _iv;             // Mesh vertex of each vertex index.
+  Array<Face> _if;               // Mesh face of each face index.
+  Array<int> _ix;                // For each vertex, its index in the unknowns, or -1 if it is fixed.
+  Array<Point> _pos;             // Vertex positions.
+  Array<Vec3<int>> _fv;          // Vertices of each face.
+  Rows _vf;                      // Faces adjacent to each vertex.
+  Rows _ring;                    // For the edge springs: neighbors of each vertex,
+  Array<float> _ring_spring;     //  and the spring constant of each.
+  bool _have_vsprings;           // Whether there are vertex springs or split vertex springs.
+  Rows _vnei;                    // Neighbors of each vertex in its vertex spring (see for_vspring_neighbors()),
+  Rows _vnei_t;                  //  and the vertices whose vertex springs include each vertex.
+  Array<float> _vnei_fac;        // 1 / number of neighbors in the vertex spring.
+  Array<float> _vspring_factor;  // See vspring_factor().
+  Array<Vector> _vnor;           // For the split vertex springs, the frozen vertex normals.
+  Array<Vector> _fnor;           // For the normal springs, the unit frozen data normal of each face (or zero),
+  Array<float> _fnor_weight;     //  and its weight.
+  // The points are reordered by their initial closest face, for memory locality.
+  Array<int> _point_index;     // Index in pt of each point.
+  Array<Point> _co;            // Position of each point.
+  Array<int> _cf;              // Closest face of each point.
+  Array<Bary> _bary;           // Barycentric coordinates of the closest point of each point.
+  Array<Point> _clp;           // Closest point of each point.
+  Array<FaceBox> _fbox;        // Bounding box of each face.
+  Array<Vector> _vgrad;        // Gradient of the energy of the vertex spring of each vertex with respect to it.
+  Array<Vec3<Vector>> _fgrad;  // Gradient of the normal-spring energy of each face with respect to its vertices.
+  Array<Vec3<double>> _gacc;   // Accumulated gradient of each vertex.
+  Array<Array<Contribution>> _buckets;  // Indexed by point chunk * k_vertex_blocks + vertex block.
+  Array<double> _x;
+
+  [[nodiscard]] Vec3<Point> triangle(int fi) const {
+    const Vec3<int>& va = _fv[fi];
+    return V(_pos[va[0]], _pos[va[1]], _pos[va[2]]);
+  }
+  void project(const Point& p, int& fi, Bary& ret_bary, Point& ret_clp) const;
+  void reproject();
+  [[nodiscard]] static Rows transpose(const Rows& rows, int n);
+};
+
+FlatFgfit::FlatFgfit(int niter) : _niter(niter) {
+  assertx(!have_quads && !dihfac);
+  int max_vid = 0, max_fid = 0;
+  for (Vertex v : mesh.vertices()) max_vid = max(max_vid, mesh.vertex_id(v));
+  for (Face f : mesh.faces()) max_fid = max(max_fid, mesh.face_id(f));
+  Array<int> vi_of_id(max_vid + 1), fi_of_id(max_fid + 1);
+  for (Vertex v : mesh.vertices()) vi_of_id[mesh.vertex_id(v)] = _iv.num(), _iv.push(v);
+  for (Face f : mesh.faces()) fi_of_id[mesh.face_id(f)] = _if.num(), _if.push(f);
+  const auto vi = [&](Vertex v) { return vi_of_id[mesh.vertex_id(v)]; };
+  const auto fi = [&](Face f) { return fi_of_id[mesh.face_id(f)]; };
+  const int nv = _iv.num(), nf = _if.num();
+  int nx = 0;
+  for (Vertex v : _iv) {
+    _pos.push(mesh.point(v));
+    _ix.push(boundaryfixed && mesh.is_boundary(v) ? -1 : nx++);
+    for (Face f : mesh.faces(v)) _vf.data.push(fi(f));
+    _vf.end_row();
+    if (spring) {
+      for (Vertex w : mesh.vertices(v)) {
+        _ring.data.push(vi(w));
+        _ring_spring.push(mesh.is_boundary(mesh.edge(v, w)) ? spring * spbf : spring);
+      }
+      _ring.end_row();
+    }
+  }
+  for (Face f : _if) {
+    const Vec3<Vertex> va = mesh.triangle_vertices(f);
+    _fv.push(V(vi(va[0]), vi(va[1]), vi(va[2])));
+  }
+  _have_vsprings = vspring || bspring || tspring;
+  if (_have_vsprings) {
+    for (Vertex v : _iv) {
+      for_vspring_neighbors(v, [&](Vertex w) { _vnei.data.push(vi(w)); });
+      _vnei.end_row();
+      _vnei_fac.push(1.f / _vnei[_vnei_fac.num()].num());
+      _vspring_factor.push(vspring_factor(v));
+      if (bspring || tspring) _vnor.push(g_frozen_vertex_nor.get(v));
+    }
+    _vnei_t = transpose(_vnei, nv);
+    _vgrad.init(nv);
+  }
+  if (nspring) {
+    for (Face f : _if) {
+      const Vector* pnor = g_frozen_face_nor.find_ptr(f);
+      Vector nor = pnor ? *pnor : Vector(0.f, 0.f, 0.f);
+      const float weight = mag(nor);
+      if (weight) nor /= weight;
+      _fnor.push(nor);
+      _fnor_weight.push(weight);
+    }
+    _fgrad.init(nf);
+  }
+  const int np = pt.co.num();
+  {
+    Array<int> next(nf + 1, 0);  // Counting sort of the points by face.
+    for_int(i, np) next[fi(pt.cmf[i]) + 1]++;
+    for_int(f, nf) next[f + 1] += next[f];
+    _point_index.init(np);
+    for_int(i, np) _point_index[next[fi(pt.cmf[i])]++] = i;
+  }
+  _co.init(np), _cf.init(np), _bary.init(np), _clp.init(np);
+  parallel_for({.cycles_per_elem = 300}, range(np), [&](const int i) {
+    const int pi = _point_index[i];
+    _co[i] = pt.co[pi];
+    _cf[i] = fi(pt.cmf[pi]);
+    const auto proj = project_point_triangle(_co[i], triangle(_cf[i]));
+    _bary[i] = proj.bary, _clp[i] = proj.clp;
+  });
+  _gacc.init(nv);
+  _buckets.init(k_point_chunks * k_vertex_blocks);
+  _x.init(nx * 3);
+  for_int(v, nv) if (_ix[v] >= 0) for_int(c, 3) _x[_ix[v] * 3 + c] = double(_pos[v][c]) * _scale;
+  if (verb >= 2) show_energies("init   ");
+}
+
+FlatFgfit::Rows FlatFgfit::transpose(const Rows& rows, int n) {
+  Rows result;
+  result.start.init(n + 1, 0);
+  for (const int j : rows.data) result.start[j + 1]++;
+  for_int(j, n) result.start[j + 1] += result.start[j];
+  result.data.init(rows.data.num());
+  Array<int> next(result.start);
+  for_int(i, rows.start.num() - 1) for (const int j : rows[i]) result.data[next[j]++] = i;
+  return result;
+}
+
+// Update the closest face fi of the point p by walking over the faces adjacent to the vertices of fi, until fi no
+// longer changes.  As in project_point_neighborhood(), this finds a local minimum of the distance.  A face is skipped
+// if its bounding box is no closer than the closest point so far.
+void FlatFgfit::project(const Point& p, int& fi, Bary& ret_bary, Point& ret_clp) const {
+  auto best = project_point_triangle(p, triangle(fi));
+  const Vector4 p4(p[0], p[1], p[2], 0.f);
+  for (;;) {
+    const int fi0 = fi;
+    for (const int vi : _fv[fi0]) {
+      for (const int fi2 : _vf[vi]) {
+        if (fi2 == fi) continue;
+        const FaceBox& box = _fbox[fi2];
+        const Vector4 offset = max(max(box.low - p4, p4 - box.high), Vector4(0.f));  // Offset of p outside the box.
+        if (mag2(offset) >= best.d2) continue;
+        const auto proj = project_point_triangle(p, triangle(fi2));
+        if (proj.d2 < best.d2) best = proj, fi = fi2;
+      }
+    }
+    if (fi == fi0) break;
+  }
+  ret_bary = best.bary, ret_clp = best.clp;
+}
+
+void FlatFgfit::reproject() {
+  const int np = _co.num();
+  if (restrictfproject) {
+    parallel_for({.cycles_per_elem = 300}, range(np), [&](const int i) {
+      const auto proj = project_point_triangle(_co[i], triangle(_cf[i]));
+      _bary[i] = proj.bary, _clp[i] = proj.clp;
+    });
+    return;
+  }
+  _fbox.init(_fv.num());
+  for_blocks(_fv.num(), k_block_size, 30, [&](int f0, int f1) {
+    for_intL(fi, f0, f1) {
+      const Vec3<Point> points = triangle(fi);
+      Vec3<Vector4> p4;
+      for_int(k, 3) p4[k] = Vector4(points[k][0], points[k][1], points[k][2], 0.f);
+      _fbox[fi] = {min(min(p4[0], p4[1]), p4[2]), max(max(p4[0], p4[1]), p4[2])};
+    }
+  });
+  parallel_for({.cycles_per_elem = 1'000}, range(np),
+               [&](const int i) { project(_co[i], _cf[i], _bary[i], _clp[i]); });
+}
+
+double FlatFgfit::eval(ArrayView<double> ret_grad) {
+  HH_STIMER("__feval");
+  // Only for the first iteration (because the mesh varies wildly), restrict each point to project onto the same
+  // initial face.  This prevents bad folds as the mesh snaps back to place in the second iteration.
+  if (restrictfproject == 1 && _iter >= 2) restrictfproject = 0;
+  const int nv = _pos.num(), np = _co.num();
+  {
+    Array<uchar> moved(nv);
+    for_blocks(nv, k_block_size, 10, [&](int v0, int v1) {
+      for_intL(v, v0, v1) {
+        moved[v] = false;
+        if (_ix[v] < 0) continue;
+        Point p;
+        for_int(c, 3) p[c] = float(_x[_ix[v] * 3 + c] / _scale);
+        if (p != _pos[v]) _pos[v] = p, moved[v] = true;
+      }
+    });
+    if (std::ranges::any_of(moved, [](uchar b) { return b != 0; })) {
+      HH_STIMER("__fgproject");
+      reproject();
+    }
+  }
+  // The distance energy, and the gradient contributions of the points.
+  const int chunk_size = (np + k_point_chunks - 1) / k_point_chunks;
+  const int vblock_size = (nv + k_vertex_blocks - 1) / k_vertex_blocks;
+  Vec<double, k_point_chunks> chunk_edis;
+  parallel_for({.cycles_per_elem = uint64_t(chunk_size) * 50}, range(k_point_chunks), [&](const int ic) {
+    for_int(ib, k_vertex_blocks) _buckets[ic * k_vertex_blocks + ib].init(0);
+    double sum = 0.;
+    for_intL(i, ic * chunk_size, min(np, (ic + 1) * chunk_size)) {
+      const Vector vtop = _co[i] - _clp[i];
+      sum += mag2(vtop);
+      for_int(k, 3) {
+        const int vi = _fv[_cf[i]][k];
+        _buckets[ic * k_vertex_blocks + vi / vblock_size].push({vi, vtop * (-2.f * _bary[i][k])});
+      }
+    }
+    chunk_edis[ic] = sum;
+  });
+  double edis = 0.;
+  for (const double e : chunk_edis) edis += e;
+  // The energies of the vertex springs and split vertex springs, and their gradients _vgrad with respect to h.
+  double evspr = 0.;
+  if (_have_vsprings) {
+    evspr = sum_blocks(nv, k_block_size, 50, [&](int v0, int v1) {
+      double sum = 0.;
+      for_intL(v, v0, v1) {
+        Vector s(0.f, 0.f, 0.f);
+        for (const int w : _vnei[v]) s += _pos[w] - _pos[v];
+        const Vector h = s * -_vnei_fac[v];  // As in vspring_vector().
+        const float w = vspring * _vspring_factor[v];
+        Vector grad = h * (2.f * w);
+        sum += w * mag2(h);
+        if (_vnor.num()) {
+          const Vector& nor = _vnor[v];
+          const float dn = dot(nor, h);
+          grad += (h * tspring + nor * ((bspring - tspring) * dn)) * 2.f;
+          sum += tspring * mag2(h) + (bspring - tspring) * square(dn);
+        }
+        _vgrad[v] = grad;
+      }
+      return sum;
+    });
+  }
+  // The energies of the normal springs, and their gradients with respect to the face vertices.
+  double enspr = 0.;
+  if (nspring) {
+    enspr = sum_blocks(_fv.num(), k_block_size, 50, [&](int f0, int f1) {
+      double sum = 0.;
+      for_intL(fi, f0, f1) {
+        Vec3<Vector>& fgrad = _fgrad[fi];
+        fill(fgrad, Vector(0.f, 0.f, 0.f));
+        const float w = _fnor_weight[fi] * nspring;
+        if (!w) continue;
+        const Vector& nor = _fnor[fi];
+        for_int(k, 3) {
+          const int k2 = mod3(k + 1);
+          const float d = dot(nor, _pos[_fv[fi][k2]] - _pos[_fv[fi][k]]);
+          sum += w * square(d);
+          const Vector grad = nor * (2.f * w * d);
+          fgrad[k2] += grad;
+          fgrad[k] -= grad;
+        }
+      }
+      return sum;
+    });
+  }
+  // Accumulate the gradient of each vertex, and the energy of the edge springs (each counted from both vertices).
+  Vec<double, k_vertex_blocks> block_eespr;
+  parallel_for({.cycles_per_elem = uint64_t(vblock_size) * 100}, range(k_vertex_blocks), [&](const int ib) {
+    const int v0 = min(nv, ib * vblock_size), v1 = min(nv, (ib + 1) * vblock_size);
+    for_intL(v, v0, v1) fill(_gacc[v], 0.);
+    for_int(ic, k_point_chunks) for (const Contribution& contribution : _buckets[ic * k_vertex_blocks + ib])
+        for_int(c, 3) _gacc[contribution.vi][c] += contribution.grad[c];
+    double sum = 0.;
+    for_intL(v, v0, v1) {
+      Vec3<double>& gacc = _gacc[v];
+      const auto add = [&](const Vector& grad) { for_int(c, 3) gacc[c] += grad[c]; };
+      if (spring) {
+        const int start = _ring.start[v];
+        for_int(j, _ring[v].num()) {
+          const float sp = _ring_spring[start + j];
+          const Vector d = _pos[v] - _pos[_ring.data[start + j]];
+          sum += .5 * sp * mag2(d);
+          add(d * (2.f * sp));
+        }
+      }
+      if (_have_vsprings) {
+        // The energy of the vertex spring of u depends on v if v is u or one of its neighbors.
+        add(_vgrad[v]);
+        for (const int u : _vnei_t[v]) add(_vgrad[u] * -_vnei_fac[u]);
+      }
+      if (nspring)
+        for (const int fi : _vf[v]) add(_fgrad[fi][_fv[fi][0] == v ? 0 : _fv[fi][1] == v ? 1 : 2]);
+      if (_ix[v] >= 0) for_int(c, 3) ret_grad[_ix[v] * 3 + c] = gacc[c] * _scale;
+    }
+    block_eespr[ib] = sum;
+  });
+  double eespr = 0.;
+  for (const double e : block_eespr) eespr += e;
+  const double espr = eespr + evspr + enspr, etot = edis + espr;
+  if (verb >= 3)
+    showdf("%s F=%-12g S=%-12g D=%-12g T=%-12g\n", sform("it%2d/%-2d", _iter, _niter).c_str(), edis, espr, 0., etot);
+  _iter++;
+  return etot * square(_scale);
+}
+
+void FlatFgfit::set_mesh_points() const { for_int(v, _iv.num()) if (_ix[v] >= 0) mesh.set_point(_iv[v], _pos[v]); }
+
+void FlatFgfit::finish() const {
+  set_mesh_points();
+  const int np = _co.num();
+  Array<int> rank(np);  // Inverse of _point_index, so that the points are updated in their original order.
+  for_int(i, np) rank[_point_index[i]] = i;
+  for_int(pi, np) {
+    point_change_face(pi, _if[_cf[rank[pi]]]);
+    pt.clp[pi] = _clp[rank[pi]];
+  }
+}
+
 // Test using:
 // Meshfit -mf demos/results/mannequin.opt.m -fi demos/data/mannequin.pts -spr 1e-2 -verb 3 -fgfit 60 >~/tmp/mannequin.fgfit.m && g3d_cmp demos/results/mannequin.opt.m ~/tmp/mannequin.fgfit.m -key DmDe
 void do_fgfit(Args& args) {
@@ -890,7 +1255,8 @@ void do_fgfit(Args& args) {
   if (verb >= 1)
     showdf("Beginning fgfit, %d iterations, spr=%g vspr=%g bspr=%g tspr=%g nspr=%g dihfac=%g\n", niter, spring,
            vspring, bspring, tspring, nspring, dihfac);
-  // Evaluation objective for nonlinear optimization; see k_fgfit_scale.
+  // The energy of fgfit and its gradient, for a mesh with quads (FlatFgfit handles a triangle mesh); see
+  // k_fgfit_scale.
   struct EvalGrad {
     // Maps original coordinates to those seen by the optimizer.
     const double _scale{k_fgfit_scale * xform_scale};
@@ -1051,33 +1417,49 @@ void do_fgfit(Args& args) {
     for (Vertex v : mesh.vertices()) frozen.enter(v, split_spring_normal(v));
     g_frozen_vertex_nor = std::move(frozen);
   }
-  EvalGrad eval_grad;
-  eval_grad._niter = niter;
   if (getenv_string("NLOPT_DEBUG") == "") my_setenv("NLOPT_DEBUG", "1");
-  const auto func_eval = [&](ArrayView<double> ret_grad) { return eval_grad.feval(ret_grad); };
-  NonlinearOptimization opt(eval_grad._x, func_eval);
-  opt.set_progress("fgfit");
-  assertx(niter >= 0);
-  if (niter) {
-    opt.set_max_neval(niter + 1);
+  std::ostream* os = nullptr;
+  // Minimize the function func_eval of the unknowns x; set_mesh_points() updates the mesh at each accepted iterate.
+  const auto optimize = [&](ArrayView<double> x, const auto& func_eval, const auto& set_mesh_points) {
+    NonlinearOptimization opt(x, func_eval);
+    opt.set_progress("fgfit");
+    assertx(niter >= 0);
+    if (niter) {
+      opt.set_max_neval(niter + 1);
+    } else {
+      opt.set_max_neval(k_max_fgfit_neval);
+      opt.set_min_relative_decrease(k_fgfit_min_relative_decrease, k_fgfit_window);
+    }
+    // Record only the accepted iterates, not the trial points of the line searches.
+    os = mesh.record_changes(nullptr);
+    if (os)
+      opt.set_iteration_callback([&] {
+        mesh.record_changes(os);
+        set_mesh_points();
+        record_comment("frame fgfit");
+        mesh.record_changes(nullptr);
+      });
+    assertw(opt.solve());
+  };
+  if (!have_quads) {
+    FlatFgfit flat_fgfit(niter);
+    optimize(
+        flat_fgfit.x(), [&](ArrayView<double> ret_grad) { return flat_fgfit.eval(ret_grad); },
+        [&] { flat_fgfit.set_mesh_points(); });
+    flat_fgfit.finish();
   } else {
-    opt.set_max_neval(k_max_fgfit_neval);
-    opt.set_min_relative_decrease(k_fgfit_min_relative_decrease, k_fgfit_window);
+    EvalGrad eval_grad;
+    eval_grad._niter = niter;
+    optimize(
+        eval_grad._x, [&](ArrayView<double> ret_grad) { return eval_grad.feval(ret_grad); },
+        [&] {
+          for (Vertex v : eval_grad._iv) mesh.set_point(v, mesh.point(v));
+        });
+    // (It is unnecessary to call eval_grad.unpack_vertices(), because _x was the last state evaluated by feval().)
   }
-  // Record only the accepted iterates, not the trial points of the line searches.
-  std::ostream* const os = mesh.record_changes(nullptr);
-  if (os)
-    opt.set_iteration_callback([&] {
-      mesh.record_changes(os);
-      for (Vertex v : eval_grad._iv) mesh.set_point(v, mesh.point(v));
-      record_comment("frame fgfit");
-      mesh.record_changes(nullptr);
-    });
-  assertw(opt.solve());
   g_frozen_face_nor.clear();
   g_frozen_vertex_nor.clear();
   mesh.record_changes(os);
-  if (0) eval_grad.unpack_vertices();  // Unnecessary because _x was the last state evaluated using EvalGrad::feval().
   if (verb >= 2) show_energies("end    ");
   if (verb >= 2) analyze_mesh("after_fgfit");
 }

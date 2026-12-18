@@ -364,12 +364,12 @@ Faces counts the PoissonRecon mesh, which postfit simplifies to half:
 
 | Model | Points | Faces | 1. PoissonRecon | 2. MeshToPm | 3. Estimate | 4. Meshfit | 5. MeshToPm | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| nefertiti | 100k | 907k | 43 | 1.6 | 4.1 | 13 | 2.0 | 64 |
-| washington | 100k | 1.06M | 23 | 1.9 | 4.3 | 15 | 2.3 | 47 |
-| fangyilid | 100k | 1.05M | 48 | 2.1 | 4.3 | 18 | 2.2 | 74 |
-| bunny | 362k | 1.38M | 8.1 | 2.6 | 5.8 | 16 | 3.1 | 35 |
-| eagle | 797k | 3.97M | 31 | 7.4 | 12 | 51 | 7.2 | 109 |
-| torso | 3.49M | 2.18M | 79 | 4.0 | 19 | 52 | 4.1 | 158 |
+| nefertiti | 100k | 907k | 43 | 1.6 | 3.8 | 12 | 1.8 | 62 |
+| washington | 100k | 1.06M | 23 | 1.9 | 4.1 | 13 | 2.0 | 44 |
+| fangyilid | 100k | 1.05M | 48 | 2.1 | 4.2 | 18 | 1.9 | 74 |
+| bunny | 362k | 1.38M | 8.1 | 2.5 | 5.6 | 14 | 2.7 | 33 |
+| eagle | 797k | 3.97M | 31 | 7.5 | 12 | 44 | 6.9 | 102 |
+| torso | 3.49M | 2.18M | 79 | 4.0 | 19 | 49 | 3.8 | 155 |
 
 ## Comparison with mesh smoothing
 

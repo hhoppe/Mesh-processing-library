@@ -20,7 +20,7 @@ struct EcolOptions {
   int min_chart_bnd_vertices{0};  // With strict_sharp 2, keep at least this number of boundary vertices per chart.
   bool dihallow{false};           // Penalize but allow bad dihedral angles.
   bool keepglobalv{false};        // Do not remove vertices tagged global.
-  bool fit{false};                // Optimize the position and the normals of the kept vertex (not recordable).
+  bool fit{false};                // Optimize the position, colors, and normals of the kept vertex (not recordable).
   bool minaps{false};             // Use appearance-preserving simplification instead of the quadric error metric.
   float aps_bnd_fac{3.f};         // With minaps, the factor on the displacement of a removed boundary vertex.
   // Set by the program with min_chart_bnd_vertices: the number of boundary vertices of each chart (material).
@@ -48,7 +48,7 @@ struct EcolResult {
 };
 
 // Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom", or if options.fit, with
-// "-minqem -fit_normals 1".
+// "-minqem -fit_colors 1 -fit_normals 1".
 [[nodiscard]] EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& options);
 
 // The hh99 quadric of the face with corner vectors p0, p1, p2 (in R^n, n = 3, 6, or 9: a position followed by

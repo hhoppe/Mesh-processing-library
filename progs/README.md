@@ -263,6 +263,11 @@ MeshSimplify demos/data/57chevy.orig.m -prog 57chevy.prog -simplify >57chevy.bas
 - progressively simplifies it by examining point residual distances, while recording changes to a `*.prog` file, and
 - writes the resulting base mesh.
 
+When it records no progressive mesh (without `-prog`), `MeshSimplify` also optimizes the colors and (with `-minqem`)
+the normals of each merged vertex; `-fit_colors 0` and `-fit_normals 0` disable this.  The value 1 enables it even
+while recording, at the cost of larger vertex-split records, but only for a mesh whose attributes have no
+discontinuities (one wedge per vertex).
+
 (Because the simplification is multithreaded, repeated runs produce slightly different results;
 setting the environment variable `OMP_NUM_THREADS=1` makes them deterministic.)
 
@@ -298,13 +303,13 @@ MeshToPm demos/data/bunny.orig.m -norfac 0 -nfaces 20000 -presimplify -simplify 
 - (implicitly) continues simplifying, and finally writes the progressive mesh.
 
 When simplifying without recording a progressive mesh (with `-toply` or `-presimplify`), `MeshToPm` greatly improves
-the accuracy by placing each merged vertex at the position that minimizes the quadric and by fitting its normals
-(unless `-fit 0` is given; `-minaps` and `-strict_sharp 2` also disable it), for example:
+the accuracy by placing each merged vertex at the position that minimizes the quadric and by fitting its colors
+and normals (unless `-fit 0` is given; `-minaps` and `-strict_sharp 2` also disable it), for example:
 ```shell
 MeshToPm demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -toply >nefertiti.nf20000.ply
 ```
 The result is similar to that of
-`MeshSimplify demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -minqem -fit_normals 1 -simplify`
+`MeshSimplify demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -minqem -simplify`
 but is computed 2 to 3 times faster.
 Rather than a number of faces, one can specify a desired accuracy, e.g., `-maxqemdist 1e-4`, which stops when the rms
 distance from the original mesh (as a fraction of the diagonal of its bounding box) reaches approximately that value.

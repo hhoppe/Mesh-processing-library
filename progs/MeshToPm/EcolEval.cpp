@@ -828,18 +828,21 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
         system.solve(unconstrained, 0.);
       }
       new_point = system.position();
-      // The attributes other than normals are those of the nearest of v1, v2, and the midpoint, or if only one of v1
-      // and v2 is on a sharp edge (or, for a sharp edge, is a corner), those of that vertex.
+      // The attributes other than colors and normals (i.e., uv) are those of the nearest of v1, v2, and the midpoint,
+      // or if only one of v1 and v2 is on a sharp edge (or, for a sharp edge, is a corner), those of that vertex.
       const int min_nse = e_sharp ? 3 : 1;
       const bool v1_kept = v1nse >= min_nse, v2_kept = v2nse >= min_nse;
       const Vector v12 = point(ec.v2) - point(ec.v1);
       const float t = dot(new_point - point(ec.v1), v12) / max(mag2(v12), 1e-30f);
       ii = v1_kept && !v2_kept ? 2 : v2_kept && !v1_kept ? 0 : t < .2f ? 2 : t > .8f ? 0 : 1;
       ar_wi = initial_wedge_attribs(mesh, ec, nn, ii);
-      if (nfac) {
-        const int k0 = cfac ? 3 : 0;
-        for_int(i, ar_wi.num()) {
-          if (!system.has_attributes(i)) continue;
+      // The colors and normals are the minimizers of the quadric at new_point, as in MeshSimplify's
+      // "-minqem -fit_colors 1 -fit_normals 1".
+      for_int(i, ar_wi.num()) {
+        if (!system.has_attributes(i)) continue;
+        if (cfac) for_int(c, 3) ar_wi[i].rgb[c] = clamp(float(system.attribute(i, c) / cfac), 0.f, 1.f);
+        if (nfac) {
+          const int k0 = cfac ? 3 : 0;
           for_int(c, 3) ar_wi[i].normal[c] = float(system.attribute(i, k0 + c) / nfac);
           ar_wi[i].normal.normalize();  // A zero normal is rejected later.
         }

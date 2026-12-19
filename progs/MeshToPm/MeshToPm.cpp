@@ -26,7 +26,7 @@ bool simplify_applied = false;  // Whether a '-simplify' has been applied (whose
 int nfaces = 0;                 // Target number of faces of the next '-simplify'.
 int nvertices = 0;              // Target number of vertices of the next '-simplify'.
 float maxqemdist = 0.f;         // Maximum estimated distance of the next '-simplify' (fraction of the diagonal).
-int fit = -1;                   // Fit positions and normals (1), or not (0), or (-1) whenever the collapses allow it.
+int fit = -1;                   // Fit positions, colors, normals (0: no, 1: yes, -1: whenever the collapses allow).
 bool roundtrip_check = false;   // Verify that the progressive mesh reproduces its full mesh.
 string original_indices;        // File to which to write the original vertex ids of the progressive mesh.
 
@@ -342,7 +342,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(simplify, ": simplify (until a limit above, or no legal collapse); implied at end");
   HH_ARGSD(presimplify, ": simplify without recording (before '-simplify')");
   HH_ARGSC("", ":");
-  HH_ARGSP(fit, "i : fit positions, normals (-1: unless recording)");
+  HH_ARGSP(fit, "i : fit pos., colors, normals (-1: unless recording)");
   HH_ARGSP_O(colfac, "f : weight of color (fraction of diam.)");
   HH_ARGSP_O(norfac, "f : weight of normals (fraction of diam.)");
   HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (.005)");

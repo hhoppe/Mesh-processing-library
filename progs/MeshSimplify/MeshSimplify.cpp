@@ -437,8 +437,10 @@ bool qemvolume = true;        // Linearly constrained to preserve volume (only f
 bool qemweight = true;        // Scale QEM with face_area / edge_len^2.
 bool qemcache = true;         // Cache qem at faces (for qemlocal); faster execution but uses more memory..
 bool no_fit_geom = false;     // Do not optimize geometry (e.g. mandrill).
-bool fit_colors = false;      // Optimize colors (otherwise, still use in metric) 2024-06-17:false.
-bool fit_normals = false;     // Optimize normals (otherwise, still use in metric).
+int fit_colors = -1;          // Optimize colors (0: no (but still used in metric), 1: yes, -1: unless writing a PM).
+int fit_normals = -1;         // Optimize normals (0: no (but still used in metric), 1: yes, -1: unless writing a PM).
+bool g_fit_colors = false;    // Value of fit_colors resolved for the current pass (see resolve_fit_flags()).
+bool g_fit_normals = false;   // Value of fit_normals resolved for the current pass.
 bool jittervertices = false;  // When sampling vertex points, jitter.
 bool innerhull = false;       // Construct inner hull instead of outer.
 bool hull = false;            // Build progressive hull.
@@ -1645,6 +1647,18 @@ void do_tvcreinit() {
   for_int(i, tvc_cache.num()) tvc_cache[i].owid = tvc_cache[i].wid;
 }
 
+// Resolve fit_colors and fit_normals for the next pass.  By default, the attributes are fitted unless the edge
+// collapses are written to a PM stream, whose vsplit records would then carry the attribute deltas of both
+// vertices (wad2).
+void resolve_fit_flags() {
+  for (const int flag : {fit_colors, fit_normals})
+    if (flag < -1 || flag > 1) assertnever("'-fit_colors' and '-fit_normals' must be -1, 0, or 1");
+  const auto resolve = [](int flag) { return flag == -1 ? !wfile_prog : flag == 1; };
+  g_fit_colors = resolve(fit_colors) && have_ccolors && gcolc;
+  g_fit_normals = resolve(fit_normals) && have_cnormals && gnorc;
+  has_wad2 = g_fit_colors || g_fit_normals || attrib_project;
+}
+
 // Initialize global state.
 void perhaps_initialize() {
   if (gdiam) return;
@@ -1683,16 +1697,11 @@ void perhaps_initialize() {
     // For DEBUG, offset_cost could cause rssa/cost to lose precision.
     if (0) offset_cost = 0.f;
   }
-  if (!have_ccolors || !gcolc) fit_colors = false;
-  if (!have_cnormals || !gnorc) fit_normals = false;
+  resolve_fit_flags();
   showff("PM: bounding box %g %g %g  %g %g %g\n",  //
          gbbox[0, 0], gbbox[0, 1], gbbox[0, 2], gbbox[1, 0], gbbox[1, 1], gbbox[1, 2]);
   showdf("parameters: diam=%g fitcol=%d colfac=%g fitnor=%d norfac=%g\n",  //
-         gdiam, fit_colors, colfac, fit_normals, norfac);
-  if ((fit_colors || fit_normals) || attrib_project) {
-    has_wad2 = true;
-    showff("PM: has_wad2\n");
-  }
+         gdiam, g_fit_colors, colfac, g_fit_normals, norfac);
   sample_pts();
   analyze_mesh("INITIAL");
   assertx(pqecost.empty());
@@ -3992,13 +4001,13 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
           update_initial_wi(e, nn, ii, ar_wi);
           if (attrib_project) perform_attrib_project(e, newp, ar_wi);
         }
-        if (fit_colors || fit_normals) {
+        if (g_fit_colors || g_fit_normals) {
           for_int(i, nw) {
             Point dummy_p;
             WedgeInfo wi;
             extract_qem_vector(minp[i].data(), dummy_p, wi);  // Just want wi.
             assertx(dummy_p == newp);
-            if (fit_colors) {
+            if (g_fit_colors) {
               for_int(c, 3) {
                 float v = wi.col[c];
                 if (v < 0.f) {
@@ -4012,7 +4021,7 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
                 ar_wi[i].col[c] = v;
               }
             }
-            if (fit_normals) {
+            if (g_fit_normals) {
               wi.nor.normalize();  // Will be checked later.
               ar_wi[i].nor = wi.nor;
             }
@@ -4046,12 +4055,12 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
         dihpenalty = dihedral_penalty(dih, nn, newp);
         if (dihpenalty == BIGFLOAT) continue;
         if (attrib_project) perform_attrib_project(e, newp, ar_wi);
-        if (fit_colors) project_fpts(nn, newp, param);
+        if (g_fit_colors) project_fpts(nn, newp, param);
       } else {
         rssag = evaluate_geom(nn, param, spring, newp);
       }
       if (maxerr) rssag = evaluate_maxerr(nn, param, newp);
-      if (have_ccolors && fit_colors) {
+      if (have_ccolors && g_fit_colors) {
         rssac = fit_color(nn, param, ar_wi);
       } else if (have_ccolors && gcolc) {
         Warning("Not tested");
@@ -4777,9 +4786,18 @@ int optimize() {
 void do_simplify() {
   HH_TIMER("_simplify");
   perhaps_initialize();
+  const bool prev_fit_colors = g_fit_colors, prev_fit_normals = g_fit_normals;
+  resolve_fit_flags();  // A '-prog' may follow an earlier '-simplify'.
+  // If the fitting changes, the edge costs queued by a preceding '-simplify' (in sequential optimize()) are stale.
+  if (g_fit_colors != prev_fit_colors || g_fit_normals != prev_fit_normals) pqecost.clear();
   static bool pm_was_output = false;
+  static bool pm_has_wad2 = false;
+  if (wfile_prog && pm_was_output && has_wad2 != pm_has_wad2)
+    assertnever("All the recorded collapses must agree on fitting colors or normals (wad2)");
   if (wfile_prog && !pm_was_output) {
     pm_was_output = true;
+    pm_has_wad2 = has_wad2;
+    if (has_wad2) showff("PM: has_wad2\n");  // Filterprog then encodes the wedge attributes of both vs and vt.
     int num_wedges;
     {
       Set<int> set_wid;
@@ -4946,8 +4964,8 @@ int main(int argc, const char** argv) {
   HH_ARGSP(strict_sharp, "i : preserve topology of discont. curves");
   HH_ARGSP(min_chart_bnd_vertices, "n : with -strict 2, keep >= n bnd vertices per chart");
   HH_ARGSF(no_fit_geom, ": do not optimize over geometry");
-  HH_ARGSP(fit_colors, "bool : modify colors (wad2)");
-  HH_ARGSP(fit_normals, "bool : modify normals (wad2)");
+  HH_ARGSP(fit_colors, "i : modify colors (-1: unless writing a PM)");
+  HH_ARGSP(fit_normals, "i : modify normals (-1: unless writing a PM)");
   HH_ARGSF(nooutput, ": don't print final mesh on stdout");
   HH_ARGSC("", ":");
   HH_ARGSD(outmesh, "file.m : output current mesh to file");

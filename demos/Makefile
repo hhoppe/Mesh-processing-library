@@ -122,9 +122,11 @@ recon:
 
 # Refit the PoissonRecon surfaces of postfit/ (downloading the data into postfit/data) and check the results against
 # postfit/results_reference.txt; with POSTFIT_QUICK=1, as in the nightly CI, only nefertiti and bunny (in about two
-# minutes), which are the models listed there.
+# minutes), which are the models listed there.  The renderings use the renderer of the reference values (rather
+# than a GPU), without multisampling, which depends on the visuals offered by the X server (e.g., WSLg offers it, but
+# Xvfb does not) and blends the single-pixel points.
 postfit:
-	postfit/run_postfit_all.sh
+	GALLIUM_DRIVER=llvmpipe MULTISAMPLE=1 postfit/run_postfit_all.sh
 	check_reference_values postfit/results_reference.txt postfit/results
 
 mostlyclean clean deepclean:

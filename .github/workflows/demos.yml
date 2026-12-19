@@ -1,8 +1,9 @@
 # Build all programs and run the demos: create their results, check these against reference statistics, and run
-# the viewing demos without showing any window; run the examples of progs/README.md, checking the statistics of
-# their screenshots; and recreate the README images, checking theirs.  This is slow, so it runs nightly and on
-# demand, not on every push.  The macOS job also treats compiler warnings as errors and runs the unit tests, as
-# ci.yml does on the other platforms.
+# the viewing demos without showing any window; reconstruct the point sets of demos/recon and refit two of the
+# reconstructions of demos/postfit, checking their results; run the examples of progs/README.md, checking the
+# statistics of their screenshots; and recreate the README images, checking theirs.  This is slow, so it runs
+# nightly and on demand, not on every push.  The macOS job also treats compiler warnings as errors and runs the unit
+# tests, as ci.yml does on the other platforms.
 name: Demos
 
 on:
@@ -56,6 +57,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The scripts of demos/postfit use NumPy, SciPy, and Pillow.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+
+      - name: Install the Python packages
+        run: pip install numpy scipy pillow
+
       # Xvfb and the Mesa drivers provide an X display with software OpenGL, xfonts-base the fonts used by the viewers,
       # and ffmpeg video I/O.
       - name: Install dependencies (Linux)
@@ -105,6 +114,11 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: make -C demos recon 2>&1 | tee recon.log
 
+      # Only nefertiti and bunny, whose data (about 100 MB) is downloaded from the postfit-data release.
+      - name: Refit the reconstructions of demos/postfit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: POSTFIT_QUICK=1 make -C demos postfit 2>&1 | tee postfit.log
+
       # Run these even if some results could not be created, but only after a successful build.
       - name: Run the viewing demos without windows
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -151,6 +165,9 @@ jobs:
             !readme_examples/screenshots/*.tile.png
             readme_images/
             demos/results/
+            demos/postfit/results/*.jpg
+            demos/postfit/results/*.txt
+            demos/postfit/results/*.log
             test/*.diff
             test/*.ou
           if-no-files-found: ignore

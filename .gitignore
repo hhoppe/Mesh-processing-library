@@ -112,3 +112,5 @@ RCS/
 /demos/results/*
 !/demos/results/.gitignore
 /demos/recon/results/
+/demos/postfit/data/
+/demos/postfit/results/

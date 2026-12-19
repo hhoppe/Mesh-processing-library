@@ -1,0 +1,22 @@
+# Reference values for the files that "POSTFIT_QUICK=1 run_postfit_all.sh" writes into results/ (for nefertiti and
+# bunny), checked by "make -C demos postfit" (using ../../bin/check_reference_values): the per-channel "mean sd" of a
+# rendering, the errors "dL2 nL2 dLi nLi" with respect to the ground truth, or the size in bytes of a simplified
+# mesh, each optionally followed by a tolerance "tol=...".
+# Update them with "../../bin/check_reference_values --update results_reference.txt results".
+nefertiti.points.png 248.97 27.84 248.97 27.84 248.97 27.84
+nefertiti.truth.png 219.58 62.14 219.59 62.14 219.58 62.14
+nefertiti.poisson.png 219.51 62.16 219.51 62.16 219.51 62.16
+nefertiti.postfit.png 219.68 62.06 219.68 62.06 219.68 62.06
+nefertiti.simplified.png 219.57 62.08 219.57 62.08 219.57 62.08
+nefertiti.poisson.errors.png 225.41 48.06 218.61 57.57 221.32 54.91
+nefertiti.postfit.errors.png 226.09 47.18 218.74 57.62 220.88 55.65
+nefertiti.simplified.errors.png 226.40 46.62 218.08 58.17 219.99 56.49
+nefertiti.poisson.approximation_error.txt 0.0490 0.1691 1.1785 1.997
+nefertiti.postfit.approximation_error.txt 0.0538 0.1589 1.2436 1.999
+nefertiti.simplified.approximation_error.txt 0.0541 0.1591 1.2471 1.996
+nefertiti.simplified.ply 605857
+bunny.points.png 234.53 50.69 234.53 50.69 234.53 50.69
+bunny.poisson.png 204.33 63.17 204.33 63.16 204.33 63.17
+bunny.postfit.png 204.26 63.15 204.26 63.15 204.26 63.15
+bunny.simplified.png 204.03 63.18 204.03 63.18 204.03 63.18
+bunny.simplified.ply 1459286

@@ -120,6 +120,13 @@ recon:
 	recon/recon_process_all
 	check_reference_values recon/results_reference.txt recon/results
 
+# Refit the PoissonRecon surfaces of postfit/ (downloading the data into postfit/data) and check the results against
+# postfit/results_reference.txt; with POSTFIT_QUICK=1, as in the nightly CI, only nefertiti and bunny (in about two
+# minutes), which are the models listed there.
+postfit:
+	postfit/run_postfit_all.sh
+	check_reference_values postfit/results_reference.txt postfit/results
+
 mostlyclean clean deepclean:
 # (Use a relative pathname because prepend_PATH does not update PATH when make goal is clean.)
 	./all_demos_clean.sh
@@ -127,7 +134,7 @@ mostlyclean clean deepclean:
 debug:
 	which Recon
 
-.PHONY: all create check view recon mostlyclean clean deepclean $(create_scripts) $(view_scripts) debug depend \
-  $(make_dep)
+.PHONY: all create check view recon postfit mostlyclean clean deepclean $(create_scripts) $(view_scripts) debug \
+  depend $(make_dep)
 
 endif  # ifneq ($(CONFIG),all)

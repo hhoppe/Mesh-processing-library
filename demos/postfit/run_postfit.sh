@@ -1,26 +1,28 @@
 #!/bin/bash
 
 read -r -d '' usage << 'END_USAGE_EXAMPLES' || true
-Usage: run_postfit.sh model data_dir out_dir [crop [error_scale [spring_weights]]]
+Usage: run_postfit.sh model [data_dir [out_dir [crop [error_scale [spring_weights]]]]]
 
 Refit the PoissonRecon surface data_dir/model.poisson.ply to the points data_dir/model.points.ply with
 "Meshfit -postfit", after simplifying it to half as many faces, and then simplify the result much further.  Render the
 points and the surfaces from the view data_dir/model.s3d (2000x2000 images, and JPEG close-ups of the crop x0,y0,x1,y1,
 in fractions of the image).  If the ground truth data_dir/model.truth.ply exists, also compare the surfaces with it:
 accuracy (MeshDistance PSNR), SSIM of the crop of the renderings, and signed-error maps (saturated at error_scale, a
-fraction of the diagonal of the truth's bounding box).  The Meshfit spring weight is that of
-estimate_postfit_params.py unless given as spring_weights, e.g. "-vspring 3".  All outputs are written to out_dir.
+fraction of the diagonal of the truth's bounding box), saving the MeshDistance output of each surface S (poisson,
+postfit, or simplified) as out_dir/model.S.approximation_error.txt.  The Meshfit spring weight is that of
+estimate_postfit_params.py unless given as spring_weights, e.g. "-vspring 3".  The data_dir defaults to ".", and all
+outputs are written to out_dir (default "results").
 
 Examples:
 run_postfit.sh nefertiti data results .39,.38,.735,.75 .002
 run_postfit.sh torso data results .308,.15,.55,.47 .002 '-vspring 50'
 END_USAGE_EXAMPLES
 
-if [[ $1 == --help || $# -lt 3 ]]; then echo "$usage"; exit 0; fi
+if [[ $1 == --help || $# -lt 1 ]]; then echo "$usage"; exit 0; fi
 
 set -e -o pipefail
 
-model=$1 data=$2 out=$3 crop=${4:-0,0,1,1} scale=${5:-.002} spring_weights=$6
+model=$1 data=${2:-.} out=${3:-results} crop=${4:-0,0,1,1} scale=${5:-.002} spring_weights=$6
 points=$data/$model.points.ply truth=$data/$model.truth.ply view=$data/$model.s3d
 dir=$(dirname "$0")
 tools=$dir/postfit_tools.py
@@ -63,8 +65,9 @@ for name in poisson postfit simplified; do
   if [[ ! -f $truth ]]; then continue; fi
 
   # The PSNR of the distances (and nPSNR of the normals), from the line "# PSNR=... nPSNR=...".
-  psnr=$(MeshDistance -mfile "$truth" -mfile "$mesh" -maxerror 1 -distance 2>&1 |
-    sed -n 's/^# PSNR=\([0-9.]*\) *nPSNR=\([0-9.]*\).*/PSNR=\1 nPSNR=\2/p')
+  MeshDistance -mfile "$truth" -mfile "$mesh" -maxerror 1 -distance >&"$out/$model.$name.approximation_error.txt"
+  psnr=$(sed -n 's/^# PSNR=\([0-9.]*\) *nPSNR=\([0-9.]*\).*/PSNR=\1 nPSNR=\2/p' \
+    "$out/$model.$name.approximation_error.txt")
   ssim=$("$python" "$tools" ssim "$out/$model.truth.png" "$out/$model.$name.png" "$crop")
   echo "$model $name: $psnr SSIM=$ssim"
 

@@ -125,9 +125,15 @@ recon:
 # minutes), which are the models listed there.  The renderings are without multisampling, which depends on the
 # visuals offered by the X server (e.g., WSLg offers it, but Xvfb does not) and blends the single-pixel points, and
 # under Linux use the renderer of the reference values (llvmpipe rather than a GPU; the OpenGL of XQuartz lacks it).
+# Under macOS, whose software renderer blends the points even without multisampling, *.points.png are not checked.
 postfit:
 	if [ "$$(uname -s)" = Linux ]; then export GALLIUM_DRIVER=llvmpipe; fi; MULTISAMPLE=1 postfit/run_postfit_all.sh
-	check_reference_values postfit/results_reference.txt postfit/results
+	reference=postfit/results_reference.txt; \
+	if [ "$$(uname -s)" = Darwin ]; then \
+	  grep -v '\.points\.png ' $$reference >postfit/results/reference_without_points.txt; \
+	  reference=postfit/results/reference_without_points.txt; \
+	fi; \
+	check_reference_values $$reference postfit/results
 
 mostlyclean clean deepclean:
 # (Use a relative pathname because prepend_PATH does not update PATH when make goal is clean.)

@@ -75,8 +75,8 @@ url=https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-
 for f in nefertiti.{points.ply,poisson.ply,truth.ply,s3d,veryclose.s3d}; do curl -fsSLO $url/$f; done
 ```
 
-Optionally, recreate the PoissonRecon mesh (we used [PoissonRecon](https://github.com/mkazhdan/PoissonRecon)
-version 18.76):
+**Step 1:** Optionally, recreate the PoissonRecon mesh
+(we used [PoissonRecon](https://github.com/mkazhdan/PoissonRecon) version 18.76):
 ```bash
 PoissonRecon --in nefertiti.points.ply --out nefertiti.poisson.ply --depth 10 --degree 2 \
   --samplesPerNode 1 --pointWeight 1
@@ -92,7 +92,7 @@ G3dOGL nefertiti.poisson.ply -st nefertiti.s3d -key Db
 | --- | --- |
 | [<img src="images/nefertiti.points.jpg" width="300" alt="nefertiti points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.points.png) | [<img src="images/nefertiti.poisson.jpg" width="300" alt="nefertiti poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.poisson.png) |
 
-Simplify the PoissonRecon mesh to half as many faces to obtain better-shaped triangles:
+**Step 2:** Simplify the PoissonRecon mesh to half as many faces to obtain better-shaped triangles:
 ```bash
 nfaces=$(head -c 8000 nefertiti.poisson.ply | grep -a -m1 '^element face' | cut -d' ' -f3)
 MeshToPm nefertiti.poisson.ply -fit 0 -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >nefertiti.half.ply
@@ -103,12 +103,12 @@ g3d_cmp nefertiti.{poisson,half}.ply -key DmDe -st nefertiti.veryclose.s3d
 | --- | --- |
 | [<img src="images/nefertiti.poisson.mesh.jpg" width="400" alt="nefertiti poisson mesh">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.poisson.mesh.png) | [<img src="images/nefertiti.half.mesh.jpg" width="400" alt="nefertiti half mesh">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.half.mesh.png) |
 
-Derive the spring weight from the points and the simplified mesh:
+**Step 3:** Derive the spring weight from the points and the simplified mesh:
 ```bash
 params=$(estimate_postfit_params.py nefertiti.points.ply nefertiti.half.ply)  # -vspring 63.91
 ```
 
-Refit the mesh to the points:
+**Step 4:** Refit the mesh to the points:
 ```bash
 Meshfit -fi nefertiti.points.ply -mf nefertiti.half.ply $params -postfit -toply >nefertiti.postfit.ply
 G3dOGL nefertiti.postfit.ply -st nefertiti.s3d -key Db
@@ -159,7 +159,7 @@ done
 Postfit removes the noise of the PoissonRecon surface.
 Errors remain in the recesses of the eyes and ears, which are largely occluded in the simulated scans.
 
-### Optional simplification
+<a id="optional-simplification"></a>**Step 5:** Optional simplification
 
 The refitted mesh is uniformly dense, with many more faces than its smooth surface requires.
 We simplify it until its estimated rms distance from the refitted mesh reaches 6e-5 of the bounding box diagonal:
@@ -192,13 +192,15 @@ run_postfit.sh nefertiti . results .39,.38,.735,.75 .002  # Close-up crop x0,y0,
   grazing samples and samples next to depth discontinuities).
   As for real scans, the normals are estimated from the points: within each scan, by a plane fit (PCA) to each
   point and its 8 nearest neighbors, oriented toward the scanner.
-  The ground truths are detailed scanned models simplified to 1.5M faces
-  (`Filtermesh -inscribedc -normalized_maxcrit .02 -reduce | MeshToPm - -norfac 0 -nfaces 1500000`; see the
-  provenance comments in the header of each PLY file).
-  The script [`simulate_scans.py`](simulate_scans.py) generates such scans from a ground truth, and
-  [`simulate_all.sh`](simulate_all.sh) regenerates the three point sets exactly (in about 4 minutes and 4 GB of
-  memory each), together with the scan label of each point (`X.scans.npy`, also in the release), which allows
-  evaluating a reconstruction on the points of scans left out of it.
+
+  The ground truth meshes are detailed scanned models simplified to 1.5M faces
+  (`Filtermesh -inscribedc -normalized_maxcrit .02 -reduce | MeshToPm - -norfac 0 -nfaces 1500000`; see
+  provenance comments in the PLY file headers).
+  The script [`simulate_scans.py`](simulate_scans.py) generates scans from a mesh, and
+  [`simulate_all.sh`](simulate_all.sh) regenerates the three point sets (in about 4 minutes each),
+  together with the scan label of each point (`X.scans.npy`, also in the release), which allows
+  validating a reconstruction using points of an excluded scan.
+
 - **Real scans**, from the [PoissonRecon](https://www.cs.jhu.edu/~misha/Code/PoissonRecon/) page: the Stanford
   bunny (merged range scans, 362k points), an eagle statue (797k points), and a skeletal torso (merged range
   scans, 3.5M points), all with normals.

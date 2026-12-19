@@ -562,7 +562,7 @@ void set_explicit_pivot() {
     if (const auto pointer = HB::get_pointer())
       if (const auto p = pick_pivot(*pointer)) {
         explicit_pivot = ObjectPoint{cob, *p};
-        if (!terse) showf("Orbit pivot [%g, %g, %g] in the frame of object %d\n", (*p)[0], (*p)[1], (*p)[2], cob);
+        if (0) showf("Orbit pivot [%g, %g, %g] in the frame of object %d\n", (*p)[0], (*p)[1], (*p)[2], cob);
         return;
       }
   HB::beep();

@@ -59,6 +59,8 @@ Our processing pipeline is as follows:
 Here we refit a reconstruction of the bust of Nefertiti from 100k points sampled from a ground-truth surface
 using simulated range scans (16 views, with Gaussian sensor noise, misregistration, and normals estimated in each
 scanned grid), which lets us quantify reconstruction accuracy.
+(The demo [`create_postfit_nefertiti`](../create_postfit_nefertiti.sh) runs a smaller version of this example on
+data in [`demos/data`](../data), without downloads, with less noisy points and a smaller ground-truth surface.)
 The commands run in `bash`, in a working directory of your choice, with the
 [executables of this library](../../README.md) and the scripts of this directory (`demos/postfit/`) in the
 `PATH`, e.g.:

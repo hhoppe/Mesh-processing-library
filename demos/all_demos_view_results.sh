@@ -31,4 +31,6 @@ view_vertex_cached_bunny.sh
 
 view_spherical_param_bunny.sh
 
+view_postfit_nefertiti.sh
+
 view_hidden_line_removed.sh

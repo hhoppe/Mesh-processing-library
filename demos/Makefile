@@ -33,6 +33,7 @@ create_scripts = \
   create_topologically_simplified.sh \
   create_vertex_cached_bunny.sh \
   create_spherical_param_bunny.sh \
+  create_postfit_nefertiti.sh \
 
 view_scripts = \
   view_reconstruction_mannequin.sh \
@@ -51,6 +52,7 @@ view_scripts = \
   view_topologically_simplified.sh \
   view_vertex_cached_bunny.sh \
   view_spherical_param_bunny.sh \
+  view_postfit_nefertiti.sh \
   view_hidden_line_removed.sh \
 
 all:

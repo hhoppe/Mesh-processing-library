@@ -66,7 +66,7 @@ The [programs page](progs/README.md) shows these and other results together with
    <div><cite>ACM SIGGRAPH 1993 Proceedings</cite>.</div>
    <div><em>Exploration of the space of triangle meshes to balance model fidelity and conciseness.</em></div>
    <div>Programs: <a href="progs/README.md#prog_Meshfit"><code>Meshfit</code></a></div>
-   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<code>{create,view}_simplified_using_meshopt</code></div>
+   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<code>{create,view}_simplified_using_meshopt</code>,&ensp;<code>{create,view}_postfit_nefertiti</code></div>
   </td>
  </tr>
 
@@ -350,4 +350,6 @@ and links against these libraries.
 ## License
 
 See <a href="LICENSE">`LICENSE`</a>.
+Some data files in `demos/` (such as the Stanford bunny and the bust of Nefertiti) have their own terms of use,
+stated in their header comments.
 This project has adopted the <a href="https://opensource.microsoft.com/codeofconduct/">Microsoft Open Source Code of Conduct</a>.  For more information see the <a href="https://opensource.microsoft.com/codeofconduct/faq/">Code of Conduct FAQ</a> or contact <a href="mailto:opencode@microsoft.com">opencode@microsoft.com</a> with any additional questions or comments.

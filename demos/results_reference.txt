@@ -51,3 +51,9 @@ bunny.spheresample.octaflat.unrotated.normalmap.png 126.18 69.02 130.38 75.55 12
 bunny.spheresample.lonlat.unrotated.normalmap.png 127.49 63.33 117.24 81.36 120.55 74.00
 bunny.octaflat.pm 1958415
 bunny.lonlat.pm 1845753
+nefertiti_100k.half.ply 2751344
+nefertiti_100k.postfit.ply 2095065
+nefertiti_100k.simplified.ply 518795
+nefertiti_100k.poisson.approximation_error.txt 0.0382 0.1358 1.0832 1.956
+nefertiti_100k.postfit.approximation_error.txt 0.0340 0.1349 1.0286 1.879
+nefertiti_100k.simplified.approximation_error.txt 0.0345 0.1345 1.0179 1.880

@@ -7,6 +7,7 @@ Every demo exists both as a `bash` script (`*.sh`) and as a Windows batch file (
 The directory [`recon/`](recon/README.md) holds point sets and scripts for surface reconstruction.
 The directory [`postfit/`](postfit/README.md) refits PoissonRecon reconstructions to their points using
 mesh optimization; its data is downloaded from a release.
+The demo `create_postfit_nefertiti` runs a smaller version of its running example on data included in `data/`.
 
 See [Demos](../make/README.md#demos) for how to run them, and the
 [list of publications](../README.md#publications) for the demos associated with each paper.

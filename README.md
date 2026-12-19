@@ -52,7 +52,7 @@ The [programs page](progs/README.md) shows these and other results together with
    <div><cite>ACM SIGGRAPH 1992 Proceedings</cite>. (<a href="https://dl.acm.org/doi/book/10.1145/3596711"><em>2023 Seminal Paper</em></a>.)</div>
    <div><em>Signed-distance field estimated from a set of unoriented noisy points.</em></div>
    <div>Programs: <a href="progs/README.md#prog_recon"><code>Recon</code></a></div>
-   <div>Demos: <code>{create,view}_reconstruction_*</code></div>
+   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<a href="https://github.com/hhoppe/Mesh-processing-library/tree/main/demos/recon#surface-reconstruction"><code>demos/recon/</code></a></div>
   </td>
  </tr>
 
@@ -66,7 +66,7 @@ The [programs page](progs/README.md) shows these and other results together with
    <div><cite>ACM SIGGRAPH 1993 Proceedings</cite>.</div>
    <div><em>Exploration of the space of triangle meshes to balance model fidelity and conciseness.</em></div>
    <div>Programs: <a href="progs/README.md#prog_Meshfit"><code>Meshfit</code></a></div>
-   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<code>{create,view}_postfit_nefertiti</code></div>
+   <div>Demos: <code>{create,view}_{reconstruction,postfit}_*</code>,&ensp;<a href="https://github.com/hhoppe/Mesh-processing-library/tree/main/demos/postfit#postfit-refitting-reconstructions-using-mesh-optimization"><code>demos/postfit/</code></a></div>
   </td>
  </tr>
 
@@ -80,7 +80,7 @@ The [programs page](progs/README.md) shows these and other results together with
    <div><cite>ACM SIGGRAPH 1994 Proceedings</cite>.</div>
    <div><em>Subdivision surfaces with sharp features, and their automatic creation by data fitting.</em></div>
    <div>Programs: <a href="progs/README.md#prog_Subdivfit"><code>Subdivfit</code></a></div>
-   <div>Demos: <code>{create,view}_reconstruction_mannequin</code></div>
+   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<a href="https://github.com/hhoppe/Mesh-processing-library/tree/main/demos/recon#surface-reconstruction"><code>demos/recon/</code></a></div>
   </td>
  </tr>
 

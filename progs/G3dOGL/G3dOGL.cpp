@@ -360,7 +360,9 @@ struct PlyState {
  private:
   Array<Vec2<int>> edges;        // Each edge of the faces once, computed when first drawn.
   Array<Vec2<int>> sharp_edges;  // The edges of the element "edge" that have the flag "sharp" (by their PLY vertices).
-  bool all_triangles;            // Whether all faces are triangles.
+  Array<Vec2<int>> boundary_edges;  // The edges with a single adjacent face, computed when first drawn.
+  bool boundary_edges_computed{false};
+  bool all_triangles;  // Whether all faces are triangles.
   // OpenGL buffer objects: the vertex attributes, the vertex indices of the triangles, and those of the edges.
   Vec3<unsigned> buffers{0u, 0u, 0u};
   int num_triangle_indices{0};
@@ -376,6 +378,7 @@ struct PlyState {
   // position, and the byte offset of its uv (or -1 if absent).
   int flat_stride{0}, flat_offset_uvs{-1};
   void compute_edges();
+  void compute_boundary_edges();
   void create_buffers();
   void create_flat_buffers();
   void draw_from_buffers(bool faces, bool has_rgb);
@@ -5343,6 +5346,52 @@ void PlyState::compute_edges() {
                [&](int vi) { for_int(k, count[vi]) edges[edge_start[vi] + k] = V(vi, others[start[vi] + k]); });
 }
 
+// Find the edges with a single adjacent face (by the PLY vertices of that face).  The vertices are compared as mesh
+// vertices (using wedge_vertex), so that the seams between the wedges of a vertex are not boundaries.
+void PlyState::compute_boundary_edges() {
+  boundary_edges_computed = true;
+  const PlyMesh& ply_mesh = *mesh;
+  const int nmv = ply_mesh.num_mesh_vertices();
+  const auto mesh_vertex = [&](int vi) { return ply_mesh.wedge_vertex.num() ? ply_mesh.wedge_vertex[vi] : vi; };
+  struct FaceEdge {
+    int other;               // The larger of its two mesh vertices.
+    Vec2<int> ply_vertices;  // Its vertices in the face.
+  };
+  const auto for_face_edges = [&](auto func) {
+    for_int(i, ply_mesh.num_faces()) {
+      const CArrayView<int> face = ply_mesh.face(i);
+      const int n = face.num();
+      for_int(j, n) {
+        const int v0 = face[j], v1 = face[j + 1 < n ? j + 1 : 0];
+        const int m0 = mesh_vertex(v0), m1 = mesh_vertex(v1);
+        func(min(m0, m1), FaceEdge{max(m0, m1), V(v0, v1)});
+      }
+    }
+  };
+  // Bucket the face edges by their smaller mesh vertex (a counting sort), and sort each bucket by the larger one.
+  Array<int> start(nmv + 1, 0);
+  for_face_edges([&](int mmin, const FaceEdge&) { start[mmin + 1]++; });
+  for_int(i, nmv) start[i + 1] += start[i];
+  Array<FaceEdge> face_edges(start[nmv]);
+  {
+    Array<int> next(start);
+    for_face_edges([&](int mmin, const FaceEdge& face_edge) { face_edges[next[mmin]++] = face_edge; });
+  }
+  parallel_for({.cycles_per_elem = 100}, range(nmv), [&](int i) {
+    std::sort(face_edges.data() + start[i], face_edges.data() + start[i + 1],
+              [](const FaceEdge& e1, const FaceEdge& e2) { return e1.other < e2.other; });
+  });
+  // An edge whose larger mesh vertex occurs once in its bucket has a single adjacent face.
+  for_int(i, nmv) {
+    for (int k = start[i]; k < start[i + 1];) {
+      int k2 = k + 1;
+      while (k2 < start[i + 1] && face_edges[k2].other == face_edges[k].other) k2++;
+      if (k2 - k == 1) boundary_edges.push(face_edges[k].ply_vertices);
+      k = k2;
+    }
+  }
+}
+
 PlyState::PlyState(unique_ptr<PlyMesh> mesh_) : mesh(std::move(mesh_)) {
   all_triangles = true;
   for_int(i, mesh->num_faces()) all_triangles &= mesh->face(i).num() == 3;
@@ -5655,19 +5704,24 @@ void PlyState::draw() {
       draw_from_buffers(false, false);
     else
       draw_edges_immediate();
-    if (sharp_edges.num() && thicksharp) {
-      // Draw the sharp edges again, as GMesh meshes show them; their depths equal those of the edges just drawn.
+    // Draw the boundary and sharp edges again, as GMesh meshes show them; their depths equal those of the edges just
+    // drawn.
+    if (!boundary_edges_computed) compute_boundary_edges();
+    const auto draw_again = [&](CArrayView<Vec2<int>> some_edges, int thickness, const Pixel& color) {
+      if (some_edges.empty() || !thickness) return;
       GLint depth_func;
       glGetIntegerv(GL_DEPTH_FUNC, &depth_func);
       glDepthFunc(GL_LEQUAL);
-      set_thickness(thicksharp);
-      update_cur_color(pix_sharpedgecolor);
+      set_thickness(thickness);
+      update_cur_color(color);
       glBegin(GL_LINES);
-      for (const Vec2<int>& edge : sharp_edges)
+      for (const Vec2<int>& edge : some_edges)
         for (const int vi : edge) glVertex3fv(mesh->points[vi].data());
       glEnd();
       glDepthFunc(depth_func);
-    }
+    };
+    draw_again(boundary_edges, thickboundary, pix_bndedgecolor);
+    draw_again(sharp_edges, thicksharp, pix_sharpedgecolor);
     set_thickness(thicka3d);
   }
 }

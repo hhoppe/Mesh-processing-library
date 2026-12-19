@@ -21,7 +21,6 @@ create_scripts = \
   create_reconstruction_mannequin.sh \
   create_reconstruction_animated.sh \
   create_reconstruction_polygon.sh \
-  create_simplified_using_meshopt.sh \
   create_progressive_mesh_gaudipark.sh \
   create_progressive_mesh_cessna.sh \
   create_progressive_mesh_57chevy.sh \
@@ -39,7 +38,6 @@ view_scripts = \
   view_reconstruction_mannequin.sh \
   view_reconstruction_animated.sh \
   view_reconstruction_polygon.sh \
-  view_simplified_using_meshopt.sh \
   view_progressive_mesh_gaudipark.sh \
   view_progressive_mesh_cessna.sh \
   view_progressive_mesh_57chevy.sh \

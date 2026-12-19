@@ -10,8 +10,6 @@ view_reconstruction_mannequin.sh
 view_reconstruction_animated.sh
 view_reconstruction_polygon.sh
 
-view_simplified_using_meshopt.sh
-
 view_progressive_mesh_gaudipark.sh
 view_progressive_mesh_cessna.sh
 view_progressive_mesh_57chevy.sh

@@ -10,8 +10,6 @@ create_reconstruction_mannequin.sh
 create_reconstruction_animated.sh
 create_reconstruction_polygon.sh
 
-create_simplified_using_meshopt.sh
-
 create_progressive_mesh_gaudipark.sh
 create_progressive_mesh_cessna.sh
 create_progressive_mesh_57chevy.sh

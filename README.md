@@ -66,7 +66,7 @@ The [programs page](progs/README.md) shows these and other results together with
    <div><cite>ACM SIGGRAPH 1993 Proceedings</cite>.</div>
    <div><em>Exploration of the space of triangle meshes to balance model fidelity and conciseness.</em></div>
    <div>Programs: <a href="progs/README.md#prog_Meshfit"><code>Meshfit</code></a></div>
-   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<code>{create,view}_simplified_using_meshopt</code>,&ensp;<code>{create,view}_postfit_nefertiti</code></div>
+   <div>Demos: <code>{create,view}_reconstruction_*</code>,&ensp;<code>{create,view}_postfit_nefertiti</code></div>
   </td>
  </tr>
 

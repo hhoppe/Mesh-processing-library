@@ -8,8 +8,6 @@ if .==. (
   call create_reconstruction_animated.bat
   call create_reconstruction_polygon.bat
 
-  call create_simplified_using_meshopt.bat
-
   call create_progressive_mesh_gaudipark.bat
   call create_progressive_mesh_cessna.bat
   call create_progressive_mesh_57chevy.bat

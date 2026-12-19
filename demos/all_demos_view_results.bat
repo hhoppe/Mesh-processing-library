@@ -8,8 +8,6 @@ if .==. (
   call view_reconstruction_animated.bat
   call view_reconstruction_polygon.bat
 
-  call view_simplified_using_meshopt.bat
-
   call view_progressive_mesh_gaudipark.bat
   call view_progressive_mesh_cessna.bat
   call view_progressive_mesh_57chevy.bat

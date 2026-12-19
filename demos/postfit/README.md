@@ -286,7 +286,9 @@ All thumbnails link to full-size images in this same directory;
 the small thumbnails link to signed-error maps.
 The script [`run_postfit_all.sh`](run_postfit_all.sh) downloads the data (into `data/`) and reproduces all the
 results of this page (in `results/`).
-`make -C demos postfit` runs it and checks the results against [`results_reference.txt`](results_reference.txt);
+The script [`create_readme_images.py`](create_readme_images.py) then creates the images of this page from them.
+`make -C demos postfit` runs `run_postfit_all.sh` and checks the results against
+[`results_reference.txt`](results_reference.txt);
 the nightly CI runs `POSTFIT_QUICK=1 make -C demos postfit`, which processes only nefertiti and bunny.
 
 ### Simulated scans

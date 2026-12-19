@@ -2,13 +2,13 @@
 # (using ../bin/check_reference_values): per-channel "mean sd" for an image or video, the errors "dL2 nL2 dLi nLi"
 # of MeshDistance output, else the file size in bytes, each optionally followed by a tolerance "tol=...".
 # Update them with "check_created_outputs.sh --update".
-# The sizes of the *.sub0.m and *.sub2limit.m files are proportional to the face count of the mesh fitted by
+# The sizes of the *.sub0.* and *.sub2limit.* files are proportional to the face count of the mesh fitted by
 # Subdivfit, whose stochastic optimization reaches different face counts across configurations (up to 22% apart).
-mannequin.recon.m 707265
-mannequin.opt.m 70804
-mannequin.sub0.m 47337 tol=0.35
-mannequin.sub2limit.m 660005 tol=0.35
-mannequin.m 745718
+mannequin.recon.ply 362119
+mannequin.opt.ply 42035
+mannequin.sub0.ply 37839 tol=0.35
+mannequin.sub2limit.ply 475594 tol=0.35
+mannequin.ply 360107
 distcap.recon.m 520136
 distcap.opt.m 69542
 distcap.sub0.m 59972 tol=0.35

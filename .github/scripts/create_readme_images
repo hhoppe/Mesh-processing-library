@@ -60,22 +60,23 @@ row() {
 
 for variant in light dark; do
   if [[ $variant == dark ]]; then
-    suffix=_dark; rgb='36 36 36'; foreground='.85 .85 .85'; viewer_args='-theme dark'
+    # The points are drawn in the foreground color, which is softened from the white of the dark theme (whose
+    # background must then also be given).
+    suffix=_dark; rgb='36 36 36'; points_args=(-back '#242424' -fore '#D9D9D9'); viewer_args='-theme dark'
   else
-    suffix=''; rgb='255 255 255'; foreground='0 0 0'; viewer_args=''
+    suffix=''; rgb='255 255 255'; points_args=(); viewer_args=''
   fi
 
   # Surface reconstruction: points, initial mesh, optimized mesh, fitted subdivision control mesh, and its limit
   # surface.
-  Filtera3d $data/mannequin.pts -diff $foreground 2>/dev/null >"$tmp/mannequin.a3d"
-  render mannequin_points 640x960 "$tmp/mannequin.a3d" -st $data/mannequin.s3d
-  render mannequin_recon 640x960 $results/mannequin.recon.m -st $data/mannequin.s3d -key DmDe
-  render mannequin_subdiv 640x960 $results/mannequin.sub2limit.m -st $data/mannequin.s3d
-  hgap=40 render mannequin_points_wide 640x960 "$tmp/mannequin.a3d" -st $data/mannequin.s3d
-  hgap=40 render mannequin_recon_wide 640x960 $results/mannequin.recon.m -st $data/mannequin.s3d -key DmDe
-  hgap=40 render mannequin_opt_wide 640x960 $results/mannequin.opt.m -st $data/mannequin.s3d -key DmDe
-  hgap=40 render mannequin_sub0_wide 640x960 $results/mannequin.sub0.m -st $data/mannequin.s3d -key DmDe
-  hgap=40 render mannequin_subdiv_wide 640x960 $results/mannequin.sub2limit.m -st $data/mannequin.s3d
+  render mannequin_points 640x960 $data/mannequin.points.ply -st $data/mannequin.s3d "${points_args[@]}"
+  render mannequin_recon 640x960 $results/mannequin.recon.ply -st $data/mannequin.s3d -key DmDe
+  render mannequin_subdiv 640x960 $results/mannequin.sub2limit.ply -st $data/mannequin.s3d
+  hgap=40 render mannequin_points_wide 640x960 $data/mannequin.points.ply -st $data/mannequin.s3d "${points_args[@]}"
+  hgap=40 render mannequin_recon_wide 640x960 $results/mannequin.recon.ply -st $data/mannequin.s3d -key DmDe
+  hgap=40 render mannequin_opt_wide 640x960 $results/mannequin.opt.ply -st $data/mannequin.s3d -key DmDe
+  hgap=40 render mannequin_sub0_wide 640x960 $results/mannequin.sub0.ply -st $data/mannequin.s3d -key DmDe
+  hgap=40 render mannequin_subdiv_wide 640x960 $results/mannequin.sub2limit.ply -st $data/mannequin.s3d
   # Progressive mesh at several levels of detail, each showing its edges.
   for nf in 1500 3000 5000 6000; do
     FilterPM $results/57chevy.pm -nf $nf -outmesh >"$tmp/chevy_$nf.m" 2>/dev/null

@@ -50,7 +50,7 @@ FilterPM demos/data/standingblob.pm -info -nfaces 1000 -outmesh |
 
 ### <a id="prog_Filtermesh"></a>Filtermesh
 
-Processes a mesh (`*.m`).  For example, the command
+Processes a mesh (`*.m`, or a `*.ply` or `*.obj` file).  For example, the command
 ```shell
 FilterPM demos/data/spheretext.pm -nf 2000 -outmesh |
   Filtermesh -angle 35 -silsubdiv -silsubdiv -mark |
@@ -158,7 +158,8 @@ Recon demos/data/curve1.pts -samplingd 0.06 -grid 30 |
 ```
 
 The files of points are text (or binary) A3d streams, in which each point `p x y z` may be preceded by its normal
-`n nx ny nz`; `Recon`, `Meshfit`, and `Subdivfit` also read points from a PLY file (by convention, `*.points.ply`).
+`n nx ny nz`; `Recon`, `Meshfit`, `Polyfit`, and `Subdivfit` also read points directly from a PLY file (by
+convention, `*.points.ply`), with no conversion needed.
 The scripts [`pts_to_ply`](../bin/pts_to_ply) and [`ply_to_pts`](../bin/ply_to_pts) convert an A3d file of points
 (text or binary) into a PLY file, and back, keeping any normals:
 ```shell
@@ -168,8 +169,6 @@ ply_to_pts mechpart.points.ply >mechpart.pts
 The first turns each point (with its normal) into a mesh vertex without faces, which `Filtermesh` writes as a
 binary PLY file; the second prints the vertices of a PLY file (with any normals) in order as an A3d stream of
 points (`Filtermesh -orderedvertexpts`).
-
-(A binary A3d file must first be converted using `Filtera3d -toascii`.)
 
 ### <a id="prog_Meshfit"></a>Meshfit
 
@@ -677,7 +676,8 @@ VideoViewer output_video.mp4
 
 <img src="../.github/images/spheretext.svg" alt="Hidden-line-removed rendering of text on a sphere" align="right" width="240" hspace="12">
 
-The related program **`G3dVec`** shows wireframe hidden-line-removed renderings of `*.a3d` streams and `*.m` meshes.
+The related program **`G3dVec`** shows wireframe hidden-line-removed renderings of `*.a3d` streams, `*.m` meshes,
+and `*.ply` files.
 It can write vector-based figures as SVG or PostScript files (see `demos/view_hidden_line_removed`):
 ```shell
 FilterPM demos/data/spheretext.pm -nf 4000 -outmesh |
@@ -715,14 +715,15 @@ in hindsight that was a poor choice.
 
 ### Stanford PLY (`*.ply`)
 
-The programs that read a mesh (e.g., `Filtermesh`, `MinCycles`, `SphereParam`) also accept a Stanford `*.ply` file
-(ASCII or binary, possibly `*.gz`), recognized by its first line.  Its vertex normals, colors, and uv become the
-attributes `normal`, `rgb`, and `uv`, and its face colors the face attribute `rgb`.
+The programs that read a mesh (e.g., `Filtermesh`, `MeshSimplify`, `MinCycles`, `Meshfit`) also accept a Stanford
+`*.ply` file (ASCII or binary, possibly `*.gz`), recognized by its first line.  Its vertex normals, colors, and uv
+become the attributes `normal`, `rgb`, and `uv`, and its face colors the face attribute `rgb`.
 
-In `Filtermesh`, `Meshfit`, `MinCycles`, `MeshToPm`, and `FilterPM`, the option `-toply` makes the final output on
-stdout a PLY file instead of the mesh (or progressive mesh), e.g.
+In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `MeshToPm`, and `FilterPM`, the option `-toply` makes
+the final output on stdout a PLY file instead of the mesh (or progressive mesh), e.g.
 `MeshToPm mesh.ply -nfaces 10000 -toply >mesh.nf10000.ply`;
-`MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`.
+`MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`, and
+`SphereParam -to ply` writes the mesh with its spherical parameterization as lat-lon uv coordinates.
 Such a file has one PLY vertex per wedge, followed by trailing elements (which other PLY readers can ignore) that
 record the mesh vertices, materials, ids, and other numeric or flag attributes of the wedges, edges, and faces, so
 that reading it reproduces the mesh (other vertex, corner, and edge keys are dropped with a warning).
@@ -730,12 +731,12 @@ Its `comment` header lines record its provenance, like the `#` header lines of a
 
 ### Wavefront OBJ (`*.obj`)
 
-The programs that read a mesh also accept a Wavefront `*.obj` file (possibly `*.gz`), recognized by its first line
-that is neither blank nor a comment.  The result matches that of the former Perl script `obj_to_mesh` (`uv`,
-`normal`, and `rgb` on vertices or corners, `mat` and `groups` on faces, and sharp edges between smoothing groups
-when the file has no normals), except that the material colors of an `mtllib` file are not read.  Conversely,
-`Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj` writes an OBJ file with the vertex normals and uv (as `vn` and `vt`)
-that refers to the material file `mesh.mtl`.
+The programs that read a mesh (except `MeshToPm`) also accept a Wavefront `*.obj` file (possibly `*.gz`), recognized
+by its first line that is neither blank nor a comment.  The result matches that of the former Perl script
+`obj_to_mesh` (`uv`, `normal`, and `rgb` on vertices or corners, `mat` and `groups` on faces, and sharp edges between
+smoothing groups when the file has no normals), except that the material colors of an `mtllib` file are not read.
+Conversely, `Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj` writes an OBJ file with the vertex normals and uv (as
+`vn` and `vt`) that refers to the material file `mesh.mtl`.
 
 ### Geometry stream (`*.a3d`, `*.pts`)
 

@@ -284,7 +284,7 @@ reports the genus of the new mesh, and shows it in an interactive viewer.
 | [`MeshReorder`] | Reorder the faces (and vertices) of a mesh for efficient GPU vertex caching. |
 | [`SphereParam`] | Parameterize a mesh onto the sphere while minimizing stretch. |
 | [`SphereSample`] | Resample a spherically parameterized mesh, to create remeshes and texture images. |
-| [`Filtermesh`] | Process a mesh (`*.m`). |
+| [`Filtermesh`] | Process a mesh (`*.m`, `*.ply`, or `*.obj`). |
 | [`Filterimage`] | Process an image, or assemble images into a grid. |
 | [`Filtervideo`] | Process a video, or assemble videos into a grid. |
 | [`Filtera3d`] | Process a geometry stream of polygons, polylines, and points (`*.a3d`). |
@@ -320,11 +320,12 @@ The directory `bin` also contains scripts:
 `mesh_to_pm` creates a progressive mesh from a mesh (using `MeshSimplify` and `Filterprog`), and
 `pm_simplify` further simplifies the base mesh of a progressive mesh.
 
-The programs read Wavefront `*.obj` and Stanford `*.ply` files directly, and `Filtermesh` writes them
-(`Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj`, `Filtermesh mesh.m -toply >mesh.ply`); see the
-[file formats](progs/README.md#file-formats).
+The programs read Stanford `*.ply` files directly (and, except `MeshToPm`, Wavefront `*.obj` files), and
+`Filtermesh` writes them (`Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj`, `Filtermesh mesh.m -toply >mesh.ply`);
+see the [file formats](progs/README.md#file-formats).
 `Filtermesh points.ply -orderedvertexpts >points.pts` converts the vertices of a `*.ply` file (e.g., a point set)
-into a stream of points (`*.pts`, in the [A3d geometry-stream format](progs/README.md#geometry-stream-a3d-pts)).
+into a stream of points (`*.pts`, in the [A3d geometry-stream format](progs/README.md#geometry-stream-a3d-pts)),
+although `Recon`, `Meshfit`, `Polyfit`, and `Subdivfit` read the points of a `*.ply` file directly.
 
 All programs recognize the argument `--help` (or `-?`) to show their many options.
 See [`progs/README.md`](progs/README.md) for a description of each program with example commands,

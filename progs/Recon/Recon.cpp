@@ -74,10 +74,10 @@ Frame xform_inverse;
 float xform_scale;
 float samplingd_cube;  // Parameter samplingd in the unit cube.
 
-std::optional<PointSpatial> SPp;   // Spatial partition on co_cube.
-std::optional<PointSpatial> SPpc;  // Spatial partition on pcorg_cube.
-std::optional<Graph<int>> gpcpseudo;    // Riemannian on pc centers (based on co).
-std::optional<Graph<int>> gpcpath;      // Path of orientation propagation.
+std::optional<PointSpatial> SPp;      // Spatial partition on co_cube.
+std::optional<PointSpatial> SPpc;     // Spatial partition on pcorg_cube.
+std::optional<Graph<int>> gpcpseudo;  // Riemannian on pc centers (based on co).
+std::optional<Graph<int>> gpcpath;    // Path of orientation propagation.
 
 Map<Mk3d*, unique_ptr<WFile>> g_map_mk3d_wfile;
 

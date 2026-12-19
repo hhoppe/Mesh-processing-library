@@ -358,8 +358,9 @@ struct PlyState {
   unique_ptr<PlyMesh> mesh;  // Its normals are computed in draw() if absent and needed.
 
  private:
-  Array<Vec2<int>> edges;  // Each edge of the faces once, computed when first drawn.
-  bool all_triangles;      // Whether all faces are triangles.
+  Array<Vec2<int>> edges;        // Each edge of the faces once, computed when first drawn.
+  Array<Vec2<int>> sharp_edges;  // The edges of the element "edge" that have the flag "sharp" (by their PLY vertices).
+  bool all_triangles;            // Whether all faces are triangles.
   // OpenGL buffer objects: the vertex attributes, the vertex indices of the triangles, and those of the edges.
   Vec3<unsigned> buffers{0u, 0u, 0u};
   int num_triangle_indices{0};
@@ -5345,6 +5346,9 @@ void PlyState::compute_edges() {
 PlyState::PlyState(unique_ptr<PlyMesh> mesh_) : mesh(std::move(mesh_)) {
   all_triangles = true;
   for_int(i, mesh->num_faces()) all_triangles &= mesh->face(i).num() == 3;
+  for (const PlyMesh::Key& key : mesh->edge_keys)
+    if (key.name == "sharp" && key.dim == 0)
+      for_int(i, mesh->edge_vertices.num()) if (key.values[i]) sharp_edges.push(mesh->edge_vertices[i]);
 }
 
 PlyState::~PlyState() {
@@ -5651,6 +5655,19 @@ void PlyState::draw() {
       draw_from_buffers(false, false);
     else
       draw_edges_immediate();
+    if (sharp_edges.num() && thicksharp) {
+      // Draw the sharp edges again, as GMesh meshes show them; their depths equal those of the edges just drawn.
+      GLint depth_func;
+      glGetIntegerv(GL_DEPTH_FUNC, &depth_func);
+      glDepthFunc(GL_LEQUAL);
+      set_thickness(thicksharp);
+      update_cur_color(pix_sharpedgecolor);
+      glBegin(GL_LINES);
+      for (const Vec2<int>& edge : sharp_edges)
+        for (const int vi : edge) glVertex3fv(mesh->points[vi].data());
+      glEnd();
+      glDepthFunc(depth_func);
+    }
     set_thickness(thicka3d);
   }
 }

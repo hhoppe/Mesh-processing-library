@@ -50,8 +50,11 @@ constexpr float k_Contour_undefined = 1e31f;  // Represents undefined distance, 
 // Protected content in this class just factors functions common to Contour2d, Contour3dMesh, and Contour3d.
 template <int D, typename VertexData = Vec0<int>> class ContourBase {
  public:
-  void set_ostream(std::ostream* os) { _os = os; }  // For summary text output; may be set to nullptr.
-  void set_vertex_tolerance(float tol) {            // If nonzero, do binary search; tol is absolute domain distance.
+  // For summary text output; may be set to nullptr.  For &std::cout, the summary is shown using showdf(), which also
+  // records it in diagnostics_transcript() (e.g., as the comments of a PLY file) and keeps it out of std::cout after
+  // keep_diagnostics_out_of_stdout().
+  void set_ostream(std::ostream* os) { _os = os; }
+  void set_vertex_tolerance(float tol) {  // If nonzero, do binary search; tol is absolute domain distance.
     _vertex_tol = tol;
     _vertex_tol = getenv_float("CONTOUR_VERTEX_TOL", _vertex_tol, true);  // Override.
   }
@@ -70,12 +73,18 @@ template <int D, typename VertexData = Vec0<int>> class ContourBase {
   ~ContourBase() {
     assertx(_queue.empty());
     if (_os) {
-      *_os << sform("%sMarch:\n", g_comment_prefix_string);
-      *_os << sform("%svisited %d cubes (%d were undefined, %d contained nothing)\n",  //
-                    g_comment_prefix_string, _ncvisited, _ncundef, _ncnothing);
-      *_os << sform("%sevaluated %d vertices (%d were zero, %d were undefined)\n",  //
-                    g_comment_prefix_string, _nvevaled, _nvzero, _nvundef);
-      *_os << sform("%sencountered %d tough edges\n", g_comment_prefix_string, _nedegen);
+      const string lines[] = {
+          "March:",
+          sform("visited %d cubes (%d were undefined, %d contained nothing)", _ncvisited, _ncundef, _ncnothing),
+          sform("evaluated %d vertices (%d were zero, %d were undefined)", _nvevaled, _nvzero, _nvundef),
+          sform("encountered %d tough edges", _nedegen),
+      };
+      for (const string& line : lines) {
+        if (_os == &std::cout)
+          showdf("%s\n", line.c_str());
+        else
+          *_os << g_comment_prefix_string << line << "\n";
+      }
     }
   }
   int _gn;

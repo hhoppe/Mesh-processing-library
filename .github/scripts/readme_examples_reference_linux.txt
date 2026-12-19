@@ -9,8 +9,6 @@ a5d28dee_1.png 229.66 64.51 229.66 64.51 229.66 64.51
 0c5a400e_1.png 165.64 94.84 165.69 94.26 170.53 90.65
 # Recon demos/data/distcap.pts -samplingd 0.02 | (screenshot 1)
 8007d0da_1.png 192.30 85.28 192.30 85.28 192.60 85.05
-# Recon demos/data/distcap.pts -samplingd 0.02 -what c | (screenshot 1)
-bfab6ef7_1.png 225.05 63.33 162.32 106.34 148.26 121.30
 # Recon demos/data/distcap.pts -samplingd 0.02 -what m | Filtermesh -toa3d | (screenshot 1)
 4c5a220c_1.png 203.87 71.87 204.55 70.85 203.87 71.87
 # Recon demos/data/curve1.pts -samplingd 0.06 -grid 30 | (screenshot 1)

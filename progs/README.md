@@ -121,25 +121,15 @@ Recon demos/data/distcap.pts -samplingd 0.02 |
   G3dOGL -st demos/data/distcap.s3d -key DmDe
 ```
 - reads the text file of points,
-- reconstructs a triangle mesh assuming a max sample spacing (&delta;+&rho; in paper) of 2% of the bounding volume,
+- reconstructs a triangle mesh assuming a max sample spacing (&delta;+&rho; in paper) of 0.02 (in the units of the
+  points),
 - reports the genus of this initial mesh,
 - removes all connected components with fewer than 100 triangle faces,
-- fills any hole bounded by 30 or fewer mesh edges with refined and faired triangles,
-- reports the genus of the modified mesh,
-- saves it to a file, and
+- fills any hole bounded by 30 or fewer mesh edges with refined and faired triangles, and
 - displays it interactively starting from a specified viewpoint, with flat-shaded faces (<kbd>Dm</kbd>)
   and mesh edges (<kbd>De</kbd>).
 
-To show the progression of the Marching Cubes algorithm,
-```shell
-Recon demos/data/distcap.pts -samplingd 0.02 -what c |
-  Filtera3d -split 30 | G3dOGL -key DCDb -st demos/data/distcap_backside.s3d -terse
-```
-- selects the 'c' (cubes) output stream,
-- forces a frame refresh every 30 polygon primitives, and
-- shows the result without display-list caching (<kbd>DC</kbd>) and without backface culling (<kbd>Db</kbd>).
-
-To show a similar streaming reconstruction of the surface mesh,
+To show the streaming reconstruction of the surface mesh,
 ```shell
 Recon demos/data/distcap.pts -samplingd 0.02 -what m | Filtermesh -toa3d |
   Filtera3d -split 30 |
@@ -159,16 +149,11 @@ Recon demos/data/curve1.pts -samplingd 0.06 -grid 30 |
 
 The files of points are text (or binary) A3d streams, in which each point `p x y z` may be preceded by its normal
 `n nx ny nz`; `Recon`, `Meshfit`, `Polyfit`, and `Subdivfit` also read points directly from a PLY file (by
-convention, `*.points.ply`), with no conversion needed.
-The scripts [`pts_to_ply`](../bin/pts_to_ply) and [`ply_to_pts`](../bin/ply_to_pts) convert an A3d file of points
-(text or binary) into a PLY file, and back, keeping any normals:
+convention, `*.points.ply`).
+This command writes the reconstructed mesh as a PLY file:
 ```shell
-pts_to_ply demos/recon/mechpart.pts >mechpart.points.ply
-ply_to_pts mechpart.points.ply >mechpart.pts
+Recon demos/data/mannequin.points.ply -samplingd 5.5 -toply >mannequin.recon.ply
 ```
-The first turns each point (with its normal) into a mesh vertex without faces, which `Filtermesh` writes as a
-binary PLY file; the second prints the vertices of a PLY file (with any normals) in order as an A3d stream of
-points (`Filtermesh -orderedvertexpts`).
 
 ### <a id="prog_Meshfit"></a>Meshfit
 
@@ -316,9 +301,10 @@ When simplifying without recording a progressive mesh (with `-toply` or `-presim
 the accuracy by placing each merged vertex at the position that minimizes the quadric and by fitting its normals
 (unless `-fit 0` is given; `-minaps` and `-strict_sharp 2` also disable it), for example:
 ```shell
-MeshToPm demos/data/bunny.orig.m -nfaces 5000 -toply >bunny.nf5000.ply
+MeshToPm demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -toply >nefertiti.nf20000.ply
 ```
-The result is similar to that of `MeshSimplify demos/data/bunny.orig.m -nfaces 5000 -minqem -fit_normals 1 -simplify`
+The result is similar to that of
+`MeshSimplify demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -minqem -fit_normals 1 -simplify`
 but is computed 2 to 3 times faster.
 Rather than a number of faces, one can specify a desired accuracy, e.g., `-maxqemdist 1e-4`, which stops when the rms
 distance from the original mesh (as a fraction of the diagonal of its bounding box) reaches approximately that value.

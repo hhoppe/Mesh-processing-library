@@ -362,17 +362,49 @@ template <typename T, int n1> [[nodiscard]] constexpr Vec<T, n1> concat(const Ve
 
 //----------------------------------------------------------------------------
 
+namespace details {
+
+// Returns Vec<T, n>(func(0), ..., func(n - 1)); for small n a pack expansion, because MSVC does not unroll the loop.
+template <typename T, int n, typename Func> [[nodiscard]] constexpr Vec<T, n> vec_from(const Func& func) {
+  if constexpr (n >= 1 && n <= 4) {
+    return [&]<size_t... Is>(std::index_sequence<Is...>) {
+      return Vec<T, n>(static_cast<T>(func(int{Is}))...);
+    }(std::make_index_sequence<n>{});
+  } else {
+    Vec<T, n> g;
+    for_int(i, n) g[i] = func(i);
+    return g;
+  }
+}
+
+}  // namespace details
+
 template <Numeric T, int n> [[nodiscard]] constexpr T dot(const Vec<T, n>& v1, const Vec<T, n>& v2) {
-  T sum{};
-  for_int(i, n) sum += v1[i] * v2[i];
-  return sum;
+  if constexpr (n >= 1 && n <= 4) {  // A pack expansion, because MSVC does not unroll the loop.
+    return [&]<size_t... Is>(std::index_sequence<Is...>) {
+      return (T{} + ... + (v1[int{Is}] * v2[int{Is}]));
+    }(std::make_index_sequence<n>{});
+  } else {
+    T sum{};
+    for_int(i, n) sum += v1[i] * v2[i];
+    return sum;
+  }
 }
 
 template <Numeric T, int n> [[nodiscard]] constexpr T mag2(const Vec<T, n>& vec) { return dot(vec, vec); }
 template <std::floating_point T, int n> [[nodiscard]] constexpr T mag(const Vec<T, n>& vec) { return sqrt(mag2(vec)); }
 
 template <Numeric T, int n> [[nodiscard]] constexpr T dist2(const Vec<T, n>& v1, const Vec<T, n>& v2) {
-  return mag2(v1 - v2);
+  if constexpr (n >= 1 && n <= 4) {
+    // Unlike mag2(v1 - v2), always inlined and unrolled by MSVC; the differences come first, which clang compiles
+    // to scalar fused multiply-adds rather than slower partial vectorization.
+    return [&]<size_t... Is>(std::index_sequence<Is...>) {
+      const T d[n] = {(v1[int{Is}] - v2[int{Is}])...};
+      return (T{} + ... + (d[Is] * d[Is]));
+    }(std::make_index_sequence<n>{});
+  } else {
+    return mag2(v1 - v2);
+  }
 }
 template <std::floating_point T, int n> [[nodiscard]] constexpr T dist(const Vec<T, n>& v1, const Vec<T, n>& v2) {
   return sqrt(dist2(v1, v2));
@@ -600,26 +632,46 @@ template <typename T, int n> inline constexpr int vec_depth_v<Vec<T, n>> = 1 + v
 #define HH_VEC_LESS_NESTED (vec_depth_v<U> < vec_depth_v<G> && (IsVec<U> || !std::is_class_v<U>))
 // clang-format off
 
+// For small n, the operations use pack expansions, because MSVC does not unroll the loops; the compound ones fold
+//  directly, as MSVC optimizes a lambda with side effects poorly.
 #define HH_OPERATIONS(OP) \
   TTU [[nodiscard]] constexpr G operator OP(const G& g1, const U& v)       \
       requires(HH_VEC_LESS_NESTED && requires(T t, U u) { t OP u; }) {     \
-    G g; F { g[i] = g1[i] OP v; } return g;                                \
+    return details::vec_from<T, n>([&](int i) { return g1[i] OP v; });     \
   }                                                                        \
   TTU [[nodiscard]] constexpr G operator OP(const U& v, const G& g1)       \
       requires(HH_VEC_LESS_NESTED && requires(T t, U u) { u OP t; }) {     \
-    G g; F { g[i] = v OP g1[i]; } return g;                                \
+    return details::vec_from<T, n>([&](int i) { return v OP g1[i]; });     \
   }                                                                        \
   TTU constexpr G& operator OP##=(G& g1, const U& v)                       \
       requires(HH_VEC_LESS_NESTED && requires(T t, U u) { t OP##= u; }) {  \
-    F { g1[i] OP##= v; } return g1;                                        \
+    if constexpr (n >= 1 && n <= 4) {                                      \
+      [&]<size_t... Is>(std::index_sequence<Is...>) {                      \
+        ((g1[int{Is}] OP##= v), ...);                                      \
+      }(std::make_index_sequence<n>{});                                    \
+    } else {                                                               \
+      F { g1[i] OP##= v; }                                                 \
+    }                                                                      \
+    return g1;                                                             \
   }                                                                        \
-  TTC G operator OP(const G& g1, const G& g2) { G g; F { g[i] = g1[i] OP g2[i]; } return g; } \
-  TTA G& operator OP##=(G& g1, const G& g2) { F { g1[i] OP##= g2[i]; } return g1; } \
+  TTC G operator OP(const G& g1, const G& g2) {                            \
+    return details::vec_from<T, n>([&](int i) { return g1[i] OP g2[i]; }); \
+  }                                                                        \
+  TTA G& operator OP##=(G& g1, const G& g2) {                              \
+    if constexpr (n >= 1 && n <= 4) {                                      \
+      [&]<size_t... Is>(std::index_sequence<Is...>) {                      \
+        ((g1[int{Is}] OP##= g2[int{Is}]), ...);                            \
+      }(std::make_index_sequence<n>{});                                    \
+    } else {                                                               \
+      F { g1[i] OP##= g2[i]; }                                             \
+    }                                                                      \
+    return g1;                                                             \
+  }                                                                        \
   HH_EAT_SEMICOLON
 
 HH_OPERATIONS(+); HH_OPERATIONS(-); HH_OPERATIONS(*); HH_OPERATIONS(/); HH_OPERATIONS(%);
 
-TTC G operator-(const G& g1) { G g; F { g[i] = -g1[i]; } return g; }
+TTC G operator-(const G& g1) { return details::vec_from<T, n>([&](int i) { return -g1[i]; }); }
 
 TTC G min(const G& g1, const G& g2) { G g; F { g[i] = min(g1[i], g2[i]); } return g; }
 TTC G max(const G& g1, const G& g2) { G g; F { g[i] = max(g1[i], g2[i]); } return g; }

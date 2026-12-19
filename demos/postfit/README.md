@@ -163,12 +163,12 @@ The refitted mesh is uniformly dense, with many more faces than its smooth surfa
 We simplify it until its estimated rms distance from the refitted mesh reaches 6e-5 of the bounding box diagonal:
 ```bash
 MeshToPm nefertiti.postfit.ply -fit 1 -maxqemdist 6e-5 -toply >nefertiti.simplified.ply
-G3dOGL nefertiti.simplified.ply -st nefertiti.s3d -key Db
+g3d_cmp nefertiti.{postfit,simplified}.ply -st nefertiti.s3d -key DbDmDe  # 'De' shows the edges.
 ```
 
 | Postfit | Simplified |
 | --- | --- |
-| [<img src="images/nefertiti.postfit.jpg" width="300" alt="nefertiti postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.postfit.png) | [<img src="images/nefertiti.simplified.jpg" width="300" alt="nefertiti simplified">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.simplified.png) |
+| [<img src="images/nefertiti.postfit.edges.jpg" width="300" alt="nefertiti postfit, bottom third with edges">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.postfit.png) | [<img src="images/nefertiti.simplified.edges.jpg" width="300" alt="nefertiti simplified, bottom third with edges">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.simplified.png) |
 | 453,336 faces | **24,008 faces** (5.3%) |
 | distance 65.4 dB; normals 22.0 dB; SSIM 0.890 | distance 65.3 dB; normals 22.0 dB; SSIM 0.888 |
 

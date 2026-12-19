@@ -13,6 +13,8 @@ outputs):
   truth);
 - nefertiti.Y.mesh.jpg: the meshes before and after the initial simplification, from a very close
   view (also written as results_dir/nefertiti.Y.mesh.png);
+- nefertiti.Y.edges.jpg: the close-up nefertiti.Y.jpg, with its bottom third taken from a rendering
+  that also shows the edges of the mesh (written as results_dir/nefertiti.Y.edges.png);
 - torso.postfit_vW.jpg: the torso refitted with "-vspring W" (also written as
   results_dir/torso.postfit_vW.png and .ply).
 The executables Meshfit and G3dOGL of this library must be in the PATH.
@@ -46,6 +48,7 @@ DETAIL = {
     'torso': (700, 540, 380),
 }
 TORSO_CROP = '.308,.15,.55,.47'  # As in run_postfit_all.sh.
+NEFERTITI_CROP = '.39,.38,.735,.75'  # As in run_postfit_all.sh.
 
 
 def save(image, path):
@@ -54,6 +57,11 @@ def save(image, path):
 
 def reduce(image, height):
   return image.resize((round(image.width * height / image.height), height), PIL.Image.LANCZOS)
+
+
+def read_crop(path, rect):
+  """Returns the part of an image file within the rectangle "x0,y0,x1,y1" (in fractions)."""
+  return postfit_tools.crop_box(np.asarray(PIL.Image.open(path).convert('RGB')), rect).copy()
 
 
 def content_box(image, margin=6):
@@ -114,6 +122,14 @@ def main():
       render(mesh, view, png, '1000x1000', 'DmDe')  # Flat shading, with the edges.
       image = PIL.Image.open(png).convert('RGB')
       save(image.crop((0, 400, 1000, 1000)).resize((800, 480), PIL.Image.LANCZOS), out)
+    elif kind.endswith('.edges'):
+      base, png = results / f'{model}.{kind[:-6]}', results / f'{name}.png'
+      render(f'{base}.ply', data / f'{model}.s3d', png, '2000x2000', 'DbDmDe')
+      # The top two thirds without the edges, and the bottom third with them.
+      image, edges = read_crop(f'{base}.png', NEFERTITI_CROP), read_crop(png, NEFERTITI_CROP)
+      y = len(image) * 2 // 3
+      image[y:] = edges[y:]
+      save(PIL.Image.fromarray(image), out)
     elif match := re.fullmatch(r'postfit_v(\d+)', kind):
       base = results / name
       with open(f'{base}.ply', 'wb') as f, open(f'{base}.log', 'wb') as log:

@@ -40,6 +40,8 @@ void add_extra(int n) {
 bool opened = false;
 int total_gons = 0, total_lines = 0, total_points = 0;
 int total_vertices = 0, total_faces = 0;
+int ply_faces = 0, ply_points = 0;
+int pm_base_nfaces = 0, pm_full_nfaces = 0;
 
 void open_if_closed() {
   if (opened) return;
@@ -47,6 +49,8 @@ void open_if_closed() {
   opened = true;
   total_gons = total_lines = total_points = 0;
   total_vertices = total_faces = 0;
+  ply_faces = ply_points = 0;
+  pm_base_nfaces = pm_full_nfaces = 0;
   g_obs.last = max(g_obs.last, robn);
   g_obs[robn].update();
   HB::open_segment(robn);
@@ -137,7 +141,9 @@ bool buffer_has_line(const RBuffer& buf, std::string_view s) {
 }
 
 // Enter the bounding box of a progressive mesh into the current object, and report its size.
-void enter_pmesh_info(const PMeshInfo& info) {
+void enter_pmesh_info(const PMeshInfo& info, int base_nfaces) {
+  pm_base_nfaces = base_nfaces;
+  pm_full_nfaces = info._full_nfaces;
   const Bbox<float, 3>& bbox = info._full_bbox;
   for_int(i, 2) for_int(j, 2) for_int(k, 2) g_obs[robn].enter_point(Point(bbox[i, 0], bbox[j, 1], bbox[k, 2]));
   if (!terse)
@@ -153,7 +159,7 @@ void read_pmesh(RBuffer& buf) {
     std::istream is(&streambuf);
     pmesh->read(is);
   }
-  enter_pmesh_info(pmesh->_info);
+  enter_pmesh_info(pmesh->_info, pmesh->_base_mesh._faces.num());
   HB::segment_add_pmesh(std::move(pmesh));
 }
 
@@ -163,7 +169,8 @@ void read_pmesh_file_lazily() {
   g_obs[robn].clear();
   HB::clear_segment(robn);
   open_if_closed();
-  enter_pmesh_info(HB::segment_add_pmesh_file(make_unique<RFile>(filename)));
+  const auto [info, base_nfaces] = HB::segment_add_pmesh_file(make_unique<RFile>(filename));
+  enter_pmesh_info(info, base_nfaces);
   CloseIfOpen();
 }
 
@@ -179,6 +186,8 @@ void read_ply_mesh(RBuffer& buf) {
   if (ply_mesh->points.empty()) Warning("ply: no vertices");  // (Without faces, it is shown as a point set.)
   assertx(!(ply_mesh->uvs.num() && ply_mesh->corner_uvs.num()));
   for (const Point& p : ply_mesh->points) g_obs[robn].enter_point(p);
+  ply_faces = ply_mesh->num_faces();
+  ply_points = ply_mesh->points.num();
   if (!terse)
     showf("G3d: (%d) File:%s  ply v=%d f=%d\n", robn, filename.c_str(), ply_mesh->points.num(), ply_mesh->num_faces());
   HB::segment_add_ply(std::move(ply_mesh));
@@ -325,6 +334,40 @@ void read_file(int fd, bool during_init) {
   CloseIfOpen();
 }
 
+// The count n, abbreviated if it is large (e.g., "950", "1.0k", "69k", "1.2M", "25M", or "1.1G").
+string count_string(int n) {
+  const double v = n;
+  if (n > 950'000'000) return sform("%.1fG", v / 1e9);
+  if (n > 19'500'000) return sform("%.0fM", v / 1e6);
+  if (n > 950'000) return sform("%.1fM", v / 1e6);
+  if (n > 19'500) return sform("%.0fk", v / 1e3);
+  if (n > 950) return sform("%.1fk", v / 1e3);
+  return sform("%d", n);
+}
+
+// Describe the contents of the segment just read, e.g. "1.2M faces" or "[500, 69k] faces".
+string segment_summary() {
+  Array<string> parts;
+  const auto add = [&](int n, const char* singular, const char* plural) {
+    if (n) parts.push(count_string(n) + " " + (n == 1 ? singular : plural));
+  };
+  if (pm_full_nfaces) parts.push("[" + count_string(pm_base_nfaces) + ", " + count_string(pm_full_nfaces) + "] faces");
+  int nfaces = ply_faces, nvertices = 0;
+  if (total_vertices + total_faces) {
+    const GMesh& mesh = *g_obs[robn].get_mesh();
+    nfaces += mesh.num_faces();
+    if (!mesh.num_faces()) nvertices = mesh.num_vertices();
+  }
+  add(nfaces, "face", "faces");
+  add(nvertices, "vertex", "vertices");
+  add(total_gons, "polygon", "polygons");
+  add(total_lines, "line", "lines");
+  add(total_points + (ply_faces ? 0 : ply_points), "point", "points");
+  string s;
+  for (const string& part : parts) s += (s == "" ? "" : ", ") + part;
+  return s;
+}
+
 }  // namespace
 
 void CloseIfOpen() {
@@ -332,6 +375,8 @@ void CloseIfOpen() {
   opened = false;
   HB::close_segment();
   g_obs[robn].update_stats();
+  g_obs[robn].set_summary(segment_summary());
+  UpdateWindowTitle();
   if (!terse) {
     const string s = sform("G3d: (%d) File:%s", robn, filename.c_str());
     if (total_gons + total_lines + total_points)
@@ -371,6 +416,7 @@ void ReadFiles(bool during_init) {
     robn++;
   }
   filename = "-";
+  UpdateWindowTitle();
 }
 
 void ReadInput(bool during_init) {

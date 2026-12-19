@@ -160,7 +160,7 @@ void update_lod() {
   get_lod(flevel, g_obs.last, obi, finterp);
   for (int i = g_obs.first; i <= g_obs.last; i++) g_obs[i].set_vis(i == obi);
   cob = obi;
-  HB::set_current_object(cob);
+  CurrentObjectChanged();
   for (int i = 0; i <= g_obs.last; i++) g_obs[i].update();
   HB::segment_morph_mesh(obi, finterp);
 }
@@ -802,7 +802,7 @@ void Draw() {
         }
       }
       g_obs[cob].set_vis(true);
-      HB::set_current_object(cob);
+      CurrentObjectChanged();
     }
     HB::redraw_later();
   }

@@ -78,6 +78,9 @@ float lod_level = 1.f;  // Used to be default 0.f.
 float override_frametime = 0.f;
 Point rec_point;
 std::optional<ObjectPoint> explicit_pivot;
+namespace {
+string g_title;  // If nonempty, the window title given by -title.
+}  // namespace
 
 Point ObjectPoint::world() const { return p * g_obs[obn].t(); }
 
@@ -88,6 +91,7 @@ const FlagMask mflag_ok = Mesh::allocate_flag();
 void object::clear() {
   _def = false;
   for_int(c, 3) _stat_coord[c].zero();
+  _summary = "";
   if (_mesh) {
     _mesh = nullptr;
     HB::segment_attach_mesh(_obn, nullptr);
@@ -163,9 +167,42 @@ void objects::copy(int obf, int obt) {
   for_int(c, 3) _ob[obt]._stat_coord[c].add(_ob[obf]._stat_coord[c]);
   _ob[obt].update_stats();
   _ob[obt]._def = true;
+  _ob[obt]._summary = _ob[obf]._summary;
 }
 
 objects g_obs;
+
+void CurrentObjectChanged() {
+  HB::set_current_object(cob);
+  UpdateWindowTitle();
+}
+
+void UpdateWindowTitle() {
+  static string current_title = "\x01";  // Never a valid title, so that the first call sets the title.
+  string s = g_title;
+  if (s == "") {
+    // Describe cob, or else (e.g., for the eye object) the first object that has a description.
+    int obn = cob;
+    const auto has_description = [](int i) { return g_obs[i].filename() != "" || g_obs[i].summary() != ""; };
+    if (!has_description(obn))
+      for (int i = max(g_obs.first, 1); i <= g_obs.last; i++)
+        if (has_description(i)) {
+          obn = i;
+          break;
+        }
+    if (has_description(obn)) {
+      const string& filename = g_obs[obn].filename();
+      s = filename == "" || filename == "-"       ? "<stdin>"
+          : is_pipe(filename) || is_url(filename) ? filename
+                                                  : get_path_tail(filename);
+      if (s.size() > 80) s = s.substr(0, 77) + "...";
+      if (g_obs[obn].summary() != "") s += " (" + g_obs[obn].summary() + ")";
+    }
+  }
+  if (s == current_title) return;
+  current_title = s;
+  HB::set_window_title(s);
+}
 
 // A hook from HB.
 void UpdateOb1Bbox(const Bbox<float, 3>& bbox) {
@@ -327,8 +364,8 @@ int main(int argc, const char** argv) {
   float hither = -1.f, yonder = -1.f;
   bool eyeob = false;
   string statefilename;
-  string title;
   ParseArgs args(aargs);
+  string& title = g_title;
   HH_ARGSP(title, "name : set window title bar");
   HH_ARGSP(hither, "f : set hither plane distance");
   HH_ARGSP(yonder, "f : set yonder plane distance");
@@ -399,12 +436,6 @@ int main(int argc, const char** argv) {
   } else if (input) {
     ReadInput(true);
   }
-  // For command "PMview parasauru.pm -key Dt -st parasaur", window title ("parasaur") is poor choice;
-  //  it occurs because PMview passes name through -st, which is overridden.?
-  {
-    const string filenametail = get_path_tail(g_filename);
-    HB::set_window_title(title != "" ? title : sform("G3D %.80s", filenametail.c_str()));
-  }
   // Always jump to a good viewpoint.
   if (keystring.contains('j') || statefile == "none") {
     // Do nothing.
@@ -413,7 +444,7 @@ int main(int argc, const char** argv) {
   } else if (!keystring.contains('j')) {
     keystring += 'j';
   }
-  HB::set_current_object(cob);
+  CurrentObjectChanged();
   stamp_timeline("hb_open");
   HB::open();
   if (k_fast_exit) hh_clean_up(), exit_immediately(0);  // Skip destruction of Pool data, etc.

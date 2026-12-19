@@ -152,6 +152,9 @@ class object {
   // The command-line file that defined the object, or "".
   [[nodiscard]] const string& filename() const { return _filename; }
   void set_filename(string filename) { _filename = std::move(filename); }
+  // A description of the object's contents for the window title, such as "1.2M faces", or "".
+  [[nodiscard]] const string& summary() const { return _summary; }
+  void set_summary(string summary) { _summary = std::move(summary); }
 
  private:
   friend class objects;
@@ -166,6 +169,7 @@ class object {
   Vec3<Stat> _stat_coord;    // Statistics on each coordinate.
   unique_ptr<GMesh> _mesh;
   string _filename;
+  string _summary;
 };
 
 class objects {
@@ -188,6 +192,8 @@ void ExpandStateFilename();
 [[nodiscard]] string object_statefile(int obn);
 void UpdateOb1Bbox(const Bbox<float, 3>& bbox);
 void UpdateOb1Points(CArrayView<Point> points);
+void CurrentObjectChanged();  // Call after changing cob.
+void UpdateWindowTitle();     // Describe the file of cob in the window title.
 
 // G3devent
 bool KeyPressed(const string& s);

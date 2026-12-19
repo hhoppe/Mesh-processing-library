@@ -2830,7 +2830,7 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   return true;
 }
 
-void HB::set_window_title(string s) { hw.set_window_title(std::move(s)); }
+void HB::set_window_title(string s) { hw.set_window_title(s == "" ? "G3dOGL" : s + " - G3dOGL"); }
 
 void HB::before_window(void (*pfbefore)()) { hw._fbefore_window = pfbefore; }
 
@@ -3262,9 +3262,10 @@ void set_pms(unique_ptr<PmState> pms) {
 
 void HB::segment_add_pmesh(unique_ptr<PMesh> pmesh) { set_pms(make_unique<PmState>(std::move(pmesh))); }
 
-PMeshInfo HB::segment_add_pmesh_file(unique_ptr<RFile> file) {
+std::pair<PMeshInfo, int> HB::segment_add_pmesh_file(unique_ptr<RFile> file) {
   set_pms(make_unique<PmState>(std::move(file)));
-  return g_xobs.opened()._pms->pmesh->_info;
+  const PMesh& pmesh = *g_xobs.opened()._pms->pmesh;
+  return {pmesh._info, pmesh._base_mesh._faces.num()};
 }
 
 void HB::segment_add_ply(unique_ptr<PlyMesh> ply_mesh) {

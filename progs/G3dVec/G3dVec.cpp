@@ -1017,7 +1017,7 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   return true;
 }
 
-void HB::set_window_title(string s) { hw.set_window_title(std::move(s)); }
+void HB::set_window_title(string s) { hw.set_window_title(s == "" ? "G3dVec" : s + " - G3dVec"); }
 
 void HB::before_window(void (*pfbefore)()) { hw._fbefore_window = pfbefore; }
 
@@ -1277,12 +1277,12 @@ void HB::segment_add_pmesh(unique_ptr<PMesh> pmesh) {
   }
 }
 
-PMeshInfo HB::segment_add_pmesh_file(unique_ptr<RFile> file) {
+std::pair<PMeshInfo, int> HB::segment_add_pmesh_file(unique_ptr<RFile> file) {
   auto pmesh = make_unique<PMesh>();
   pmesh->read((*file)());
-  const PMeshInfo info = pmesh->_info;
+  std::pair<PMeshInfo, int> result{pmesh->_info, pmesh->_base_mesh._faces.num()};
   segment_add_pmesh(std::move(pmesh));
-  return info;
+  return result;
 }
 
 void HB::segment_add_ply(unique_ptr<PlyMesh> ply_mesh) {

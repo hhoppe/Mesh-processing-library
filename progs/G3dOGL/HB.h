@@ -28,8 +28,10 @@ bool init(Array<string>& aargs,
           void (*pfbutp)(int butnum, bool pressed, bool shift, const Vec2<float>& yx), void (*pfwheel)(float v),
           void (*pfdraw)());
 
-// Call after init() and before open():
+// Call after init(); the program name is appended to s (which may be "").
 void set_window_title(string s);
+
+// Call after init() and before open():
 void before_window(void (*pfbefore)());  // Call before open().
 void open();
 
@@ -75,8 +77,9 @@ void clear_segment(int segn);
 void open_segment(int segn);
 void segment_add_object(const A3dElem& el);
 void segment_add_pmesh(unique_ptr<PMesh> pmesh);  // A progressive mesh, shown at a level of detail.
-// A progressive mesh file, whose vsplits may be read lazily (as its level of detail increases); returns its header.
-PMeshInfo segment_add_pmesh_file(unique_ptr<RFile> file);
+// A progressive mesh file, whose vsplits may be read lazily (as its level of detail increases); returns its header
+//  and the number of faces of its base mesh.
+std::pair<PMeshInfo, int> segment_add_pmesh_file(unique_ptr<RFile> file);
 void segment_add_ply(unique_ptr<PlyMesh> ply_mesh);  // A polygon mesh or point set read from a PLY file.
 void close_segment();
 void segment_attach_mesh(int segn, GMesh* mesh);

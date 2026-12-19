@@ -77,7 +77,7 @@ bool ob_prev() {
     g_obs[cob].set_vis(false);
     --cob;
     g_obs[cob].set_vis(true);
-    HB::set_current_object(cob);
+    CurrentObjectChanged();
   }
   for (int i = 0; i <= g_obs.last; i++) g_obs[i].update();
   return true;
@@ -92,7 +92,7 @@ bool ob_next() {
     g_obs[cob].set_vis(false);
     cob++;
     g_obs[cob].set_vis(true);
-    HB::set_current_object(cob);
+    CurrentObjectChanged();
   }
   for (int i = 0; i <= g_obs.last; i++) g_obs[i].update();
   return true;
@@ -117,7 +117,7 @@ void all_reset() {
   for (int i = 0; i <= g_obs.last; i++) g_obs[i].tm() = Frame::identity();
   tview = Frame::identity();
   cob = 1;
-  HB::set_current_object(cob);
+  CurrentObjectChanged();
   zoom = 1.f;
   object_mode = true;
   eye_move = true;
@@ -979,12 +979,12 @@ bool KeyPressed(const string& ps) {
       break;
     case 'N' - 64:  // C-n.
       cob += 1;
-      HB::set_current_object(cob);
+      CurrentObjectChanged();
       HB::redraw_now();
       break;
     case 'P' - 64:  // C-p.
       cob = max(cob - 1, 0);
-      HB::set_current_object(cob);
+      CurrentObjectChanged();
       HB::redraw_now();
       break;
     case 'D':
@@ -1047,7 +1047,7 @@ bool KeyPressed(const string& ps) {
       } else if (lastch == 'a') {
         thisch = 'a';
         cob = clamp(ch - '0', 0, g_obs.last);
-        HB::set_current_object(cob);
+        CurrentObjectChanged();
         for_intL(ob, g_obs.first, g_obs.last + 1) {
           g_obs[ob].set_vis(ob == cob);
           g_obs[ob].update();
@@ -1055,7 +1055,7 @@ bool KeyPressed(const string& ps) {
         HB::redraw_now();
       } else {
         cob = clamp(ch - '0', 0, g_obs.last);
-        HB::set_current_object(cob);
+        CurrentObjectChanged();
       }
       HB::redraw_now();
   }

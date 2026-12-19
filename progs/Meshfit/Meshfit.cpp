@@ -1243,7 +1243,7 @@ void FlatFgfit::finish() const {
 }
 
 // Test using:
-// Meshfit -mf demos/results/mannequin.opt.m -fi demos/data/mannequin.pts -spr 1e-2 -verb 3 -fgfit 60 >~/tmp/mannequin.fgfit.m && g3d_cmp demos/results/mannequin.opt.m ~/tmp/mannequin.fgfit.m -key DmDe
+// Meshfit -mf demos/results/mannequin.opt.ply -fi demos/data/mannequin.points.ply -spr 1e-2 -verb 3 -fgfit 60 >~/tmp/mannequin.fgfit.m && g3d_cmp demos/results/mannequin.opt.ply ~/tmp/mannequin.fgfit.m -key DmDe
 void do_fgfit(Args& args) {
   // Improve fit for constant simplicial complex.
   perhaps_initialize();
@@ -2321,8 +2321,8 @@ void do_zippysimplify() {
 int main(int argc, const char** argv) {
   keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-toply");
   ParseArgs args(argc, argv);
-  HH_ARGSD(mfilename, "file.m : initial mesh (can be '-')");
-  HH_ARGSD(filename, "file.pts : point data (can be '-')");
+  HH_ARGSD(mfilename, "file.{m,ply} : initial mesh (can be '-')");
+  HH_ARGSD(filename, "file.{pts,ply} : point data (can be '-')");
   HH_ARGSP(crep, "v : set representation energy");
   HH_ARGSD(reconstruct, ": apply surface reconstruction schedule");
   HH_ARGSD(simplify, ": apply mesh simplification schedule");

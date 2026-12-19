@@ -16,6 +16,7 @@
 #include "libHh/MeshSearch.h"
 #include "libHh/NonlinearOptimization.h"
 #include "libHh/Parallel.h"
+#include "libHh/Ply.h"
 #include "libHh/PointsInput.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
@@ -53,6 +54,7 @@ float xformsize = .8f;
 bool markcuts = false;
 bool outn = false;
 bool nooutput = false;
+bool toply = false;
 bool ecol = false;
 bool gecol = false;
 bool esha = false;
@@ -396,7 +398,7 @@ void do_gfit(Args& args) {
 HH_SAC_ALLOCATE_FUNC(Mesh::MVertex, Vector, v_grad);
 
 // Test using:
-// Filtermesh demos/results/mannequin.opt.m -angle 40 -mark | Subdivfit -mf - -fi demos/data/mannequin.pts -verb 3 -fgfit 60 >~/tmp/mannequin.fgfit.m && g3d_cmp demos/results/mannequin.sub0.m ~/tmp/mannequin.fgfit.m -key DmDe
+// Filtermesh demos/results/mannequin.opt.ply -angle 40 -mark | Subdivfit -mf - -fi demos/data/mannequin.points.ply -verb 3 -fgfit 60 >~/tmp/mannequin.fgfit.m && g3d_cmp demos/results/mannequin.sub0.ply ~/tmp/mannequin.fgfit.m -key DmDe
 // Line searches no longer fail now that each trial starts from the last accepted projections.  On 20 surface
 // reconstructions (Nov 2026), -reconstruct using fgfit instead of gfit gave the same final energy, within noise.
 void do_fgfit(Args& args) {
@@ -1622,6 +1624,15 @@ void do_reconstruct() {
   }
 }
 
+// Write the final mesh on stdout, as a PLY file if -toply.
+void write_mesh(GMesh& m) {
+  mark_mesh(m);
+  if (toply)
+    write_ply(std::cout, m.to_ply());
+  else
+    m.write(std::cout);
+}
+
 void do_outmesh(Args& args) {
   WFile fi(args.get_filename());
   mark_mesh(gmesh);
@@ -1631,9 +1642,10 @@ void do_outmesh(Args& args) {
 }  // namespace
 
 int main(int argc, const char** argv) {
+  keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-toply");
   ParseArgs args(argc, argv);
-  HH_ARGSD(mfilename, "file.m : read initial mesh (can be '-')");
-  HH_ARGSD(filename, "file.pts : read point data (can be '-')");
+  HH_ARGSD(mfilename, "file.{m,ply} : read initial mesh (can be '-')");
+  HH_ARGSD(filename, "file.{pts,ply} : read point data (can be '-')");
   HH_ARGSP(verb, "i : set verbosity level");
   HH_ARGSF(outn, ": at end, write meshn instead of mesh0");
   HH_ARGSC("", ":");
@@ -1659,6 +1671,7 @@ int main(int argc, const char** argv) {
   HH_ARGSC("", ":");
   HH_ARGSD(outmesh, "file.m : output current mesh0 to file");
   HH_ARGSF(nooutput, ": do not print final mesh0");
+  args.f("-toply[", toply, ": output the final mesh as ply");
   HH_ARGSC("", ":");
   HH_ARGSP(feshaasym, "f : set drss threshold (fraction of crep)");
   HH_ARGSP(feswaasym, "f : set drss threshold (fraction of crep)");
@@ -1688,18 +1701,11 @@ int main(int argc, const char** argv) {
     smesh.update_vertex_positions();
     timer.terminate();
     hh_clean_up();
-    if (!nooutput) {
-      GMesh& m = smesh.mesh();
-      mark_mesh(m);
-      m.write(std::cout);
-    }
+    if (!nooutput) write_mesh(smesh.mesh());
   } else {
     timer.terminate();
     hh_clean_up();
-    if (!nooutput) {
-      mark_mesh(gmesh);
-      gmesh.write(std::cout);
-    }
+    if (!nooutput) write_mesh(gmesh);
   }
   if (wf_record) {
     gmesh.record_changes(nullptr);

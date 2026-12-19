@@ -34,6 +34,7 @@
 #include "libHh/MeshOp.h"
 #include "libHh/Mk3d.h"
 #include "libHh/Mklib.h"
+#include "libHh/Ply.h"
 #include "libHh/PointSpatial.h"
 #include "libHh/PointsInput.h"
 #include "libHh/Polygon.h"
@@ -51,6 +52,7 @@ namespace {
 string rootname;
 string filename = "-";  // Input points; "-" is stdin.
 string what = "m";
+bool toply = false;
 float samplingd = 0.f;
 int gridsize = 0;
 
@@ -751,10 +753,12 @@ void process() {
 }  // namespace
 
 int main(int argc, const char** argv) {
+  keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-toply");
   ParseArgs args(argc, argv);
-  HH_ARGSC("An 'a3d stream' of points is read from stdin or first arg.  Subsequent options are:");
+  HH_ARGSC("Points (an a3d stream or a PLY file) are read from stdin or first arg.  Subsequent options are:");
   HH_ARGSP(rootname, "string : for multiple `what` options: write rootname.X.a3d");
   HH_ARGSP(what, "string : output codes 'dbufgpohlcm'; 'm' to stdout");
+  args.f("-toply[", toply, ": output the mesh as ply");
   HH_ARGSP(samplingd, "f : sampling density + noise (delta + rho)");
   HH_ARGSP(gridsize, "n : contouring # grid cells (opt.)");
   HH_ARGSP(maxkintp, "k : max # points in tp");
@@ -772,10 +776,14 @@ int main(int argc, const char** argv) {
   assertx(samplingd);
   assertx((what.size() > 1) == (rootname != ""));
   process();
+  if (toply && !(want_mesh && is_3d)) assertnever("Recon: -toply requires 3D points and the output code 'm'");
   hh_clean_up();
   if (want_mesh && is_3d) {
     for (Vertex v : mesh.vertices()) mesh.set_point(v, mesh.point(v) * xform_inverse);
-    mesh.write(std::cout);
+    if (toply)
+      write_ply(std::cout, mesh.to_ply());
+    else
+      mesh.write(std::cout);
   }
   if (k_fast_exit) exit_immediately(0);  // Skip ~GMesh().
   return 0;

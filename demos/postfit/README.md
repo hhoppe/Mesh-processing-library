@@ -93,7 +93,7 @@ G3dOGL nefertiti.poisson.ply -st nefertiti.s3d -key Db
 Simplify the PoissonRecon mesh to half as many faces to obtain better-shaped triangles:
 ```bash
 nfaces=$(head -c 8000 nefertiti.poisson.ply | grep -a -m1 '^element face' | cut -d' ' -f3)
-MeshToPm nefertiti.poisson.ply -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >nefertiti.half.ply
+MeshToPm nefertiti.poisson.ply -fit 0 -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >nefertiti.half.ply
 g3d_cmp nefertiti.{poisson,half}.ply -key DmDe -st nefertiti.veryclose.s3d
 ```
 
@@ -162,7 +162,7 @@ Errors remain in the recesses of the eyes and ears, which are largely occluded i
 The refitted mesh is uniformly dense, with many more faces than its smooth surface requires.
 We simplify it until its estimated rms distance from the refitted mesh reaches 6e-5 of the bounding box diagonal:
 ```bash
-MeshToPm nefertiti.postfit.ply -fit 1 -maxqemdist 6e-5 -toply >nefertiti.simplified.ply
+MeshToPm nefertiti.postfit.ply -maxqemdist 6e-5 -toply >nefertiti.simplified.ply
 g3d_cmp nefertiti.{postfit,simplified}.ply -st nefertiti.s3d -key DbDmDe  # 'De' shows the edges.
 ```
 

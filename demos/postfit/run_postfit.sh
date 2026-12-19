@@ -40,7 +40,7 @@ image() {  # image mesh.ply name [G3dOGL_args]: the rendering out/model.name.png
 
 # Simplify the PoissonRecon surface to half as many faces, which yields better-shaped triangles.
 nfaces=$(head -c 8000 "$data/$model.poisson.ply" | grep -a -m1 '^element face' | cut -d' ' -f3)
-MeshToPm "$data/$model.poisson.ply" -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >"$out/$model.half.ply" \
+MeshToPm "$data/$model.poisson.ply" -fit 0 -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >"$out/$model.half.ply" \
   2>"$out/$model.half.log"
 
 # Refit it to the points, with the given spring weight or else that derived from the points and the mesh.
@@ -50,7 +50,7 @@ Meshfit -fi "$points" -mf "$out/$model.half.ply" $params -postfit -toply >"$out/
   2>"$out/$model.postfit.log"
 
 # Simplify the refitted surface, up to an rms distance of about 6e-5 of its diagonal.
-MeshToPm "$out/$model.postfit.ply" -fit 1 -maxqemdist 6e-5 -toply >"$out/$model.simplified.ply" \
+MeshToPm "$out/$model.postfit.ply" -maxqemdist 6e-5 -toply >"$out/$model.simplified.ply" \
   2>"$out/$model.simplified.log"
 echo "$model: simplified to $(grep -a -m1 '^element face' "$out/$model.simplified.ply" | cut -d' ' -f3) faces"
 

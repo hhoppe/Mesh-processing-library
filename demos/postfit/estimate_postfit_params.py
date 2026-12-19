@@ -104,7 +104,7 @@ def coarse_mesh(mesh_path, num_points):
       out = pathlib.Path(tmp) / 'coarse.ply'
       with open(out, 'wb') as f:
         subprocess.run(
-            ['MeshToPm', str(mesh_path), '-nfaces', str(target), '-toply'],
+            ['MeshToPm', str(mesh_path), '-fit', '0', '-nfaces', str(target), '-toply'],
             stdout=f,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,

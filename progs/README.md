@@ -313,10 +313,11 @@ MeshToPm demos/data/bunny.orig.m -norfac 0 -nfaces 20000 -presimplify -simplify 
 - allows bad dihedral angles as a last resort,
 - (implicitly) continues simplifying, and finally writes the progressive mesh.
 
-When simplifying without recording a progressive mesh, the option `-fit 1` greatly improves the accuracy, by placing
-each merged vertex at the position that minimizes the quadric and by fitting its normals, for example:
+When simplifying without recording a progressive mesh (with `-toply` or `-presimplify`), `MeshToPm` greatly improves
+the accuracy by placing each merged vertex at the position that minimizes the quadric and by fitting its normals
+(unless `-fit 0` is given; `-minaps` and `-strict_sharp 2` also disable it), for example:
 ```shell
-MeshToPm demos/data/bunny.orig.m -fit 1 -nfaces 5000 -toply >bunny.nf5000.ply
+MeshToPm demos/data/bunny.orig.m -nfaces 5000 -toply >bunny.nf5000.ply
 ```
 The result is similar to that of `MeshSimplify demos/data/bunny.orig.m -nfaces 5000 -minqem -fit_normals 1 -simplify`
 but is computed 2 to 3 times faster.

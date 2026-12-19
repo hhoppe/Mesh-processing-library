@@ -26,6 +26,7 @@ bool simplify_applied = false;  // Whether a '-simplify' has been applied (whose
 int nfaces = 0;                 // Target number of faces of the next '-simplify'.
 int nvertices = 0;              // Target number of vertices of the next '-simplify'.
 float maxqemdist = 0.f;         // Maximum estimated distance of the next '-simplify' (fraction of the diagonal).
+int fit = -1;                   // Fit positions and normals (1), or not (0), or (-1) whenever the collapses allow it.
 bool roundtrip_check = false;   // Verify that the progressive mesh reproduces its full mesh.
 string original_indices;        // File to which to write the original vertex ids of the progressive mesh.
 
@@ -138,6 +139,10 @@ void simplify_mesh() {
   if (options.min_chart_bnd_vertices) assertx(options.strict_sharp >= 2);
   if (options.minaps && !mesh._has_uv) assertnever("'-minaps' requires uv coordinates");
   if (options.minaps && maxqemdist) assertnever("'-maxqemdist' is incompatible with '-minaps'");
+  if (fit < -1 || fit > 1) assertnever("'-fit' must be -1, 0, or 1");
+  // By default, fit unless recording a progressive mesh or using an incompatible option; an explicit '-fit 1' fails
+  // in those cases.
+  options.fit = fit == -1 ? !recorder.started && !options.minaps && options.strict_sharp < 2 : fit == 1;
   if (options.fit) {
     if (recorder.started) assertnever("'-fit' is not supported when recording a progressive mesh; use '-presimplify'");
     if (options.minaps) assertnever("'-fit' is incompatible with '-minaps'");
@@ -337,7 +342,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(simplify, ": simplify (until a limit above, or no legal collapse); implied at end");
   HH_ARGSD(presimplify, ": simplify without recording (before '-simplify')");
   HH_ARGSC("", ":");
-  HH_ARGSP_O(fit, "bool : fit positions, normals (-presimplify/-toply)");
+  HH_ARGSP(fit, "i : fit positions, normals (-1: unless recording)");
   HH_ARGSP_O(colfac, "f : weight of color (fraction of diam.)");
   HH_ARGSP_O(norfac, "f : weight of normals (fraction of diam.)");
   HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (.005)");

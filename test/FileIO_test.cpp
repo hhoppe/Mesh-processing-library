@@ -55,6 +55,7 @@ void test_urls_aux() {
       (void)read_all("https://github.com/hhoppe/data/raw/main/nonexistent_file");
       assertnever("Missing file was not reported");
     } catch (const std::runtime_error& ex) {
+      if (std::string_view(ex.what()).starts_with("Network failure")) throw;  // Skipped by test_urls().
       assertx(std::string_view(ex.what()).starts_with("Failed to download"));
     }
   }

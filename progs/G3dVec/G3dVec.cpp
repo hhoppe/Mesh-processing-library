@@ -1017,7 +1017,7 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   return true;
 }
 
-void HB::set_window_title(string s) { hw.set_window_title(s == "" ? "G3dVec" : s + " - G3dVec"); }
+void HB::set_window_title(const string& s) { hw.set_window_title(s == "" ? "G3dVec" : s + " - G3dVec"); }
 
 void HB::before_window(void (*pfbefore)()) { hw._fbefore_window = pfbefore; }
 

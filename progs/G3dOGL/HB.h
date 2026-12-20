@@ -29,7 +29,7 @@ bool init(Array<string>& aargs,
           void (*pfdraw)());
 
 // Call after init(); the program name is appended to s (which may be "").
-void set_window_title(string s);
+void set_window_title(const string& s);
 
 // Call after init() and before open():
 void before_window(void (*pfbefore)());  // Call before open().

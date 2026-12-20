@@ -186,6 +186,9 @@ Meshfit -file demos/data/distcap.pts -mfile distcap.recon.m \
 - writes both the initial mesh and the stream of mesh modifications, and
 - displays the changing mesh asynchronously with display-list caching disabled (<kbd>DC</kbd>).
 
+The option `-postfit` refits an existing surface, such as a PoissonRecon reconstruction, to noisy oriented points
+(see [`demos/postfit`](../demos/postfit/README.md)).
+
 ### <a id="prog_Polyfit"></a>Polyfit
 
 This related program performs a similar optimization of a 1D polyline (either open or closed)

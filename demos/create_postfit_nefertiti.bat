@@ -18,7 +18,8 @@ MeshToPm data/%r%.poisson.ply -fit 0 -trishapeafac 10 -nfaces 110000 -toply >res
 echo.
 echo Refitting the mesh to the points (Meshfit -postfit).
 echo.
-:: The spring weight is from postfit/estimate_postfit_params.py data/%r%.points.ply results/%r%.half.ply.
+:: The spring weight is fixed so that the results stay stable; it was estimated by a former Python script, and
+:: "Meshfit -fi data/%r%.points.ply -mf results/%r%.half.ply -estimatevspring" now prints 6.76.
 Meshfit -fi data/%r%.points.ply -mf results/%r%.half.ply -vspring 6.43 -postfit -toply >results/%r%.postfit.ply
 
 echo.

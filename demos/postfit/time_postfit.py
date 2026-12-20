@@ -85,7 +85,6 @@ def main():
   out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here / 'results' / 'timing'
   models = sys.argv[3:] or list(POISSON_ARGS)
   out.mkdir(parents=True, exist_ok=True)
-  python = sys.executable
   poisson_recon, meshtopm, meshfit = (
       program('PoissonRecon'),
       program('MeshToPm'),
@@ -108,15 +107,11 @@ def main():
       trimmed = native(trimmer, out / f'{model}.poisson.trimmed.ply')
       t[0] += timed([trimmer, '--in', native(trimmer, raw), '--trim', '7', '--out', trimmed])
     nfaces = count(poisson, 'face')
-    t.append(
-        timed(
-            [meshtopm, poisson, '-trishapeafac', '10', '-nfaces', str(nfaces // 2), '-toply'], half
-        )
-    )
+    halve = [poisson, *'-fit 0 -trishapeafac 10 -nfaces'.split(), str(nfaces // 2), '-toply']
+    t.append(timed([meshtopm, *halve], half))
     start = time.perf_counter()
-    estimate = here / 'estimate_postfit_params.py'
     params = subprocess.run(
-        [python, estimate, points, half],
+        [meshfit, '-fi', points, '-mf', half, '-estimatevspring'],
         capture_output=True,
         text=True,
         check=True,
@@ -125,7 +120,7 @@ def main():
     t.append(time.perf_counter() - start)
     t.append(timed([meshfit, '-fi', points, '-mf', half, *params, '-postfit', '-toply'], postfit))
     simplified = out / f'{model}.simplified.ply'
-    t.append(timed([meshtopm, postfit, '-fit', '1', '-maxqemdist', '6e-5', '-toply'], simplified))
+    t.append(timed([meshtopm, postfit, *'-norfac 6 -maxqemdist 6e-5 -toply'.split()], simplified))
     cells = [model, size(count(points, 'vertex')), size(nfaces), *map(seconds, t), seconds(sum(t))]
     print(f'| {" | ".join(cells)} |', flush=True)
 

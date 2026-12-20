@@ -28,6 +28,11 @@
   <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" />
   <Import Project="$(LocalRoot)\make\hhmain.props" />
   <ItemGroup>
+    <ClCompile Include="..\MeshToPm\EcolEval.cpp" />
+    <ClCompile Include="..\MeshToPm\MeshInput.cpp" />
+    <ClCompile Include="..\MeshToPm\MeshSimplifier.cpp" />
+    <ClCompile Include="..\MeshToPm\PmBuild.cpp" />
+    <ClCompile Include="..\MeshToPm\WorkMesh.cpp" />
     <ClCompile Include="Meshfit.cpp" />
   </ItemGroup>
   <ItemGroup>

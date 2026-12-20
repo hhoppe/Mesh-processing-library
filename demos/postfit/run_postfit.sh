@@ -10,8 +10,8 @@ in fractions of the image).  If the ground truth data_dir/model.truth.ply exists
 accuracy (MeshDistance PSNR), SSIM of the crop of the renderings, and signed-error maps (saturated at error_scale, a
 fraction of the diagonal of the truth's bounding box), saving the MeshDistance output of each surface S (poisson,
 postfit, or simplified) as out_dir/model.S.approximation_error.txt.  The Meshfit spring weight is that of
-estimate_postfit_params.py unless given as spring_weights, e.g. "-vspring 3".  The data_dir defaults to ".", and all
-outputs are written to out_dir (default "results").
+"Meshfit -estimatevspring" (saved as out_dir/model.vspring.txt) unless given as spring_weights, e.g. "-vspring 3".  The
+data_dir defaults to ".", and all outputs are written to out_dir (default "results").
 
 Examples:
 run_postfit.sh nefertiti data results .39,.38,.735,.75 .002
@@ -43,8 +43,12 @@ nfaces=$(head -c 8000 "$data/$model.poisson.ply" | grep -a -m1 '^element face' |
 MeshToPm "$data/$model.poisson.ply" -fit 0 -trishapeafac 10 -nfaces $((nfaces / 2)) -toply >"$out/$model.half.ply" \
   2>"$out/$model.half.log"
 
-# Refit it to the points, with the given spring weight or else that derived from the points and the mesh.
-params=${spring_weights:-$("$python" "$dir/estimate_postfit_params.py" -v "$points" "$out/$model.half.ply")}
+# Refit it to the points, with the given spring weight or else that estimated from the points and the mesh.
+if [[ -z $spring_weights ]]; then
+  Meshfit -fi "$points" -mf "$out/$model.half.ply" -estimatevspring >"$out/$model.vspring.txt" \
+    2>"$out/$model.vspring.log"
+fi
+params=${spring_weights:-$(<"$out/$model.vspring.txt")}
 echo "$model: $params"
 Meshfit -fi "$points" -mf "$out/$model.half.ply" $params -postfit -toply >"$out/$model.postfit.ply" \
   2>"$out/$model.postfit.log"

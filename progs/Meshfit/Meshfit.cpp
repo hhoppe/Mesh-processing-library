@@ -4,6 +4,7 @@
 #include "libHh/A3dStream.h"
 #include "libHh/Args.h"
 #include "libHh/Array.h"
+#include "libHh/ArrayOp.h"  // median()
 #include "libHh/Bbox.h"
 #include "libHh/BinarySearch.h"
 #include "libHh/Facedistance.h"
@@ -30,6 +31,7 @@
 #include "libHh/Timer.h"
 #include "libHh/TriangleBvh.h"
 #include "libHh/Vector4.h"
+#include "progs/MeshToPm/MeshSimplifier.h"
 using namespace hh;
 
 namespace {
@@ -2278,6 +2280,190 @@ void do_postfit() {
   do_fgfit(Args{"0"}.use());  // -fgfit 0
 }
 
+// Returns the vertex-spring weight suited to refitting the mesh (e.g., a simplified PoissonRecon surface) to the
+// oriented points with -postfit, and reports the statistics from which it derives.  The weight follows the formula
+//   vspring = .297 (sigma_v / s)^2 (kappa_c * s)^-1.78,
+// where s is the median distance from a point to its nearest neighbor.  Both other statistics are measured against
+// a coarse version of the mesh, simplified (as by "MeshToPm -fit 0 -norfac 8") to about 7 points per vertex, whose
+// shape is little affected by the noise:
+// - kappa_c * s, its curvature (the median over vertices of the mean normal change per edge length);
+// - sigma_v / s, the noise at the scale of a vertex of the mesh: at random points, the signed distance to the coarse
+//   mesh averaged over the max(1, round(n_p)) nearest points on the same side (n_p is the number of points per vertex
+//   of the mesh), minus its average over the 256 nearest, which removes the coarse mesh's own deviation from the
+//   shape.  The median (1.4826 times the median absolute value) ignores the heavy tail of bad regions such as
+//   misregistered seams.
+// Averaging over a vertex's points measures the noise that the vertex sees, including noise that is correlated among
+// neighboring points.  The constant was fitted to the visually best refits (by SSIM over six views) of simulated
+// scans with estimated normals (100k points, sensor noise 0.1 and misregistration 0.15 or 0.3 point spacings, and
+// coarser meshes with up to 7 points per vertex).  With stronger noise that erases fine detail, the best weight is
+// higher (up to 3 times), since then only smoothing helps.  The calibration depends on the coarse mesh: one simplified
+// for its geometry only ("-norfac 0") follows the noise more closely and predicts the best weight about half as
+// accurately (mean |log2| error .48 versus .29 over the calibration scans), and so may a change of the defaults of
+// MeshSimplifier.
+[[nodiscard]] float estimate_vspring(const GMesh& gmesh, CArrayView<Point> points, CArrayView<Vector> normals) {
+  HH_TIMER("_estimate");
+  const int npts = points.num();
+  assertx(npts >= 2 && normals.num() == npts);
+  const Array<Vector> unit_normals{normals | views::transform([](const Vector& n) { return ok_normalized(n); })};
+  // PointSpatial requires the unit cube.
+  const Bbox bbox{concatenate(points, gmesh.vertices() | views::transform([&](Vertex v) { return gmesh.point(v); }))};
+  const Frame frame = bbox.get_frame_to_small_cube();
+  const float frame_scale = frame[0, 0];
+  const Array<Point> points_cube{points | views::transform([&](const Point& p) { return p * frame; })};
+  const PointSpatial spatial(points_cube, {});
+
+  // The point spacing s.
+  float spacing;
+  {
+    HH_TIMER("__spacing");
+    Array<float> nearest_distance(npts);
+    parallel_for({.cycles_per_elem = 2'000}, range(npts), [&](const int i) {
+      auto search = spatial.search(points_cube[i]);
+      int count = 0;
+      for (const auto [j, d2] : search | truncate(2)) {  // The first result is the point itself (or a duplicate).
+        dummy_use(j);
+        if (++count == 2) nearest_distance[i] = sqrt(d2) / frame_scale;
+      }
+    });
+    spacing = float(median(nearest_distance));
+    assertx(spacing > 0.f);
+  }
+  const float points_per_vertex = float(npts) / float(gmesh.num_vertices());
+  const int kv = max(1, int(std::nearbyint(points_per_vertex)));  // Rounding half to even, as Python's round().
+
+  // The coarse mesh.
+  GMesh coarse;
+  {
+    HH_TIMER("__coarse");
+    const int target = max(int(npts / 3.5), 1);
+    MeshSimplifier simplifier{WorkMesh(gmesh)};  // The mesh still has its stored normals.
+    if (gmesh.num_faces() > target) simplifier.simplify({.nfaces = target, .norfac = 8.f, .verb = 0});
+    coarse = simplifier.mesh().extract_gmesh();
+  }
+
+  // The curvature kappa_c of the coarse mesh.
+  float kappa_s;
+  {
+    HH_TIMER("__curvature");
+    const Array<Vertex> vertices{coarse.vertices()};
+    Map<Vertex, int> vertex_index;
+    for_int(i, vertices.num()) vertex_index.enter(vertices[i], i);
+    const auto face_normal = [&](Face f) {
+      const Vec3<Point> tri = coarse.triangle_points(f);
+      return ok_normalized(cross(tri[0], tri[1], tri[2]));
+    };
+    // The vertex normals, as the sums of the face normals weighted by the face angles at the vertex.
+    Array<Vector> vertex_normals(vertices.num());
+    parallel_for({.cycles_per_elem = 500}, range(vertices.num()), [&](const int i) {
+      const Point& p = coarse.point(vertices[i]);
+      Vector sum{};
+      for (Corner c : coarse.corners(vertices[i])) {
+        const Vector u = ok_normalized(coarse.point(coarse.corner_vertex(coarse.ccw_face_corner(c))) - p);
+        const Vector w = ok_normalized(coarse.point(coarse.corner_vertex(coarse.clw_face_corner(c))) - p);
+        sum += face_normal(coarse.corner_face(c)) * std::atan2(mag(cross(u, w)), dot(u, w));
+      }
+      vertex_normals[i] = ok_normalized(sum);
+    });
+    // For each vertex, the mean over the edges of its faces (so an interior edge counts twice and a boundary edge
+    // once) of the change of the vertex normal per edge length.
+    Array<float> vertex_curvature(vertices.num());
+    parallel_for({.cycles_per_elem = 500}, range(vertices.num()), [&](const int i) {
+      const Point& p = coarse.point(vertices[i]);
+      double sum = 0.;
+      int count = 0;
+      const auto add = [&](Vertex w) {
+        const float len = dist(p, coarse.point(w));
+        sum += dist(vertex_normals[i], vertex_normals[vertex_index.get(w)]) / max(len, 1e-30f);
+        count++;
+      };
+      for (Corner c : coarse.corners(vertices[i])) {
+        add(coarse.corner_vertex(coarse.ccw_face_corner(c)));
+        add(coarse.corner_vertex(coarse.clw_face_corner(c)));
+      }
+      vertex_curvature[i] = float(sum / max(count, 1));
+    });
+    kappa_s = float(median(vertex_curvature)) * spacing;
+    assertx(kappa_s > 0.f);
+  }
+
+  // The vertex-scale noise sigma_v.
+  float sigma_v;
+  {
+    HH_TIMER("__vnoise");
+    constexpr int k_num_queries = 50'000, k_big = 256;
+    const int num_queries = min(k_num_queries, npts), max_candidates = min(3 * k_big, npts);
+    Array<int> queries{range(npts)};  // A random subset, by a partial Fisher-Yates shuffle.
+    Random random(1);
+    for_int(i, num_queries) std::swap(queries[i], queries[i + int(random.get_unsigned(unsigned(npts - i)))]);
+    queries.resize(num_queries);
+    // For each query, the (up to k_big) nearest points on the same side, among the max_candidates nearest.
+    Array<Array<int>> neighbors(num_queries);
+    Array<bool> needed(npts, false);
+    parallel_for({.cycles_per_elem = 50'000}, range(num_queries), [&](const int iq) {
+      const int q = queries[iq];
+      Array<int>& ar = neighbors[iq];
+      ar.reserve(k_big);
+      auto search = spatial.search(points_cube[q]);
+      for (const auto [j, d2] : search | truncate(max_candidates)) {  // Including the point itself.
+        dummy_use(d2);
+        if (dot(unit_normals[j], unit_normals[q]) > .5f) {
+          ar.push(j);
+          if (ar.num() == k_big) break;
+        }
+      }
+    });
+    for (const auto& ar : neighbors)
+      for (const int j : ar) needed[j] = true;
+    // The signed distance of each needed point to the coarse mesh (positive on the side of the face normals).
+    const Array<int> needed_points{range(npts) | views::filter([&](int i) { return needed[i]; })};
+    Array<float> signed_distance(npts, 0.f);
+    const MeshSearch mesh_search(coarse, {});
+    parallel_for({.cycles_per_elem = 3'000}, range(needed_points.num()), [&](const int k) {
+      const int i = needed_points[k];
+      const auto [f, bary, clp, d2] = mesh_search.search(points[i], nullptr);
+      dummy_use(bary);
+      const Vec3<Point> tri = coarse.triangle_points(f);
+      signed_distance[i] = dot(points[i] - clp, cross(tri[0], tri[1], tri[2])) < 0.f ? -sqrt(d2) : sqrt(d2);
+    });
+    Array<float> values(num_queries);
+    parallel_for({.cycles_per_elem = 1'000}, range(num_queries), [&](const int iq) {
+      const Array<int>& ar = neighbors[iq];
+      double sum_small = 0., sum_big = 0.;
+      for_int(k, ar.num()) {
+        if (k < kv) sum_small += signed_distance[ar[k]];
+        sum_big += signed_distance[ar[k]];
+      }
+      values[iq] = float(abs(sum_small / max(min(kv, ar.num()), 1) - sum_big / max(ar.num(), 1)));
+    });
+    sigma_v = 1.4826f * float(median(values));
+  }
+
+  const float estimate = .297f * square(sigma_v / spacing) * std::pow(kappa_s, -1.78f);
+  showdf("Estimate of -vspring:\n");
+  showdf(" points: %d\n", npts);
+  showdf(" mesh vertices: %d\n", gmesh.num_vertices());
+  showdf(" points per vertex n_p: %.4g\n", points_per_vertex);
+  showdf(" point spacing s (median nearest-neighbor distance): %.4g\n", spacing);
+  showdf(" coarse mesh faces: %d\n", coarse.num_faces());
+  showdf(" relative coarse-mesh curvature kappa_c*s: %.4g\n", kappa_s);
+  showdf(" relative vertex-scale noise sigma_v/s: %.4g\n", sigma_v / spacing);
+  return estimate;
+}
+
+// Print "-vspring v", the weight that estimate_vspring() derives from the points and the mesh as read, and exit.
+void do_estimatevspring() {
+  if (!pt.co.num() || mesh.empty()) assertnever("-estimatevspring requires the points (-fi) and the mesh (-mf)");
+  if (g_normals_removed || pt.cmf[0]) assertnever("-estimatevspring must precede every operation");
+  if (!pt.nor.num()) assertnever("-estimatevspring requires point normals; give -vspring instead");
+  if (have_quads) assertnever("-estimatevspring requires a triangle mesh");
+  const float estimate = estimate_vspring(mesh, pt.co, pt.nor);
+  std::cout << sform("-vspring %.4g\n", estimate);
+  std::cout.flush();
+  hh_clean_up();
+  std::cerr.flush();
+  exit_immediately(0);  // Skip the remaining arguments and the destruction of the meshes.
+}
+
 void do_reconstruct() {
   HH_TIMER("reconstruct");
   if (!spring) spring = k_spring_sched[0];
@@ -2331,6 +2517,7 @@ void do_zippysimplify() {
 
 int main(int argc, const char** argv) {
   keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-toply");
+  keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-estimatevspring");
   ParseArgs args(argc, argv);
   HH_ARGSD(mfilename, "file.{m,ply} : initial mesh (can be '-')");
   HH_ARGSD(filename, "file.{pts,ply} : point data (can be '-')");
@@ -2354,6 +2541,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(fgfit, "neval : do L-BFGS global fit (0=until convergence)");
   HH_ARGSD(postfit, ": refit a mesh: -fgfit 0");
   HH_ARGSP(outlierlayer, "f : in postfit, drop points > f layer thicknesses");
+  HH_ARGSD(estimatevspring, ": print the -vspring for postfit, and exit");
   HH_ARGSD(stoc, ": do local stochastic mesh operations");
   HH_ARGSP(batch, "n : edges tried concurrently (affects result)");
   HH_ARGSP(affect, "i : edges retried after a change (0=none..4)");

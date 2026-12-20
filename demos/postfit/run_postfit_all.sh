@@ -6,7 +6,7 @@ Usage: run_postfit_all.sh [data_dir [out_dir]]
 Download the data of all the postfit models (unless already present) into data_dir (default: data/ next to this
 script), and reproduce all the results of README.md into out_dir (default: results/ next to this script).  Each
 model's line below gives its close-up crop and its error scale; all spring weights come from
-estimate_postfit_params.py.  With POSTFIT_QUICK set (as by "make -C demos postfit" in the nightly CI), only nefertiti
+"Meshfit -estimatevspring".  With POSTFIT_QUICK set (as by "make -C demos postfit" in the nightly CI), only nefertiti
 and bunny are processed.
 
 Examples:

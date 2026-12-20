@@ -79,7 +79,9 @@ endif
 G3dVec: G3dOGL                  # Compile the shared files in G3dOGL first.
 # (To make G3dVec without HH_OGLX, run "make -C ./progs/G3dVec".)
 
-Filtervideo: VideoViewer        # Compile shared files in VideoViewer first.
+Meshfit: MeshToPm               # Compile the shared files in MeshToPm first.
+
+Filtervideo: VideoViewer        # Compile the shared files in VideoViewer first.
 
 mostlyclean_dirs = $(foreach n,$(dirs+test),mostlyclean_$(n))  # Pseudo-dep. for "make -j mostlyclean" parallelism.
 mostlyclean: $(mostlyclean_dirs)

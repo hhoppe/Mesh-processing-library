@@ -634,14 +634,14 @@ void show_header() {
   if (g_header != "") showff("%s", g_header.c_str()), g_header = "";
 }
 
-void do_mfilename(Args& args) {
-  HH_TIMER("_mfilename");
-  assertx(mesh.empty());
-  RFile fi(args.get_filename());
-  GMeshInput input(fi());
-  show_header();
-  input.read(mesh);
-  // Remove any normals, which would become stale as the vertices move.
+bool g_normals_removed = false;  // Whether remove_mesh_normals() has run (so the mesh may no longer be as read).
+
+// Remove any normals of the mesh, which would become stale as the vertices move.  They are kept until the first
+// operation on the mesh or the first output of it (perhaps_initialize() or do_record()), so that the mesh is
+// available as read until then.  (Before the mesh is read, e.g. for an early '-record', there is nothing to remove.)
+void remove_mesh_normals() {
+  if (g_normals_removed || mesh.empty()) return;
+  g_normals_removed = true;
   int num_normals = 0;
   for (Vertex v : mesh.vertices()) {
     if (GMesh::string_has_key(mesh.get_string(v), "normal")) {
@@ -656,6 +656,15 @@ void do_mfilename(Args& args) {
     }
   }
   if (num_normals) showdf("Removed %d vertex or corner normals from the input mesh\n", num_normals);
+}
+
+void do_mfilename(Args& args) {
+  HH_TIMER("_mfilename");
+  assertx(mesh.empty());
+  RFile fi(args.get_filename());
+  GMeshInput input(fi());
+  show_header();
+  input.read(mesh);
   for (Vertex v : mesh.vertices()) {
     string str;
     if (const char* s = GMesh::string_key(str, mesh.get_string(v), "vspring_factor"))
@@ -692,7 +701,8 @@ void perhaps_initialize() {
   assertx(pt.co.num() && !mesh.empty());
   assertw(spring > 0 || vspring > 0 || bspring > 0);  // Just warn the user.
   if (nspring) assertx(pt.nor.num());                 // The normal springs require point normals.
-  if (pt.cmf[0]) return;                              // Already initialized.
+  remove_mesh_normals();
+  if (pt.cmf[0]) return;  // Already initialized.
   compute_xform();
   initial_projection();
 }
@@ -771,6 +781,7 @@ void remove_layer_outliers(float thickness_factor) {
 
 // Write the mesh and then the stream of its changes to a file.
 void do_record(Args& args) {
+  remove_mesh_normals();
   wf_record.emplace(args.get_filename());
   std::ostream& os = (*wf_record)();
   mesh.write(os);

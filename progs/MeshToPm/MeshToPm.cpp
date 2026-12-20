@@ -53,21 +53,34 @@ Array<EdgeHandle> canonical_edges() {
   return edges;
 }
 
+// Returns the weights of the attributes for the current mesh with num_faces faces.
+EcolWeights current_weights(int num_faces) {
+  // A fixed weight replaces the adaptive one (see AttributeWeights.h), so giving both would be ambiguous.
+  if (options.absolute_colfac >= 0.f && options.colfac != 1.f)
+    assertnever("'-colfac' and '-absolute_colfac' conflict");
+  if (options.absolute_norfac >= 0.f && options.norfac != 1.f)
+    assertnever("'-norfac' and '-absolute_norfac' conflict");
+  return ecol_weights(options, num_faces);
+}
+
 // Print the number of legal edge collapses (for testing).
 void do_count_legal() {
+  const EcolWeights weights = current_weights(mesh.num_live_faces());
   const Array<EdgeHandle> edges = canonical_edges();
   Array<bool> legal(edges.num());
   parallel_for(range(edges.num()),
-               [&](const int i) { legal[i] = evaluate_ecol(mesh, edges[i], options).cost < BIGFLOAT; });
+               [&](const int i) { legal[i] = evaluate_ecol(mesh, edges[i], options, weights).cost < BIGFLOAT; });
   showf("legal edges: %d of %d\n", int(ranges::count(legal, true)), edges.num());
 }
 
 // Write the cost of each edge collapse (for testing): the original ids of its vertices, then the cost.
 void do_print_costs(Args& args) {
   WFile fi(args.get_filename());
+  const EcolWeights weights = current_weights(mesh.num_live_faces());
   const Array<EdgeHandle> edges = canonical_edges();
   Array<float> costs(edges.num());
-  parallel_for(range(edges.num()), [&](const int i) { costs[i] = evaluate_ecol(mesh, edges[i], options).cost; });
+  parallel_for(range(edges.num()),
+               [&](const int i) { costs[i] = evaluate_ecol(mesh, edges[i], options, weights).cost; });
   string str;
   for_int(i, edges.num()) {
     const EdgeHandle e = edges[i];
@@ -173,6 +186,7 @@ void simplify_mesh() {
   const int orig_nfaces = num_live_faces, orig_nvertices = num_live_vertices;
   ConsoleProgress cprogress;
   int num_sweeps = 0;
+  EcolWeights weights;
   struct EdgeCost {
     EdgeHandle e;
     float cost;
@@ -196,6 +210,8 @@ void simplify_mesh() {
     }
     if (num_live_faces <= nfaces || num_live_vertices <= nvertices || reached_max_distance) break;
     num_sweeps++;
+    // The attribute weights adapt to the current mesh.
+    weights = current_weights(num_live_faces);
     if (edge_costs.capacity() > 3 * num_live_faces) edge_costs.clear();  // Release excessive capacity.
     edge_costs.init(0);                                                  // (Retaining the capacity.)
     for_int(f, mesh._faces.num()) {  // The canonical edges, as in canonical_edges() (without a separate array).
@@ -208,7 +224,7 @@ void simplify_mesh() {
     parallel_for(range(edge_costs.num()), [&](const int i) {
       EdgeCost& edge_cost = edge_costs[i];
       const EdgeHandle e = edge_cost.e;
-      edge_cost.cost = evaluate_ecol(mesh, e, options).cost;
+      edge_cost.cost = evaluate_ecol(mesh, e, options, weights).cost;
       edge_cost.vertices = V(mesh.vertex(e.f, mod3(e.j + 1)), mesh.vertex(e.f, mod3(e.j + 2)));
     });
     // Sort only the prefix of edges that the commit loop can reach once it has collapsed an edge (the rest is sorted
@@ -230,7 +246,7 @@ void simplify_mesh() {
         const EdgeCost& edge_cost = edge_costs[start + k];
         if (edge_cost.cost < BIGFLOAT && !vertex_changed[edge_cost.vertices[0]] &&
             !vertex_changed[edge_cost.vertices[1]])
-          chunk_results[k] = evaluate_ecol(mesh, edge_cost.e, options);
+          chunk_results[k] = evaluate_ecol(mesh, edge_cost.e, options, weights);
       });
     };
     int num_collapsed = 0;
@@ -243,8 +259,8 @@ void simplify_mesh() {
       if (num_live_faces <= nfaces || num_live_vertices <= nvertices) break;
       if (vertex_changed[edge_cost.vertices[0]] || vertex_changed[edge_cost.vertices[1]]) continue;
       if (i < num_prefix && i >= chunk_start + chunk_results.num()) evaluate_chunk(i);
-      const EcolResult result =
-          i < num_prefix ? std::move(chunk_results[i - chunk_start]) : evaluate_ecol(mesh, edge_cost.e, options);
+      const EcolResult result = i < num_prefix ? std::move(chunk_results[i - chunk_start])
+                                               : evaluate_ecol(mesh, edge_cost.e, options, weights);
       // An evaluation in a later chunk can differ from that at the start of the sweep if it depends on something
       // outside the marked vertices (e.g., the chart counts of min_chart_bnd_vertices, or the degrees of vo1 and vo2
       // used by bndfac); the edge is then left to the next sweep.
@@ -279,6 +295,7 @@ void simplify_mesh() {
   }
   cprogress.clear();
   showdf("Simplified mesh: nvertices=%d nfaces=%d (%d sweeps)\n", num_live_vertices, num_live_faces, num_sweeps);
+  if (verb >= 2) showdf("Attribute weights in the last sweep: norfac=%g colfac=%g\n", weights.norfac, weights.colfac);
   if (maxqemdist)
     showdf("Estimated rms distance: %.3g of diagonal\n", estimated_distance(distance_sum) / original_diagonal);
   nfaces = 0, nvertices = 0, maxqemdist = 0.f;  // Default for the next '-simplify'.
@@ -343,9 +360,9 @@ int main(int argc, const char** argv) {
   HH_ARGSD(presimplify, ": simplify without recording (before '-simplify')");
   HH_ARGSC("", ":");
   HH_ARGSP(fit, "i : fit pos., colors, normals (-1: unless recording)");
-  HH_ARGSP_O(colfac, "f : weight of color (fraction of diam.)");
-  HH_ARGSP_O(norfac, "f : weight of normals (fraction of diam.)");
-  HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (.005)");
+  HH_ARGSP_O(colfac, "f : weight of color (adapted to the mesh)");
+  HH_ARGSP_O(norfac, "f : weight of normals (adapted to the mesh)");
+  HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (1)");
   HH_ARGSP_O(bndfac, "f : weight to encourage boundary simpl. (1e10)");
   HH_ARGSP_O(neptfac, "f : weight of sharp and boundary edges");
   HH_ARGSP_O(trishapeafac, "f : weight on tri aspect ratio times area (10)");
@@ -366,6 +383,10 @@ int main(int argc, const char** argv) {
   HH_ARGSD(count_legal, ": print the number of legal edge collapses (<unlisted>)");
   HH_ARGSD(print_costs, "file : write the cost of each edge collapse (<unlisted>)");
   HH_ARGSP(verb, "i : verbosity level (1=avg, 2=more)");
+  HH_ARGSC("", ":");
+  HH_ARGSC("Obsolete:");
+  HH_ARGSP_O(absolute_colfac, "f : fixed color weight (frac. of box side; was .1)");
+  HH_ARGSP_O(absolute_norfac, "f : fixed normal weight (frac. of box side; was .02)");
   const string arg0 = args.num() ? args.peek_string() : "";
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
   const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
@@ -383,6 +404,7 @@ int main(int argc, const char** argv) {
   options.diam = assertx(bbox.max_side());
   original_diagonal = dist(bbox[0], bbox[1]);
   for_int(f, mesh._faces.num()) if (mesh.face_alive(f)) original_area += .5 * mag(get_normal_dir(mesh.face_points(f)));
+  options.area = original_area;
   args.parse();
   // An implicit final '-simplify' (which, for a progressive mesh, continues to the coarsest mesh); with '-toply', only
   // if the mesh was not already simplified or a target is pending, so that e.g. "-nfaces 10000 -presimplify -toply"

@@ -311,15 +311,12 @@ MeshToPm demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -toply >nefertiti.n
 The result is similar to that of
 `MeshSimplify demos/data/nefertiti_100k.poisson.ply -nfaces 20000 -minqem -simplify`
 but is computed 2 to 3 times faster.
-Rather than a number of faces, one can specify a desired accuracy, e.g., `-maxqemdist 1e-4`, which stops when the rms
-distance from the original mesh (as a fraction of the diagonal of its bounding box) reaches approximately that value.
-The distance is estimated from the accumulated quadric errors, so it is not a strict bound; `MeshDistance` measures the
-actual distance.
-If a smooth surface is to be viewed with flat shading, `-norfac .002 -facenorfac .005` additionally reduces the error
-of the face normals, rather than only that of the interpolated vertex normals.
-Both `-norfac` and `-facenorfac` assume that any creases are represented in the mesh, either as sharp edges (e.g.,
-marked using `Filtermesh -angle 35 -mark`) or by different corner normals on their two sides; otherwise, use
-`-norfac 0`.
+Rather than a number of faces, `-maxqemdist 1e-4` stops at an estimated rms distance of 1e-4 of the bounding box
+diagonal (`MeshDistance` measures the actual distance).
+The weights of the normals and colors (`-norfac`, `-colfac`) are relative to the typical edge length of the current
+mesh; `-absolute_norfac` and `-absolute_colfac` give the former fixed weights.
+For flat shading, `-facenorfac 1` also reduces the error of the face normals.
+The normal weights assume that any creases are sharp edges or have distinct corner normals; otherwise use `-norfac 0`.
 
 A progressive <em>outer hull</em>, whose every level of detail encloses the original mesh, is created using:
 ```shell
@@ -356,7 +353,7 @@ FilterPM demos/data/standingblob.pm -nf 300 -truncate_prior -nf 10000 -truncate_
 ```
 
 As an example of simplifying meshes with appearance attributes,
-<!-- MeshSimplify - -nfaces 4000 -minqem -norfac 0. -colfac 1. -neptfac 1e5 -simplify | \ -->
+<!-- MeshSimplify - -nfaces 4000 -minqem -norfac 0 -neptfac 1e5 -simplify | \ -->
 ```shell
 Filterimage demos/data/gaudipark.png -scaletox 200 -tomesh |
   MeshSimplify - -nfaces 4000 -simplify |

@@ -3,15 +3,16 @@
 #define MESH_PROCESSING_PROGS_MESHTOPM_ECOLEVAL_H_
 
 #include "libHh/Array.h"
+#include "progs/MeshToPm/AttributeWeights.h"
 #include "progs/MeshToPm/WorkMesh.h"
 
 namespace hh {
 
 // Parameters of the simplification, with the defaults of MeshSimplify.
 struct EcolOptions {
-  float colfac{.1f};              // Weight of color in the quadric (fraction of the diameter).
-  float norfac{.02f};             // Weight of normals in the quadric (fraction of the diameter).
-  float facenorfac{0.f};          // Weight of the face normals, for flat shading (fraction of the diameter).
+  float colfac{1.f};              // Adaptive weight of color in the quadric (see AttributeWeights.h).
+  float norfac{1.f};              // Adaptive weight of normals in the quadric.
+  float facenorfac{0.f};          // Adaptive weight of the face normals, for flat shading.
   float bndfac{0.f};              // Encourage boundary edge removal.
   float neptfac{1.f};             // Weight of the planes through sharp and boundary edges.
   float trishapeafac{0.f};        // Penalize the aspect ratio of triangles times area.
@@ -26,7 +27,21 @@ struct EcolOptions {
   // Set by the program with min_chart_bnd_vertices: the number of boundary vertices of each chart (material).
   const Array<int>* chart_num_boundary_vertices{nullptr};
   float diam{0.f};  // Set by the program: the largest side of the bounding box of the original mesh.
+  double area{0.};  // Set by the program: the area of the original mesh.
+  // Obsolete: if nonnegative, fixed weights (fractions of diam) used instead of the adaptive colfac and norfac.
+  float absolute_colfac{-1.f};
+  float absolute_norfac{-1.f};
 };
+
+// The weights of the attributes as fractions of options.diam, resolved for the current mesh (see ecol_weights()).
+struct EcolWeights {
+  float colfac{0.f};
+  float norfac{0.f};
+  float facenorfac{0.f};
+};
+
+// Returns the weights of the attributes for a current mesh with num_faces faces.
+[[nodiscard]] EcolWeights ecol_weights(const EcolOptions& options, int num_faces);
 
 // A legal edge collapse: the vertex vt merges into vs.
 struct EcolConfig {
@@ -48,8 +63,9 @@ struct EcolResult {
 };
 
 // Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom", or if options.fit, with
-// "-minqem -fit_colors 1 -fit_normals 1".
-[[nodiscard]] EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& options);
+// "-minqem -fit_colors 1 -fit_normals 1", using the attribute weights of ecol_weights().
+[[nodiscard]] EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& options,
+                                       const EcolWeights& weights);
 
 // The hh99 quadric of the face with corner vectors p0, p1, p2 (in R^n, n = 3, 6, or 9: a position followed by
 // attributes), evaluated at x, as Qem<double, n>::set_distance_hh99() and evaluate() compute it: the squared distance

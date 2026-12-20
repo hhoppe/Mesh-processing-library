@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#include "progs/MeshToPm/MeshInput.h"
+#include "progs/MeshToPm/WorkMesh.h"
 
 #include "libHh/FileIO.h"
 #include "libHh/GMesh.h"  // GMesh::string_key(), parse_key_vec() (but no GMesh object).
@@ -30,7 +30,10 @@ struct CornerRecord {
   AttribInfo info;
 };
 
-// The information read from a file, beyond the vertex positions and face vertices stored in the mesh.
+}  // namespace
+
+// The information read from a file, beyond the vertex positions and face vertices stored in the mesh.  (It is
+// declared in WorkMesh.h for WorkMesh::finish_reading().)
 struct RawMesh {
   bool any_strings{false};
   Array<int> vertex_info;  // For each vertex, an index into vertex_infos, or -1.
@@ -42,6 +45,8 @@ struct RawMesh {
   Array<CornerRecord> corners;
   Array<Vec2<int>> sharp_edges;  // Pairs of vertices.
 };
+
+namespace {
 
 void skip_spaces(const char*& s) {
   while (*s == ' ' || *s == '\t') s++;
@@ -193,7 +198,8 @@ void read_mesh_m(std::istream& is, WorkMesh& mesh, RawMesh& raw) {
 // of the corner strings of a .m file; the face strings are those of GMesh::from_ply() (PlyMesh::face_string()); the
 // "wedge_global" flags mark global vertices; and the edges with a key "sharp" (element "edge_sharp") are sharp.  The
 // wedges are not imposed (as wid keys would be): as for a .m file without wid keys, the corners are grouped by their
-// attributes (normal, rgb, and uv), whereas the PLY wedges may also separate other attributes (e.g., Ouv).  Returns the vertex normals if present and the mesh needs no strings.
+// attributes (normal, rgb, and uv), whereas the PLY wedges may also separate other attributes (e.g., Ouv).  Returns
+// the vertex normals if present and the mesh needs no strings.
 Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   const int nw = ply.points.num(), nf = ply.num_faces();
   const bool has_wid = ply.wedge_vertex.num() > 0;
@@ -618,26 +624,42 @@ void create_general_wedges(WorkMesh& mesh, RawMesh& raw) {
 
 }  // namespace
 
-void read_mesh(std::istream& is, CArrayView<string> ply_header_lines, WorkMesh& mesh) {
-  assertx(mesh._vertices.empty());
-  RawMesh raw;
-  Array<Vector> ply_normals;
+void WorkMesh::read(std::istream& is, CArrayView<string> ply_header_lines) {
+  assertx(_vertices.empty());
   if (ply_header_lines.num()) {
     PlyMesh ply = read_ply_body(is, ply_header_lines);
-    ply_normals = mesh_from_ply(ply, mesh, raw);
+    read_from_ply(ply);
   } else {
-    read_mesh_m(is, mesh, raw);
+    RawMesh raw;
+    read_mesh_m(is, *this, raw);
+    finish_reading(raw, CArrayView<Vector>(nullptr, 0));
   }
-  if (mesh._faces.empty()) assertnever("The mesh has no faces");
+}
+
+WorkMesh::WorkMesh(const GMesh& gmesh) {
+  PlyMesh ply = gmesh.to_ply();
+  read_from_ply(ply);
+}
+
+void WorkMesh::read_from_ply(PlyMesh& ply) {
+  RawMesh raw;
+  const Array<Vector> ply_normals = mesh_from_ply(ply, *this, raw);
+  finish_reading(raw, ply_normals);
+}
+
+void WorkMesh::finish_reading(RawMesh& raw, CArrayView<Vector> ply_normals) {
+  if (_faces.empty()) assertnever("The mesh has no faces");
   // Temporarily, each vertex has one wedge, with the same index.
-  mesh._wedges.init(mesh._vertices.num());
-  for_int(v, mesh._vertices.num()) mesh._wedges[v].vertex = v;
-  mesh._vflags.init(mesh._vertices.num(), uchar{0});
-  build_adjacency(mesh);
+  _wedges.init(_vertices.num());
+  for_int(v, _vertices.num()) _wedges[v].vertex = v;
+  _vflags.init(_vertices.num(), uchar{0});
+  build_face_adjacency(_vertex_original_id, _face_original_id);
+  build_vertex_adjacency();
   if (raw.any_strings)
-    create_general_wedges(mesh, raw);
+    create_general_wedges(*this, raw);
   else
-    create_simple_wedges(mesh, ply_normals);
+    create_simple_wedges(*this, ply_normals);
+  if (k_debug) ok();
 }
 
 }  // namespace hh

@@ -30,6 +30,7 @@
   <ItemGroup>
     <ClCompile Include="EcolEval.cpp" />
     <ClCompile Include="MeshInput.cpp" />
+    <ClCompile Include="MeshSimplifier.cpp" />
     <ClCompile Include="MeshToPm.cpp" />
     <ClCompile Include="PmBuild.cpp" />
     <ClCompile Include="RoundTrip.cpp" />
@@ -38,7 +39,7 @@
   <ItemGroup>
     <ClInclude Include="AttributeWeights.h" />
     <ClInclude Include="EcolEval.h" />
-    <ClInclude Include="MeshInput.h" />
+    <ClInclude Include="MeshSimplifier.h" />
     <ClInclude Include="PmBuild.h" />
     <ClInclude Include="RoundTrip.h" />
     <ClInclude Include="WorkMesh.h" />

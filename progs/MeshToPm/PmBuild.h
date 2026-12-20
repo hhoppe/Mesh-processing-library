@@ -20,10 +20,9 @@ struct CompactVsplit {
   ushort fl_matid, fr_matid;
 };
 
-// Records the vsplits that undo the edge collapses, once the recording has started (at the first '-simplify').
+// Records the vsplits that undo the edge collapses, from the full mesh given to start_recording().
 struct PmRecorder {
-  bool started{false};           // The full mesh of the progressive mesh has been determined.
-  PMeshInfo info;                // Describes the full mesh (set when started).
+  PMeshInfo info;                // Describes the full mesh.
   int num_faces_at_start{0};     // Number of faces of the full mesh.
   int num_faces_removed{0};      // Number of faces removed by the recorded collapses so far.
   Array<CompactVsplit> vsplits;  // In collapse order (the reverse of the progressive mesh order).
@@ -46,12 +45,12 @@ struct PmRecorder {
   }
 };
 
-// Start the recording with the current live mesh as the full mesh.
+// Start the recording (in an empty recorder) with the current live mesh as the full mesh.
 void start_recording(const WorkMesh& mesh, PmRecorder& recorder);
 
-// Perform the collapse.  If the recording has started, append the vsplit that undoes it (which requires that vs
-// keeps its position).
-void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder& recorder);
+// Perform the collapse.  If recorder is non-null, append the vsplit that undoes it (which requires that vs keeps its
+// position).
+void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder);
 
 // Finish the recording: set the base mesh (the live mesh), the information, and the flclw and vs_index of the
 // recorded vsplits.
@@ -64,8 +63,8 @@ void write_pm(std::ostream& os, const AWMesh& base_mesh, const PMeshInfo& info, 
 void make_pmesh(const AWMesh& base_mesh, const PMeshInfo& info, const PmRecorder& recorder, PMesh& pmesh);
 
 // Returns the original ids of the vertices of the progressive mesh, in its vertex order: those of the base mesh,
-// then those created by the vsplits.
-[[nodiscard]] Array<int> pm_original_ids(const WorkMesh& mesh, const PmRecorder& recorder);
+// then those created by the vsplits (none if recorder is null).
+[[nodiscard]] Array<int> pm_original_ids(const WorkMesh& mesh, const PmRecorder* recorder);
 
 }  // namespace hh
 

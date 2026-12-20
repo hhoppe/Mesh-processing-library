@@ -278,8 +278,9 @@ bool nice_edge_collapse(const WorkMesh& mesh, const EdgeContext& ec) {
   return true;
 }
 
-// Returns false if the collapse would make a sharp edge not adjacent to the collapsed edge non-sharp, as MeshSimplify's
-// gather_nn() does (for metrics other than the quadric one), since the progressive mesh could not encode it.
+// Returns false if the collapse would make a sharp edge not adjacent to the collapsed edge non-sharp, as
+// MeshSimplify's gather_nn() does (for metrics other than the quadric one), since the progressive mesh could not
+// encode it.
 bool gather_nn_no_external_retire(const WorkMesh& mesh, const EdgeContext& ec, const NewMeshNei& nn) {
   const int nc = nn.ar_corners.num();
   const bool closed = nn.va[0] == nn.va.last();
@@ -649,19 +650,8 @@ bool strict_mat_neighbors(const WorkMesh& mesh, int f, const Vec3<int>& fnei) {
   return matfc == matf1;
 }
 
-EcolWeights ecol_weights(const EcolOptions& options, int num_faces) {
-  assertx(options.diam > 0.f && options.area > 0.);
-  const auto weight = [&](float factor, float absolute, float unit) {
-    return attribute_weight(factor, absolute, unit, options.area, num_faces, options.diam);
-  };
-  EcolWeights weights;
-  weights.colfac = weight(options.colfac, options.absolute_colfac, k_colfac_unit);
-  weights.norfac = weight(options.norfac, options.absolute_norfac, k_norfac_unit);
-  weights.facenorfac = weight(options.facenorfac, -1.f, k_facenorfac_unit);
-  return weights;
-}
-
-EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& options, const EcolWeights& weights) {
+EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifier::Options& options,
+                         const EcolContext& context) {
   const EdgeContext ec = edge_context(mesh, e);
   if (!nice_edge_collapse(mesh, ec)) return {};
   if (options.maxvalence && mesh.degree(ec.v1) + mesh.degree(ec.v2) - (ec.is_boundary() ? 3 : 4) > options.maxvalence)
@@ -692,10 +682,10 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
   if (!gather_nn_2(mesh, ec, nn)) return {};
   if (options.minaps && !gather_nn_no_external_retire(mesh, ec, nn)) return {};
   const auto point = [&](int v) -> const Point& { return mesh._vertices[v].attrib.point; };
-  assertx(options.diam > 0.f);
-  const float cfac = mesh._has_rgb ? weights.colfac * options.diam : 0.f;
-  const float nfac = weights.norfac * options.diam;
-  const double gcostnorm = 1. / square(double(options.diam));
+  assertx(context.diam > 0.f);
+  const float cfac = mesh._has_rgb ? context.colfac * context.diam : 0.f;
+  const float nfac = context.norfac * context.diam;
+  const double gcostnorm = 1. / square(double(context.diam));
   float dihb_cached = BIGFLOAT;  // The min dihedral before the collapse, computed only when needed.
   const auto dihb = [&] {
     if (dihb_cached == BIGFLOAT)
@@ -711,7 +701,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
     FaceQuadric q;
     q.set(vectors[0], vectors[1], vectors[2]);
     const float face_area =
-        mag(cross(triangle[0], triangle[1], triangle[2])) * (1.f / square(k_frac_diam * options.diam));
+        mag(cross(triangle[0], triangle[1], triangle[2])) * (1.f / square(k_frac_diam * context.diam));
     face_quadrics.push(std::pair{std::pair{q, double(face_area)}, nwid});
   };
   InlinedArray<std::pair<Vec3<double>, double>, 8> sharp_planes;
@@ -751,7 +741,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
       }
       nor = cross(nor, pb - pa);
       assertw(nor.normalize());
-      nor *= dist(pa, pb) / (k_frac_diam * options.diam);
+      nor *= dist(pa, pb) / (k_frac_diam * context.diam);
       nor *= sqrt_neptfac;
       const float d = -dot(pa, nor);
       sharp_planes.push(std::pair{convert<double>(nor), double(d)});
@@ -775,8 +765,8 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
     int i;          // Index of the ring face.
   };
   InlinedArray<OldFace, 32> old_faces;
-  if (weights.facenorfac) {
-    const double fac = square(double(weights.facenorfac) * options.diam) / square(double(k_frac_diam) * options.diam);
+  if (context.facenorfac) {
+    const double fac = square(double(context.facenorfac) * context.diam) / square(double(k_frac_diam) * context.diam);
     const auto add_old_face = [&](int f, int i, double share) {
       Vector ref(0.f, 0.f, 0.f);
       for_int(j, 3) ref += mesh._wedges[mesh._faces[f].wedges[j]].attrib.normal;
@@ -820,7 +810,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
         if (f >= 0) add_volume(f);
       if (mag(volume_nor) < 1e-3 * sum_area) volume_nor = Vec3<double>(0., 0., 0.);  // Ill-defined.
       system.eliminate_attributes();
-      if (!weights.facenorfac) {
+      if (!context.facenorfac) {
         system.solve(volume_nor, volume_value);
       } else {
         // Minimize the sum of the quadric and the face-normal term, which depends mostly on the motion along the
@@ -883,9 +873,9 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
         const auto matid = [&](int f) { return mesh._faces[f].attrib.matid; };
         const bool ok = [&] {
           if (options.min_chart_bnd_vertices) {
-            assertx(options.chart_num_boundary_vertices);
+            assertx(context.chart_num_boundary_vertices);
             for (const int chart : charts_with_boundary_vertex(mesh, tv2))
-              if ((*options.chart_num_boundary_vertices)[chart] <= options.min_chart_bnd_vertices) return false;
+              if ((*context.chart_num_boundary_vertices)[chart] <= options.min_chart_bnd_vertices) return false;
           }
           for (const int f : {ec.f1, ec.f2}) {
             if (f < 0) continue;
@@ -989,7 +979,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const EcolOptions& 
     const auto& [quadric, weight] = q;
     result.distance_sum += weight * square(dot(quadric.nor, convert<double>(min_new_point) - quadric.p0));
   }
-  result.distance_sum *= .5 * square(double(k_frac_diam) * options.diam);  // The weights are based on doubled areas.
+  result.distance_sum *= .5 * square(double(k_frac_diam) * context.diam);  // The weights are based on doubled areas.
   EcolConfig& config = result.config;
   config.new_point = min_new_point;
   // With "-minii2", the kept vertex becomes vs.  With a new position, either vertex may be kept, but vs, vt, and vl

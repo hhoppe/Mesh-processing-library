@@ -47,9 +47,34 @@ bool WorkMesh::vertex_has_multiple_wedges(int v) const {
   return ranges::any_of(ccw_faces(v, _someface[v]), [&](int f) { return get_wvf(v, f) != w0; });
 }
 
-void build_adjacency(WorkMesh& mesh) {
+WorkMesh::WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo) : AWMesh(std::move(awmesh)) {
+  assertx(_fnei.num() == _faces.num());
+  WMesh::ok();
+  if (k_debug) AWMesh::ok();
+  const int nv = _vertices.num(), nf = _faces.num();
+  if (!nf) assertnever("The mesh has no faces");
+  _vertex_original_id.init(nv);
+  for_int(v, nv) _vertex_original_id[v] = v + 1;
+  _face_original_id.init(nf);
+  for_int(f, nf) _face_original_id[f] = f + 1;
+  _vflags.init(nv, uchar{0});
+  _has_rgb = pminfo._has_rgb;
+  _has_uv = pminfo._has_uv;
+  build_vertex_adjacency();
+  // Normalize the normals of the wedges, as the reading paths do.  A zero normal would make every collapse of its
+  // wedge illegal (see evaluate_ecol()).
+  Array<bool> used(_wedges.num(), false);
+  for_int(f, nf) for (const int w : _faces[f].wedges) used[w] = true;
+  for_int(w, _wedges.num()) {
+    if (used[w] && !_wedges[w].attrib.normal.normalize()) assertnever("WorkMesh: a wedge has a zero normal");
+  }
+  if (k_debug) ok();
+}
+
+void WorkMesh::build_vertex_adjacency() {
+  WorkMesh& mesh = *this;
   const int nv = mesh._vertices.num(), nf = mesh._faces.num();
-  mesh.build_face_adjacency(mesh._vertex_original_id, mesh._face_original_id);
+  assertx(mesh._fnei.num() == nf && mesh._vflags.num() == nv);
   // For each vertex, the number of its faces and the first of them.
   Array<int> nfaces_of_vertex(nv, 0);
   mesh._someface.init(nv, -1);
@@ -57,7 +82,6 @@ void build_adjacency(WorkMesh& mesh) {
     const int v = mesh.vertex(f, j);
     if (!nfaces_of_vertex[v]++) mesh._someface[v] = f;
   }
-  mesh._vflags.resize(nv);
   int num_unreferenced = 0;
   for_int(v, nv) {
     if (mesh._someface[v] < 0) {
@@ -104,7 +128,8 @@ void write_wedge_attributes(LineWriter& w, const WorkMesh& mesh, int wedge) {
 
 }  // namespace
 
-void write_mesh_m(std::ostream& os, const WorkMesh& mesh) {
+void WorkMesh::write(std::ostream& os) const {
+  const WorkMesh& mesh = *this;
   LineWriter w;
   for_int(v, mesh._vertices.num()) {
     if (!mesh.vertex_alive(v)) continue;
@@ -141,7 +166,12 @@ void write_mesh_m(std::ostream& os, const WorkMesh& mesh) {
   assertx(os.flush());
 }
 
-AWMesh compact_awmesh(const WorkMesh& mesh) {
+void WorkMesh::write_ply(std::ostream& os) const { compact_awmesh().write_ply(os, full_mesh_info()); }
+
+GMesh WorkMesh::extract_gmesh() const { return compact_awmesh().extract_gmesh(full_mesh_info()); }
+
+AWMesh WorkMesh::compact_awmesh() const {
+  const WorkMesh& mesh = *this;
   AWMesh awmesh;
   awmesh._materials = mesh._materials;
   Array<int> live_vertices;
@@ -186,7 +216,8 @@ AWMesh compact_awmesh(const WorkMesh& mesh) {
   return awmesh;
 }
 
-PMeshInfo full_mesh_info(const WorkMesh& mesh) {
+PMeshInfo WorkMesh::full_mesh_info() const {
+  const WorkMesh& mesh = *this;
   PMeshInfo pminfo;
   pminfo._read_version = 2;
   pminfo._has_rgb = mesh._has_rgb;
@@ -198,6 +229,30 @@ PMeshInfo full_mesh_info(const WorkMesh& mesh) {
   pminfo._full_nwedges = sum<int>(used);
   pminfo._full_bbox = mesh.bbox();
   return pminfo;
+}
+
+void WorkMesh::ok() const {
+  const int nv = _vertices.num(), nf = _faces.num();
+  assertx(_fnei.num() == nf && _someface.num() == nv && _vflags.num() == nv);
+  assertx(_vertex_original_id.num() == nv && _face_original_id.num() == nf);
+  for_int(f, nf) {
+    if (!face_alive(f)) continue;
+    assertx(_materials.ok(_faces[f].attrib.matid));
+    for_int(j, 3) {
+      const int w = _faces[f].wedges[j];
+      assertx(_wedges.ok(w) && vertex_alive(_wedges[w].vertex));
+      const int fn = _fnei[f].faces[j];
+      if (fn == k_undefined) continue;
+      assertx(_faces.ok(fn) && face_alive(fn));
+      assertx(face_across(fn, vertex(f, mod3(j + 1)), vertex(f, mod3(j + 2))) == f);
+    }
+  }
+  for_int(v, nv) {
+    if (!vertex_alive(v)) continue;
+    const int f = _someface[v];
+    assertx(_faces.ok(f) && face_alive(f));
+    assertx(vertex(f, 0) == v || vertex(f, 1) == v || vertex(f, 2) == v);
+  }
 }
 
 }  // namespace hh

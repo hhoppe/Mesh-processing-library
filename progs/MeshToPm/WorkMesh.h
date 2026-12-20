@@ -8,6 +8,9 @@
 
 namespace hh {
 
+struct PlyMesh;
+struct RawMesh;  // Defined in MeshInput.cpp.
+
 // An edge, identified by the face f and the index j of the face corner opposite the edge, i.e., the edge between
 // the face corners mod3(j + 1) and mod3(j + 2), across which lies the face _fnei[f].faces[j].
 struct EdgeHandle {
@@ -24,12 +27,28 @@ struct MCorner {
 };
 
 // The mesh being simplified: an AWMesh in which removed faces and wedges are tombstoned rather than deleted, plus
-// per-vertex information.
+// per-vertex information.  It is created only by its own members (read() or the explicit constructors), which
+// establish its invariants.  Its members write(), write_ply(), extract_gmesh(), ok(), and read() hide those of
+// WMesh and AWMesh, which would ignore the removed faces or not establish the invariants.
 class WorkMesh : public AWMesh {
  public:
+  WorkMesh() = default;
+  // Take a complete AWMesh (_fnei.num() == _faces.num()), keeping its _fnei; a mesh built from scratch is passed as
+  // AWMesh(std::move(wmesh)), and a PMeshIter, which stays in use, is copied as AWMesh(pmi).  The vertex and face ids
+  // become the indices plus one.  The wedge normals are normalized, as when reading a file; die if one is zero, since
+  // such a mesh could not be simplified.
+  explicit WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo);
+  // As if gmesh.to_ply() were written to a PLY file and read (so rgb is quantized to 8 bits, and the vertex and face
+  // ids become their ordinals plus one).
+  explicit WorkMesh(const GMesh& gmesh);
+  // Read the rest of a mesh file, after GMeshInput has read its header (the leading '#' lines of a .m file, or the
+  // given lines through "end_header" of a PLY file), including adjacency, normals, wedges, and materials.  The mesh
+  // must be empty.
+  void read(std::istream& is, CArrayView<string> ply_header_lines);
+
   static constexpr uchar k_vflag_removed = 1;
   static constexpr uchar k_vflag_global = 2;
-  static constexpr uchar k_vflag_boundary = 4;  // Set by build_adjacency() and maintained by collapses.
+  static constexpr uchar k_vflag_boundary = 4;  // Set by build_vertex_adjacency(); kept by collapses.
   static constexpr int k_face_removed = -2;     // Value of _faces[f].wedges[0] for a removed face.
 
   Array<int> _someface;            // For each vertex, some live adjacent face; -1 if the vertex is removed.
@@ -148,28 +167,34 @@ class WorkMesh : public AWMesh {
   };
   [[nodiscard]] WVV_range ccw_vertices(int v, int f) const { return WVV_range{{}, this, v, start_face(v, f)}; }
 
+  // Write the live mesh in the .m format, as MeshSimplify's write_mesh() does.
+  void write(std::ostream& os) const;
+  // Write the live mesh as a PLY file (binary unless PLY_BINARY=0), with one PLY vertex per wedge.
+  void write_ply(std::ostream& os) const;
+  // Returns the live mesh as a GMesh.
+  [[nodiscard]] GMesh extract_gmesh() const;
+  // Returns the live part of the mesh as a compact AWMesh: vertices ordered by original id, wedge i being the first
+  // wedge of vertex i (for i < num_vertices) and the additional wedges following, and faces in their current order.
+  [[nodiscard]] AWMesh compact_awmesh() const;
+  // Returns a PMeshInfo describing the live mesh as the full mesh of a progressive mesh (with no vsplits).
+  [[nodiscard]] PMeshInfo full_mesh_info() const;
+  // Verify the invariants over the live faces and vertices.
+  void ok() const;
+
  private:
+  // Given a complete _fnei, set _someface and the vertex flags (marking the vertices referenced by no face as
+  // removed, with a warning).  Die on a vertex whose faces do not form a single fan.
+  void build_vertex_adjacency();
+  // Common to the reading paths: the wedges and vertex flags, both adjacencies, and the attributes of the wedges.
+  void finish_reading(RawMesh& raw, CArrayView<Vector> ply_normals);
+  void read_from_ply(PlyMesh& ply);  // Used by read() and WorkMesh(const GMesh&).
+
   // The corner of the same vertex in the face across the edge opposite corner jopp of c.f.
   [[nodiscard]] MCorner adjacent_corner(MCorner c, int jopp) const {
     const int fn = _fnei[c.f].faces[jopp];
     return fn == k_undefined ? MCorner{} : corner(corner_vertex(c), fn);
   }
 };
-
-// Fill _fnei and _someface from _faces (whose wedges must already refer to vertices).  Die on a non-manifold edge,
-// on an inconsistently oriented pair of faces, or on a vertex whose faces do not form a single fan.  Vertices
-// referenced by no face are marked removed, with a warning.
-void build_adjacency(WorkMesh& mesh);
-
-// Write the live mesh in the .m format, as MeshSimplify's write_mesh() does.
-void write_mesh_m(std::ostream& os, const WorkMesh& mesh);
-
-// Returns the live part of the mesh as a compact AWMesh: vertices ordered by original id, wedge i being the first
-// wedge of vertex i (for i < num_vertices) and the additional wedges following, and faces in their current order.
-[[nodiscard]] AWMesh compact_awmesh(const WorkMesh& mesh);
-
-// Returns a PMeshInfo describing the live mesh as the full mesh of a progressive mesh (with no vsplits).
-[[nodiscard]] PMeshInfo full_mesh_info(const WorkMesh& mesh);
 
 }  // namespace hh
 

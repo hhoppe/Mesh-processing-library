@@ -52,9 +52,8 @@ void relink(WorkMesh& mesh, int f, int fold, int fnew) {
 }  // namespace
 
 void start_recording(const WorkMesh& mesh, PmRecorder& recorder) {
-  assertx(!recorder.started);
-  recorder.started = true;
-  recorder.info = full_mesh_info(mesh);
+  assertx(recorder.vsplits.empty());
+  recorder.info = mesh.full_mesh_info();
   const int nv = recorder.info._full_nvertices;  // An upper bound on the number of collapses.
   recorder.vsplits.reserve(nv);
   // There is at least one delta per vsplit, and their total is close to the number of wedges (all equal if each
@@ -65,10 +64,10 @@ void start_recording(const WorkMesh& mesh, PmRecorder& recorder) {
   recorder.num_faces_at_start = recorder.info._full_nfaces;
 }
 
-void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder& recorder) {
+void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder) {
   const int vs = config.vs, vt = config.vt, vl = config.vl, vr = config.vr, fl = config.fl, fr = config.fr;
   assertx(config.ii == 2);
-  const bool record = recorder.started;
+  const bool record = recorder != nullptr;
   if (record) assertx(config.new_point == mesh._vertices[vs].attrib.point);
   // The faces around fl and fr: fa across (vt, vl), fb across (vs, vl), fc across (vt, vr), fd across (vs, vr).
   const int fa = mesh.face_across(fl, vt, vl), fb = mesh.face_across(fl, vs, vl);
@@ -146,8 +145,8 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder& recorder) {
   const int num_removed = fr >= 0 ? 2 : 1;
   int pm_index = -1;
   if (record) {
-    recorder.num_faces_removed += num_removed;
-    pm_index = recorder.num_faces_at_start - recorder.num_faces_removed;
+    recorder->num_faces_removed += num_removed;
+    pm_index = recorder->num_faces_at_start - recorder->num_faces_removed;
   }
   for (const int f : {fl, fr}) {
     if (f < 0) continue;
@@ -200,17 +199,17 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder& recorder) {
   if (code & Vsplit::R_NEW) vspl.ar_wad.push(diff_zero(a_vrfr));
   assertx(!(code & Vsplit::VSINDEX_MASK) && flclw_corner >= 0 && flclw_corner < 3);
   code |= unsigned(flclw_corner) << Vsplit::VSINDEX_SHIFT;  // Temporarily; see finalize_pm().
-  std::vector<float>& wad_values = recorder.wad_values;
+  std::vector<float>& wad_values = recorder->wad_values;
   for (const PmWedgeAttribD& ad : vspl.ar_wad) {
     wad_values.insert(wad_values.end(), ad.dnormal.begin(), ad.dnormal.end());
-    if (recorder.info._has_rgb) wad_values.insert(wad_values.end(), ad.drgb.begin(), ad.drgb.end());
-    if (recorder.info._has_uv) wad_values.insert(wad_values.end(), ad.duv.begin(), ad.duv.end());
+    if (recorder->info._has_rgb) wad_values.insert(wad_values.end(), ad.drgb.begin(), ad.drgb.end());
+    if (recorder->info._has_uv) wad_values.insert(wad_values.end(), ad.duv.begin(), ad.duv.end());
   }
   vspl.code = narrow_cast<ushort>(code);
-  assertx(vspl.ar_wad.num() == vspl.expected_wad_num(recorder.info));  // The count need not be stored.
-  recorder.vsplits.push(
+  assertx(vspl.ar_wad.num() == vspl.expected_wad_num(recorder->info));  // The count need not be stored.
+  recorder->vsplits.push(
       CompactVsplit{vspl.flclw, vspl.vad_large.dpoint, vspl.vlr_offset1, vspl.code, vspl.fl_matid, vspl.fr_matid});
-  recorder.removed_original_ids.push(mesh._vertex_original_id[vt]);
+  recorder->removed_original_ids.push(mesh._vertex_original_id[vt]);
 }
 
 Vsplit PmRecorder::vsplit(int i, int wad_end) const {
@@ -242,7 +241,6 @@ Vsplit PmRecorder::vsplit(int i, int wad_end) const {
 }
 
 void finalize_pm(const WorkMesh& mesh, PmRecorder& recorder, AWMesh& base_mesh, PMeshInfo& info) {
-  assertx(recorder.started);
   Array<int> base_index(mesh._faces.num(), -1);
   {
     int i = 0;
@@ -259,7 +257,7 @@ void finalize_pm(const WorkMesh& mesh, PmRecorder& recorder, AWMesh& base_mesh, 
     const unsigned vs_index = mod3(corner - rotation + 3);
     cv.code = narrow_cast<ushort>((cv.code & ~Vsplit::VSINDEX_MASK) | (vs_index << Vsplit::VSINDEX_SHIFT));
   }
-  base_mesh = compact_awmesh(mesh);
+  base_mesh = mesh.compact_awmesh();
   if (k_debug) base_mesh.ok();
   info = recorder.info;
   info._tot_nvsplits = recorder.vsplits.num();
@@ -279,12 +277,13 @@ void make_pmesh(const AWMesh& base_mesh, const PMeshInfo& info, const PmRecorder
   recorder.for_each_vsplit_in_pm_order([&](Vsplit&& vspl) { pmesh._vsplits.push(std::move(vspl)); });
 }
 
-Array<int> pm_original_ids(const WorkMesh& mesh, const PmRecorder& recorder) {
+Array<int> pm_original_ids(const WorkMesh& mesh, const PmRecorder* recorder) {
   Array<int> ids;
   for_int(v, mesh._vertices.num()) if (mesh.vertex_alive(v)) ids.push(mesh._vertex_original_id[v]);
   sort(ids);
-  for_int(i, recorder.removed_original_ids.num())
-      ids.push(recorder.removed_original_ids[recorder.removed_original_ids.num() - 1 - i]);
+  if (recorder)
+    for_int(i, recorder->removed_original_ids.num())
+        ids.push(recorder->removed_original_ids[recorder->removed_original_ids.num() - 1 - i]);
   return ids;
 }
 

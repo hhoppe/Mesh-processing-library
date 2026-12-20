@@ -8,6 +8,8 @@ Array(mesh.ccw_faces(5, 0) | views::filter([](int f) { return f % 2 == 0; })) = 
   10
   8
 }
+wrap=0 mesh._faces.num()=24 num_boundary=14
+wrap=1 mesh._faces.num()=40 num_boundary=0
 va.point = [2.5, 2, 1.5]
 vad.dpoint = [-2, 0, 2]
 transformed(wa.normal, [](float v) { return round_fraction_digits(v, 1e4f); })=[0.7071, 0.7071, 0] wa.rgb=[0.5, 0.5, 0] wa.uv=[0.5, 0.25]

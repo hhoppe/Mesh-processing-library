@@ -505,7 +505,7 @@ bool AWMesh::is_boundary(int v, int f) const { return most_ccw_face(v, f) != k_u
 
 void AWMesh::read(std::istream& is, const PMeshInfo& pminfo) {
   WMesh::read(is, pminfo);
-  construct_adjacency();
+  build_face_adjacency();
 }
 
 void AWMesh::write(std::ostream& os, const PMeshInfo& pminfo) const { WMesh::write(os, pminfo); }
@@ -1456,7 +1456,7 @@ void AWMesh::split_edge(int f, int j, float frac1) {
   _fnei[fnew2].faces = V(f2, fnei2[mod3(j2 + 1)], fnew1);
 }
 
-void AWMesh::construct_adjacency(CArrayView<int> vertex_ids, CArrayView<int> face_ids) {
+void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> face_ids) {
   const int nv = _vertices.num(), nf = _faces.num();
   const auto vertex = [&](int f, int j) { return _wedges[_faces[f].wedges[j]].vertex; };
   // The half-edge of corner c = 3 * f + j goes from the vertex of corner mod3(j + 1) to that of corner mod3(j + 2).

@@ -271,6 +271,23 @@ void test_io() {
   }
 }
 
+// Verify that AWMesh(WMesh&&) builds the same adjacency as the hand-built one of make_mesh().
+void test_awmesh_from_wmesh() {
+  for (const bool wrap : {false, true}) {
+    const AWMesh ref = make_mesh(4, 5, wrap);
+    WMesh wmesh = ref;  // The WMesh part (a copy, sliced).
+    const AWMesh mesh(std::move(wmesh));
+    mesh.ok();
+    assertx(mesh._fnei.num() == ref._fnei.num());
+    int num_boundary = 0;
+    for_int(f, mesh._faces.num()) for_int(j, 3) {
+      assertx(mesh._fnei[f].faces[j] == ref._fnei[f].faces[j]);
+      num_boundary += mesh._fnei[f].faces[j] == AWMesh::k_undefined;
+    }
+    SHOW(wrap, mesh._faces.num(), num_boundary);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -289,6 +306,7 @@ int main() {
     SHOW(sizeof(VFR), sizeof(VVR));
     SHOW(Array(mesh.ccw_faces(5, 0) | views::filter([](int f) { return f % 2 == 0; })));
   }
+  test_awmesh_from_wmesh();
   test_attribs();
   test_extract_and_split();
   test_io();

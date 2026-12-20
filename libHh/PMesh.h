@@ -241,6 +241,9 @@ class AWMesh : public WMesh {
   struct VV_range;
 
  public:
+  AWMesh() = default;
+  // Take the mesh and build its adjacency.
+  explicit AWMesh(WMesh&& wmesh) : WMesh(std::move(wmesh)) { build_face_adjacency(); }
   void read(std::istream& is, const PMeshInfo& pminfo);  // Must be empty.
   void write(std::ostream& os, const PMeshInfo& pminfo) const;
   void ok() const;
@@ -274,8 +277,8 @@ class AWMesh : public WMesh {
   // Fill _fnei from _faces (whose wedges must refer to vertices), by matching each half-edge (a, b) with (b, a).
   // Die if any edge is non-manifold or inconsistently oriented, after reporting the first few in face order.  The
   // messages show vertex_ids[v] and face_ids[f] if these are given, and otherwise the indices v and f.
-  void construct_adjacency(CArrayView<int> vertex_ids = CArrayView<int>(nullptr, 0),
-                           CArrayView<int> face_ids = CArrayView<int>(nullptr, 0));
+  void build_face_adjacency(CArrayView<int> vertex_ids = CArrayView<int>(nullptr, 0),
+                            CArrayView<int> face_ids = CArrayView<int>(nullptr, 0));
 
  private:
   void apply_vsplit_ancestry(Ancestry* ancestry, int vs, bool isr, int onumwedges, int code, int wvlfl, int wvrfr,

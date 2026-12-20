@@ -49,7 +49,7 @@ bool WorkMesh::vertex_has_multiple_wedges(int v) const {
 
 void build_adjacency(WorkMesh& mesh) {
   const int nv = mesh._vertices.num(), nf = mesh._faces.num();
-  mesh.construct_adjacency(mesh._vertex_original_id, mesh._face_original_id);
+  mesh.build_face_adjacency(mesh._vertex_original_id, mesh._face_original_id);
   // For each vertex, the number of its faces and the first of them.
   Array<int> nfaces_of_vertex(nv, 0);
   mesh._someface.init(nv, -1);

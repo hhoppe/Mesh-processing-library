@@ -28,8 +28,8 @@ PointsInput::PointsInput(std::istream& is) : _is(is) {
     if (_is.peek() == 'p' && peek_second_char(_is) == 'l')
       assertnever("points: a PLY file must not be preceded by '#' lines");
   } else if (_is.peek() == 'p') {
-    // Either a PLY file ("ply") or a text A3d stream starting with a point ("p x y z"); a binary A3d record starts with
-    // the byte 3.
+    // Either a PLY file ("ply") or a text A3d stream starting with a point ("p x y z"); a binary A3d record starts
+    // with the byte 3.
     const int next = peek_second_char(_is);
     if (next == ' ' || next == '\t') return;  // A3d.
     if (next != 'l') assertnever("points: the input starts with 'p' but is neither a PLY file nor an A3d stream");

@@ -159,7 +159,8 @@ size_t available_memory() {
   return ret;
 #elif defined(__APPLE__)
   if (ldebug) SHOW("available_memory() not implemented");
-  // Perhaps could use https://developer.apple.com/library/ios/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctlbyname.3.html
+  // Perhaps could use
+  // https://developer.apple.com/library/ios/documentation/System/Conceptual/ManPages_iPhoneOS/man3/sysctlbyname.3.html
   return 0;
 #else
   struct sysinfo sysi;

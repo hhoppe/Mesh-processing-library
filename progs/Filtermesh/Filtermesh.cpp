@@ -2789,8 +2789,8 @@ void do_reduce() {
     for (const Candidate& candidate : candidates) {
       Vertex v1 = mesh.id_retrieve_vertex(candidate.vid1), v2 = mesh.id_retrieve_vertex(candidate.vid2);
       if (!v1 || !v2) continue;  // (Removed by a collapse; then any edge between its neighbors is re-evaluated.)
-      // An edge near a collapse of this sweep is re-evaluated; to approximate the greedy order of a priority queue, the
-      // sweep stops at the first such edge (the remaining candidates are kept for the next sweep).
+      // An edge near a collapse of this sweep is re-evaluated; to approximate the greedy order of a priority queue,
+      // the sweep stops at the first such edge (the remaining candidates are kept for the next sweep).
       if (vertex_stamp[candidate.vid1] == stamp || vertex_stamp[candidate.vid2] == stamp) break;
       Edge e = mesh.query_edge(v1, v2);
       if (!e) continue;

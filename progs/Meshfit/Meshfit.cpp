@@ -134,10 +134,10 @@ float spbf = 1.f;
 // neighbors are the two adjacent boundary vertices.
 float vspring = 0.f;
 // The split vertex springs divide the vector h = v - average(neighbors of v) of a vertex spring into its component
-// along the vertex normal n, which measures bending, and its tangential remainder, which measures the parameterization:
-// bspring * dot(n, h)^2 + tspring * (mag2(h) - dot(n, h)^2).  With bspring == tspring, this is a vertex spring of that
-// weight.  A smaller tspring lets the vertices slide along the surface to fit sharper detail, but if it is too small
-// (bspring / 16 on two surface reconstructions, Dec 2026), the surface folds.
+// along the vertex normal n, which measures bending, and its tangential remainder, which measures the
+// parameterization: bspring * dot(n, h)^2 + tspring * (mag2(h) - dot(n, h)^2).  With bspring == tspring, this is a
+// vertex spring of that weight.  A smaller tspring lets the vertices slide along the surface to fit sharper detail,
+// but if it is too small (bspring / 16 on two surface reconstructions, Dec 2026), the surface folds.
 float bspring = 0.f;
 float tspring = 0.f;
 float outlierlayer = 5.f;  // In -postfit, remove the points beyond this many local layer thicknesses (0: none).

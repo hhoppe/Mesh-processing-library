@@ -1180,9 +1180,9 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
       assertx(UpdateWindow(_hwnd));
       // Grabbing focus often fails because of focus rules.
       if (!_nosetforeground) {
-        // Windows lets the process that generated the last input event take the foreground, so tap the Shift key, which
-        //  alone has no effect on the current foreground window.  (Calling AttachThreadInput instead gives this window
-        //  the keyboard focus without activating it: its title bar and the taskbar do not reflect the change.)
+        // Windows lets the process that generated the last input event take the foreground, so tap the Shift key,
+        //  which alone has no effect on the current foreground window.  (Calling AttachThreadInput instead gives this
+        //  window the keyboard focus without activating it: its title bar and the taskbar do not reflect the change.)
         if (_forceforeground) {
           keybd_event(VK_SHIFT, 0, 0, 0);
           keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0);

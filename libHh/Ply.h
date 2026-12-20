@@ -31,8 +31,8 @@ struct PlyMesh {
     string name;
     int dim;              // Number of components; 0 for a valueless flag.
     Array<float> values;  // dim values per instance (NaN if absent); for a flag, one value 0.f or 1.f.
-    // Append to s the attribute of instance i as "name", "name=value", or "name=(value value ...)", preceded by a space
-    // if s is nonempty; append nothing if the instance lacks the attribute.
+    // Append to s the attribute of instance i as "name", "name=value", or "name=(value value ...)", preceded by
+    // a space if s is nonempty; append nothing if the instance lacks the attribute.
     void append_to(string& s, int i) const;
   };
   Array<Point> points;

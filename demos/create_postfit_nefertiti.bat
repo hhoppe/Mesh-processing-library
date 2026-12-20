@@ -24,7 +24,7 @@ Meshfit -fi data/%r%.points.ply -mf results/%r%.half.ply -vspring 6.43 -postfit 
 echo.
 echo Simplifying the refitted mesh, up to an rms distance of about 6e-5 of its diagonal.
 echo.
-MeshToPm results/%r%.postfit.ply -maxqemdist 6e-5 -toply >results/%r%.simplified.ply
+MeshToPm results/%r%.postfit.ply -norfac 6 -maxqemdist 6e-5 -toply >results/%r%.simplified.ply
 
 echo.
 echo Comparing the surfaces with the ground truth (PSNR of the distances, nPSNR of the normals).

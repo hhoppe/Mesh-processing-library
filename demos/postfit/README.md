@@ -17,9 +17,9 @@ Here are close-ups of example results for three models (`washington`, `fangyilid
 | Points | PoissonRecon | Postfit |
 | --- | --- | --- |
 | [<img src="images/washington.points.jpg" width="250" alt="washington points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.points.png) | [<img src="images/washington.poisson.jpg" width="250" alt="washington poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.png) | [<img src="images/washington.postfit.jpg" width="250" alt="washington postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) |
-| 100k points (simulated scans) | 56.4 dB; SSIM 0.627 | **57.0 dB**; **SSIM 0.689** |
+| 100k points (simulated scans) | 56.4 dB; SSIM 0.627 | **57.0 dB**; **SSIM 0.690** |
 | [<img src="images/fangyilid.points.jpg" width="250" alt="fangyilid points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.points.png) | [<img src="images/fangyilid.poisson.jpg" width="250" alt="fangyilid poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.png) | [<img src="images/fangyilid.postfit.jpg" width="250" alt="fangyilid postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.png) |
-| 100k points (simulated scans) | 47.5 dB; SSIM 0.387 | **52.2 dB**; **SSIM 0.426** |
+| 100k points (simulated scans) | 47.5 dB; SSIM 0.387 | **52.5 dB**; **SSIM 0.424** |
 | [<img src="images/bunny.points.jpg" width="250" alt="bunny points">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.points.png) | [<img src="images/bunny.poisson.jpg" width="250" alt="bunny poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.poisson.png) | [<img src="images/bunny.postfit.jpg" width="250" alt="bunny postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.postfit.png) |
 | 362k points (Stanford range scans) | (no ground truth) | (no ground truth) |
 
@@ -105,7 +105,7 @@ g3d_cmp nefertiti.{poisson,half}.ply -key DmDe -st nefertiti.veryclose.s3d
 
 **Step 3:** Derive the spring weight from the points and the simplified mesh:
 ```bash
-params=$(estimate_postfit_params.py nefertiti.points.ply nefertiti.half.ply)  # -vspring 63.91
+params=$(estimate_postfit_params.py nefertiti.points.ply nefertiti.half.ply)  # -vspring 60.51
 ```
 
 **Step 4:** Refit the mesh to the points:
@@ -162,17 +162,18 @@ Errors remain in the recesses of the eyes and ears, which are largely occluded i
 <a id="optional-simplification"></a>**Step 5:** Optional simplification
 
 The refitted mesh is uniformly dense, with many more faces than its smooth surface requires.
-We simplify it until its estimated rms distance from the refitted mesh reaches 6e-5 of the bounding box diagonal:
+We simplify it until its estimated rms distance from the refitted mesh reaches 6e-5 of the bounding box diagonal,
+with an increased weight on the normals (`-norfac 6`), since the shading of the smooth surface reveals their errors:
 ```bash
-MeshToPm nefertiti.postfit.ply -maxqemdist 6e-5 -toply >nefertiti.simplified.ply
+MeshToPm nefertiti.postfit.ply -norfac 6 -maxqemdist 6e-5 -toply >nefertiti.simplified.ply
 g3d_cmp nefertiti.{postfit,simplified}.ply -st nefertiti.s3d -key DbDmDe  # 'De' shows the edges.
 ```
 
 | Postfit | Simplified |
 | --- | --- |
 | [<img src="images/nefertiti.postfit.edges.jpg" width="300" alt="nefertiti postfit, bottom third with edges">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.postfit.png) | [<img src="images/nefertiti.simplified.edges.jpg" width="300" alt="nefertiti simplified, bottom third with edges">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.simplified.png) |
-| 453,336 faces | **24,008 faces** (5.3%) |
-| distance 65.4 dB; normals 22.0 dB; SSIM 0.890 | distance 65.3 dB; normals 22.0 dB; SSIM 0.888 |
+| 453,336 faces | **23,604 faces** (5.2%) |
+| distance 65.4 dB; normals 22.0 dB; SSIM 0.890 | distance 65.4 dB; normals 22.0 dB; SSIM 0.887 |
 
 The simplification hardly affects the accuracy with respect to the ground truth, because the distance that it adds is
 much smaller than that between the refitted surface and the truth.
@@ -278,7 +279,7 @@ which best estimates its derivatives; see [Dai et al. 2016](#references).)
 Smoothing removes the oscillations, but it also slightly rounds the true detail, a systematic offset that the
 distance penalizes over whole regions.
 Hence the distance PSNR peaks at weaker springs than look best: for Nefertiti, it is highest (67.0 dB) at
-`-vspring 4.8`, where the surface is visibly noisy, and it is 65.4 dB at the default `-vspring 63.9`.
+`-vspring 4.8`, where the surface is visibly noisy, and it is 65.4 dB at the default `-vspring 60.5`.
 The PSNR of the normals and the SSIM of the renderings, which depend on the orientation of the surface,
 penalize the wiggles; the default spring weight aims at the best visual quality.
 
@@ -300,50 +301,50 @@ the nightly CI runs `POSTFIT_QUICK=1 make -C demos postfit`, which processes onl
 | Ground truth | PoissonRecon | Postfit |
 | --- | --- | --- |
 | [<img src="images/washington.truth.full.jpg" width="250" alt="washington truth">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.truth.png) | [<img src="images/washington.poisson.full.jpg" width="250" alt="washington poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.png) | [<img src="images/washington.postfit.full.jpg" width="250" alt="washington postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) |
-| | 56.4 dB; SSIM 0.627 [<img src="images/washington.poisson.errors.full.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.errors.png) | **57.0 dB**; **SSIM 0.689** [<img src="images/washington.postfit.errors.full.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.errors.png) |
+| | 56.4 dB; SSIM 0.627 [<img src="images/washington.poisson.errors.full.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.errors.png) | **57.0 dB**; **SSIM 0.690** [<img src="images/washington.postfit.errors.full.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.errors.png) |
 | [<img src="images/fangyilid.truth.jpg" width="250" alt="fangyilid truth">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.truth.png) | [<img src="images/fangyilid.poisson.jpg" width="250" alt="fangyilid poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.png) | [<img src="images/fangyilid.postfit.jpg" width="250" alt="fangyilid postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.png) |
-| | 47.5 dB; SSIM 0.387 [<img src="images/fangyilid.poisson.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.errors.png) | **52.2 dB**; **SSIM 0.426** [<img src="images/fangyilid.postfit.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.errors.png) |
+| | 47.5 dB; SSIM 0.387 [<img src="images/fangyilid.poisson.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.poisson.errors.png) | **52.5 dB**; **SSIM 0.424** [<img src="images/fangyilid.postfit.errors.jpg" width="40" alt="errors">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.errors.png) |
 
 ### Real scans
 
 | PoissonRecon | Postfit |
 | --- | --- |
 | [<img src="images/eagle.poisson.jpg" width="380" alt="eagle poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/eagle.poisson.png) | [<img src="images/eagle.postfit.jpg" width="380" alt="eagle postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/eagle.postfit.png) |
-| eagle (797k points) | `-vspring 2.84` |
+| eagle (797k points) | `-vspring 2.64` |
 | [<img src="images/torso.poisson.jpg" width="380" alt="torso poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.poisson.png) | [<img src="images/torso.postfit.jpg" width="380" alt="torso postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit.png) |
-| torso (3.5M points) | `-vspring 27.7` |
+| torso (3.5M points) | `-vspring 30.0` |
 
 The trimmed PoissonRecon surface of the eagle has boundaries, which let us see through to its backfacing side,
 shown in green.
 
 The torso with its default and stronger vertex springs:
 
-| `-vspring 27.7` (default) | `-vspring 50` | `-vspring 100` |
+| `-vspring 30.0` (default) | `-vspring 50` | `-vspring 100` |
 | --- | --- | --- |
 | [<img src="images/torso.postfit.jpg" width="250" alt="torso postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit.png) | [<img src="images/torso.postfit_v50.jpg" width="250" alt="torso postfit v50">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit_v50.png) | [<img src="images/torso.postfit_v100.jpg" width="250" alt="torso postfit v100">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit_v100.png) |
 
 ### Simplified meshes
 
 Here are the results of the [optional simplification](#optional-simplification) for all the models, using the same
-setting, `-maxqemdist 6e-5`:
+setting, `-norfac 6 -maxqemdist 6e-5`:
 
 | Postfit | Simplified | &emsp; | Postfit | Simplified |
 | --- | --- | --- | --- | --- |
 | [<img src="images/nefertiti.postfit.detail.jpg" width="190" alt="nefertiti postfit detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.postfit.png) | [<img src="images/nefertiti.simplified.detail.jpg" width="190" alt="nefertiti simplified detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/nefertiti.simplified.png) | | [<img src="images/washington.postfit.detail.jpg" width="190" alt="washington postfit detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) | [<img src="images/washington.simplified.detail.jpg" width="190" alt="washington simplified detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.simplified.png) |
-| nefertiti: 453,336 faces | 24,008 faces | | washington: 530,230 faces | 78,884 faces |
+| nefertiti: 453,336 faces | 23,604 faces | | washington: 530,230 faces | 71,154 faces |
 | [<img src="images/fangyilid.postfit.detail.jpg" width="190" alt="fangyilid postfit detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.postfit.png) | [<img src="images/fangyilid.simplified.detail.jpg" width="190" alt="fangyilid simplified detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/fangyilid.simplified.png) | | [<img src="images/bunny.postfit.detail.jpg" width="190" alt="bunny postfit detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.postfit.png) | [<img src="images/bunny.simplified.detail.jpg" width="190" alt="bunny simplified detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.simplified.png) |
-| fangyilid: 524,318 faces | 97,572 faces | | bunny: 691,212 faces | 58,160 faces |
+| fangyilid: 524,318 faces | 90,838 faces | | bunny: 691,212 faces | 54,546 faces |
 | [<img src="images/eagle.postfit.detail.jpg" width="190" alt="eagle postfit detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/eagle.postfit.png) | [<img src="images/eagle.simplified.detail.jpg" width="190" alt="eagle simplified detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/eagle.simplified.png) | | [<img src="images/torso.postfit.detail.jpg" width="190" alt="torso postfit detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.postfit.png) | [<img src="images/torso.simplified.detail.jpg" width="190" alt="torso simplified detail">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/torso.simplified.png) |
-| eagle: 1,985,518 faces | 479,115 faces | | torso: 1,089,150 faces | 258,614 faces |
+| eagle: 1,985,518 faces | 417,014 faces | | torso: 1,089,150 faces | 207,340 faces |
 
 | Model | Postfit faces | Simplified faces | PoissonRecon accuracy | Postfit accuracy | Simplified accuracy |
 | --- | ---: | ---: | --- | --- | --- |
-| nefertiti | 453,336 | 24,008 (5.3%) | 66.2 dB; SSIM 0.737 | 65.4 dB; SSIM 0.890 | 65.3 dB; SSIM 0.888 |
-| washington | 530,230 | 78,884 (15%) | 56.4 dB; SSIM 0.627 | 57.0 dB; SSIM 0.689 | 57.0 dB; SSIM 0.687 |
-| fangyilid | 524,318 | 97,572 (19%) | 47.5 dB; SSIM 0.387 | 52.2 dB; SSIM 0.426 | 52.2 dB; SSIM 0.424 |
-| bunny | 691,212 | 58,160 (8.4%) | | | |
-| eagle | 1,985,518 | 479,115 (24%) | | | |
-| torso | 1,089,150 | 258,614 (24%) | | | |
+| nefertiti | 453,336 | 23,604 (5.2%) | 66.2 dB; SSIM 0.737 | 65.4 dB; SSIM 0.890 | 65.4 dB; SSIM 0.887 |
+| washington | 530,230 | 71,154 (13%) | 56.4 dB; SSIM 0.627 | 57.0 dB; SSIM 0.690 | 57.0 dB; SSIM 0.687 |
+| fangyilid | 524,318 | 90,838 (17%) | 47.5 dB; SSIM 0.387 | 52.5 dB; SSIM 0.424 | 52.5 dB; SSIM 0.423 |
+| bunny | 691,212 | 54,546 (7.9%) | | | |
+| eagle | 1,985,518 | 417,014 (21%) | | | |
+| torso | 1,089,150 | 207,340 (19%) | | | |
 
 ### Automatic parameter estimation
 
@@ -355,19 +356,19 @@ estimate_postfit_params.py -v nefertiti.points.ply nefertiti.half.ply
 # points per vertex n_p: 0.4412
 # point spacing s (median nearest-neighbor distance): 1.104
 # coarse mesh faces: 28572
-# relative coarse-mesh curvature kappa_c*s: 0.01691
-# relative vertex-scale noise sigma_v/s: 0.3853
--vspring 63.91
+# relative coarse-mesh curvature kappa_c*s: 0.01728
+# relative vertex-scale noise sigma_v/s: 0.3854
+-vspring 60.51
 ```
 
 | Model | Points | Vertices | n<sub>p</sub> | σ<sub>v</sub>/s | κ<sub>c</sub>s | `-vspring` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| nefertiti | 100k | 227k | 0.44 | 0.385 | 0.017 | 63.9 |
-| washington | 100k | 265k | 0.38 | 0.412 | 0.041 | 14.9 |
-| fangyilid | 100k | 262k | 0.38 | 0.421 | 0.046 | 12.9 |
-| bunny | 362k | 346k | 1.05 | 0.377 | 0.024 | 32.7 |
-| eagle | 797k | 994k | 0.80 | 0.285 | 0.069 | 2.84 |
-| torso | 3.49M | 544k | 6.41 | 0.601 | 0.045 | 27.7 |
+| nefertiti | 100k | 227k | 0.44 | 0.385 | 0.017 | 60.5 |
+| washington | 100k | 265k | 0.38 | 0.413 | 0.041 | 15.0 |
+| fangyilid | 100k | 262k | 0.38 | 0.428 | 0.045 | 13.4 |
+| bunny | 362k | 346k | 1.05 | 0.375 | 0.024 | 32.4 |
+| eagle | 797k | 994k | 0.80 | 0.278 | 0.070 | 2.64 |
+| torso | 3.49M | 544k | 6.41 | 0.600 | 0.042 | 30.0 |
 
 ### Run times
 
@@ -397,12 +398,12 @@ it ignores the points, so it cannot distinguish noise from shape, whereas Postfi
 | PoissonRecon | Taubin smoothing (100 iterations) | Postfit |
 | --- | --- | --- |
 | [<img src="images/washington.poisson.jpg" width="250" alt="washington poisson">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.poisson.png) | [<img src="images/washington.taubin.jpg" width="250" alt="washington taubin">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.taubin.png) | [<img src="images/washington.postfit.jpg" width="250" alt="washington postfit">](https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/washington.postfit.png) |
-| 56.4 dB; SSIM 0.627 | 56.3 dB; SSIM 0.684 | **57.0 dB**; **SSIM 0.689** |
+| 56.4 dB; SSIM 0.627 | 56.3 dB; SSIM 0.684 | **57.0 dB**; **SSIM 0.690** |
 
 When Taubin smoothing is applied to the three simulated scans, with 1 to 300 iterations, it never changes the PSNR of
 the distance by more than 0.1 dB.
 It does improve the appearance: its best SSIM is 0.886, 0.684, and 0.418 on `nefertiti`, `washington`, and `fangyilid`,
-which is close to but below that of Postfit (0.890, 0.689, and 0.426).
+which is close to but below that of Postfit (0.890, 0.690, and 0.424).
 It improves the PSNR of the normals on `nefertiti` (by 0.5 dB, to 22.4 dB, slightly above that of Postfit), but not on
 the other two models.
 

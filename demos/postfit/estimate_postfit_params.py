@@ -6,10 +6,10 @@ mesh.ply (e.g., a simplified PoissonRecon surface) to the oriented points of poi
 "Meshfit -postfit".
 
 The weight follows the formula
-  vspring = 0.302 (sigma_v/s)^2 (kappa_c*s)^-1.78,
+  vspring = 0.297 (sigma_v/s)^2 (kappa_c*s)^-1.78,
 where s is the median distance from a point to its nearest neighbor.  Both other statistics are
-measured against a coarse version of mesh.ply, simplified by MeshToPm to about 7 points per vertex,
-whose shape is little affected by the noise:
+measured against a coarse version of mesh.ply, simplified by MeshToPm to about 7 points per vertex
+with a strong weight on its normals ("-norfac 8"), whose shape is little affected by the noise:
 - kappa_c*s, its curvature (the median over vertices of the mean normal change per edge length);
 - sigma_v/s, the noise at the scale of a vertex of mesh.ply: at random points, the signed distance
   to the coarse mesh averaged over the max(1, round(n_p)) nearest points on the same side (n_p is
@@ -22,7 +22,9 @@ correlated among neighboring points.  With -v, the statistics are also reported 
 The constant was fitted to the visually best refits (by SSIM over six views) of simulated scans with
 estimated normals (100k points, sensor noise 0.1 and misregistration 0.15 or 0.3 point spacings, and
 coarser meshes with up to 7 points per vertex).  With stronger noise that erases fine detail, the
-best weight is higher (up to 3 times), since then only smoothing helps.
+best weight is higher (up to 3 times), since then only smoothing helps.  A coarse mesh simplified
+for its geometry only ("-norfac 0") follows the noise more closely and predicts the best weight
+about half as accurately (mean |log2| error .48 versus .29 over the calibration scans).
 
 Examples:
 estimate_postfit_params.py -v bunny.points.ply bunny.half.ply
@@ -95,8 +97,9 @@ def unit(v):
 
 
 def coarse_mesh(mesh_path, num_points):
-  """Returns (positions, faces) of the mesh simplified by MeshToPm to about 7 points per vertex
-  (num_points / 3.5 faces), or of the mesh itself if it is already that coarse."""
+  """Returns (positions, faces) of the mesh simplified by MeshToPm, with a strong weight on its
+  normals, to about 7 points per vertex (num_points / 3.5 faces), or of the mesh itself if it is
+  already that coarse."""
   mv, faces = read_ply(mesh_path)
   target = int(num_points / 3.5)
   if len(faces) > target:
@@ -104,7 +107,17 @@ def coarse_mesh(mesh_path, num_points):
       out = pathlib.Path(tmp) / 'coarse.ply'
       with open(out, 'wb') as f:
         subprocess.run(
-            ['MeshToPm', str(mesh_path), '-fit', '0', '-nfaces', str(target), '-toply'],
+            [
+                'MeshToPm',
+                str(mesh_path),
+                '-fit',
+                '0',
+                '-norfac',
+                '8',
+                '-nfaces',
+                str(target),
+                '-toply',
+            ],
             stdout=f,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
@@ -193,7 +206,7 @@ def main():
   coarse = coarse_mesh(mesh_path, len(pos))
   kappa_s = mesh_curvature(*coarse) * spacing
   sigma_v = vertex_noise(pos, nor, tree, coarse, max(1, round(n_p)))
-  vspring = 0.302 * (sigma_v / spacing) ** 2 * kappa_s**-1.78
+  vspring = 0.297 * (sigma_v / spacing) ** 2 * kappa_s**-1.78
   if verbose:
     for label, value in [
         ('points', len(pos)),

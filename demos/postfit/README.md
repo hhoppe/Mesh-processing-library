@@ -149,8 +149,8 @@ inside, red outside, saturated at 0.2% of the diagonal):
 ```bash
 for f in poisson postfit; do
   postfit_tools.py errors nefertiti.truth.ply nefertiti.$f.ply .002 nefertiti.$f.errors.ply
-  G3dOGL nefertiti.$f.errors.ply -st nefertiti.s3d -key Db -lightambient .5 -lightsource .3
 done
+g3d_cmp nefertiti.{poisson,postfit}.errors.ply -st nefertiti.s3d -key Db -lightambient .5 -lightsource .3
 ```
 
 | PoissonRecon error | Postfit error |

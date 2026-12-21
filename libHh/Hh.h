@@ -805,11 +805,11 @@ std::istream& my_getline(std::istream& is, string& line, bool dos_eol_warnings =
 // Set an environment variable; the variable is removed from the environment if value == "".
 void my_setenv(const string& name, const string& value);
 
-// Returns vdefault if the environment variable `name` is not defined, false if "0" or "false", true if "", "1", or
-// "true", else aborts.
+// Returns vdefault if the environment variable `name` is not defined, false if "0" or "false", true if "1" or "true",
+// else aborts.  An empty value aborts, because native Windows programs would see it as undefined.
 [[nodiscard]] bool getenv_bool(const string& name, bool vdefault = false, bool warn = false);
 
-// Returns vdefault if the environment variable `name` is not defined, 1 if "", its value if integer, else aborts.
+// Returns vdefault if the environment variable `name` is not defined, its value if integer, else aborts.
 [[nodiscard]] int getenv_int(const string& name, int vdefault = 0, bool warn = false);
 
 // Returns vdefault if the environment variable `name` is not defined, its value if float, else aborts.

@@ -846,7 +846,7 @@ void stamp_timeline(const char* label) {
 bool getenv_bool(const string& name, bool vdefault, bool warn) {
   const std::optional<string> s = getenv_utf8(name);
   if (!s) return vdefault;
-  if (*s == "") return true;
+  if (*s == "") assertnever("Environment variable '" + name + "' is empty; set it to 0 or 1 or leave it undefined");
   assertx(check_bool(s->c_str()));
   if (warn) showf("Environment variable '%s=%s' overrides default value '%d'\n", name.c_str(), s->c_str(), vdefault);
   return *s == "1" || *s == "true";
@@ -855,7 +855,8 @@ bool getenv_bool(const string& name, bool vdefault, bool warn) {
 int getenv_int(const string& name, int vdefault, bool warn) {
   const std::optional<string> s = getenv_utf8(name);
   if (!s) return vdefault;
-  if (*s == "") return 1;
+  if (*s == "")
+    assertnever("Environment variable '" + name + "' is empty; set it to an integer or leave it undefined");
   const int v = to_int(s->c_str());
   if (warn) showf("Environment variable '%s=%d' overrides default value '%d'\n", name.c_str(), v, vdefault);
   return v;

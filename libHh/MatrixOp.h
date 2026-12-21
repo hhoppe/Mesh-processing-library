@@ -3,9 +3,9 @@
 #define MESH_PROCESSING_LIBHH_MATRIXOP_H_
 
 #include "libHh/Geometry.h"  // Frame
-#include "libHh/MathOp.h"    // my_mod()
+#include "libHh/GridOp.h"
+#include "libHh/MathOp.h"  // my_mod()
 #include "libHh/Matrix.h"
-#include "libHh/Resample.h"
 #include "libHh/Vec.h"
 
 namespace hh {
@@ -215,136 +215,6 @@ template <typename T> [[nodiscard]] Matrix<T> identity_mat(int n) { return ident
   Vec2<float> tp = affine_transform(p, frame);
   if (center) tp = tp + .5f;
   return tp;
-}
-
-// Compute a new matrix nm by transforming input matrix m according to frame,
-//  where frame maps from destination pixel (y, x, 0) to source pixel (y, x, 0);
-//  both have domain [-0.5, +0.5]^2 (even if rectangular in pixel dimensions).
-// The boundary rules of a minification (the approximate antialiasing path) must be the extensions reflect, wrap,
-// clamp, or border.
-template <typename T>
-void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& options, MatrixView<T> nm,
-               const T* cval = nullptr) {
-  static_assert(std::is_trivially_default_constructible_v<T>);
-  assertx(frame[2, 2] == 1.f);
-  const Frame frame_inv = inverse(frame);
-  float max_shrinkage;
-  {
-    // Determine vectors in source pixels for y and x destination unit pixel spacings (i.e. inverse Jacobian).
-    SGrid<float, 2, 2> src_vecs;
-    for_int(i, 2) {
-      src_vecs[i] =
-          affine_transform(twice(0.f).with(i, 1.f) / convert<float>(m.dims()), frame) * convert<float>(nm.dims());
-    }
-    max_shrinkage = max_abs_element(src_vecs.grid_view());
-    // SHOW(src_vecs, max_shrinkage);
-  }
-  const float transform_minification_threshold = getenv_float("TRANSFORM_MINIFICATION_THRESHOLD", 1.3f, true);
-  const bool minification_case = max_shrinkage > transform_minification_threshold;
-  const bool has_digital_filter =
-      ranges::any_of(options.filter, [](const FilterRef& f) { return f->requires_digital_filter(); });
-  if (minification_case && !has_digital_filter) {
-    // Special slow case to do accurate minification.
-    const Vec2<KernelFunc> kernels = transformed(options.filter, [](const FilterRef& f) { return f->func(); });
-    const Vec2<Extension> extensions = transformed(
-        options.boundary, [](const BoundaryRef& b) { return parse_extension(b->is_auto() ? "reflect" : b->name()); });
-    const Vec2<float> kernel_radii =
-        transformed(options.filter, [](const FilterRef& f) { return float(f->radius()); });
-    const bool transform_filter_expensive = getenv_bool("TRANSFORM_FILTER_EXPENSIVE");
-    const bool transform_filter_radial = getenv_bool("TRANSFORM_FILTER_RADIAL");
-    if (!transform_filter_expensive) {
-      // Approach 1: find conservative rectangular box in source image and compute sum of source samples
-      //  weighted by filter kernel.
-      Vec2<float> src_kernel_radii = twice(0.f);
-      {  // Conservative radii in the source image (in pixels).
-        for_int(i, 2) {
-          Vec2<float> dst_vec = kernel_radii;
-          if (i == 1) dst_vec[1] *= -1.f;  // Opposite diagonal.
-          Vec2<float> src_vec =
-              affine_transform(dst_vec / convert<float>(m.dims()), frame) * convert<float>(nm.dims());
-          for_int(c, 2) src_kernel_radii[c] = max(src_kernel_radii[c], abs(src_vec[c]));
-        }
-        // SHOW(src_kernel_radii);
-      }
-      parallel_for({.cycles_per_elem = uint64_t(nm.xsize()) * 10'000}, range(nm.ysize()), [&](const int y) {
-        for_int(x, nm.xsize()) {
-          const Vec2<float> p = (convert<float>(V(y, x)) + .5f) / convert<float>(nm.dims());  // In [0, 1]^2.
-          const Vec2<float> tp = transform_about_center(p, frame);
-          const Vec2<float> psrc = tp * convert<float>(m.dims()) - .5f;  // In coordinates [0 .. m.dims() - 1].
-          int num = 0;
-          T val{};
-          double sumw = 0.;
-          for (const Vec2<int> yx :
-               range(convert<int>(floor(psrc - src_kernel_radii)), convert<int>(ceil(psrc + src_kernel_radii)) + 1)) {
-            const Vec2<float> dyx = convert<float>(yx) - psrc;
-            Vec2<float> dst_dyx = affine_transform(dyx, frame_inv);  // Unreasonably slow.
-            float w = 1.f;
-            if (!transform_filter_radial) {  // Normal tensor-product of kernels.
-              for_int(c, 2) w *= float(kernels[c](dst_dyx[c]));
-            } else {  // Single kernel based on radial distance.
-              w = float(kernels[0](mag(dst_dyx)));
-            }
-            // SHOW(yx, dyx, dst_dyx, w, m.inside(yx, extensions, cval));
-            if (!w) continue;
-            val += w * m.inside(yx, extensions, cval);
-            sumw += w;
-            num++;
-          }
-          dummy_use(num);
-          // HH_SSTAT(Snum, num); HH_SSTAT(Ssumw, sumw);
-          nm[y, x] = val / assertx(float(sumw));
-          // SHOW(num, sumw, nm[y, x]); assertnever("");
-        }
-      });
-    } else {
-      // Approach 2: supersample uniformly in kernel window of destination image, evaluating reconstruction
-      //  kernels at corresponding points in source image (expensive!).
-      const Vec2<int> super_sampling = twice(8);  // Samples per pixel on each axis.
-      const Vec2<int> num_samples = convert<int>(convert<float>(super_sampling) * kernel_radii + .5f);
-      SamplingOptions<2> reconstruction = options;  // Bicubic reconstruction kernel.
-      reconstruction.filter = "cubic";
-      const Sampler<2, T> sampler(m, reconstruction, cval);
-      // for (const Vec2<int>& yx : range(nm.dims())) {
-      // { const int y = 500, x = 400;
-      parallel_for({.cycles_per_elem = uint64_t(nm.xsize()) * 10'000}, range(nm.ysize()), [&](const int y) {
-        for_int(x, nm.xsize()) {
-          const Vec2<int> yx = V(y, x);
-          int num = 0;
-          T val{};
-          double sumw = 0.;
-          for (const Vec2<int>& sample_yx : range(num_samples)) {
-            const Vec2<float> sample_offset =
-                ((convert<float>(sample_yx) + .5f) / convert<float>(num_samples) * 2.f - 1.f) *
-                kernel_radii;  // Pixels.
-            float w = 1.f;
-            if (!transform_filter_radial) {  // Normal tensor-product of kernels.
-              for_int(c, 2) w *= float(kernels[c](sample_offset[c]));
-            } else {  // Single kernel based on radial distance.
-              w = float(kernels[0](mag(sample_offset)));
-            }
-            const Vec2<float> p = (convert<float>(yx) + .5f + sample_offset) / convert<float>(nm.dims());  // [0, 1]^2
-            const Vec2<float> tp = transform_about_center(p, frame);
-            val += w * sampler(tp);
-            // SHOW(yx, sample_yx, w, p, tp, sample_offset);
-            sumw += w;
-            num++;
-          }
-          dummy_use(num);
-          // HH_SSTAT(Snum, num); HH_SSTAT(Ssumw, sumw);
-          nm[yx] = val / assertx(float(sumw));
-          // SHOW(num, sumw, nm[yx]); assertnever("");
-        }
-      });
-    }
-    return;
-  }
-  if (minification_case) Warning("Image transform: minification could result in aliasing");
-  const Sampler<2, T> sampler(m, options, cval);
-  parallel_for_coords({.cycles_per_elem = 500}, nm.dims(), [&](const Vec2<int>& yx) {
-    const Vec2<float> p = (convert<float>(yx) + .5f) / convert<float>(nm.dims());  // In [0, 1]^2.
-    const Vec2<float> tp = transform_about_center(p, frame);
-    nm[yx] = sampler(tp);
-  });
 }
 
 // Input: mvec[y, x].mag() is large except near seedpoints where it should indicate relative location of seedpoints.

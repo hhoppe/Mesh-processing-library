@@ -5,7 +5,6 @@
 #include "libHh/FileIO.h"
 #include "libHh/FrameIO.h"
 #include "libHh/Geometry.h"
-#include "libHh/GridPixelOp.h"  // spatially_resize_Grid3_Pixel()
 #include "libHh/Homogeneous.h"
 #include "libHh/Image.h"
 #include "libHh/MathOp.h"    // smooth_step(), frac(Vec<>), floor(Vec<>)
@@ -14,6 +13,7 @@
 #include "libHh/Parallel.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"  // spatially_resize_Grid3_Pixel()
 #include "libHh/Stat.h"
 #include "libHh/StringOp.h"
 #include "libHh/Timer.h"

@@ -1,11 +1,12 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#include "libHh/Resample.h"
+#include "libHh/GridOp.h"
 
 #include "libHh/Boundary.h"
 #include "libHh/Filter.h"
 #include "libHh/MatrixOp.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
 #include "libHh/Vec.h"

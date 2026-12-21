@@ -4,6 +4,7 @@
 #include "libHh/MathOp.h"  // TAU
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"
 #include "libHh/Stat.h"
 using namespace hh;
 

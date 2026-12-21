@@ -2,7 +2,7 @@
 #include "libHh/Audio.h"
 
 #include "libHh/FileIO.h"
-#include "libHh/Resample.h"  // crop()
+#include "libHh/GridOp.h"  // crop()
 #include "libHh/Stat.h"
 using namespace hh;
 

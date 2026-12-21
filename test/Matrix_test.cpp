@@ -3,6 +3,7 @@
 
 #include "libHh/Array.h"
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"
 #include "libHh/Vector4.h"
 using namespace hh;
 

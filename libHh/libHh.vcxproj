@@ -130,7 +130,7 @@
     <ClInclude Include="Graph.h" />
     <ClInclude Include="GraphOp.h" />
     <ClInclude Include="Grid.h" />
-    <ClInclude Include="GridPixelOp.h" />
+    <ClInclude Include="GridOp.h" />
     <ClInclude Include="HashFloat.h" />
     <ClInclude Include="HashPoint.h" />
     <ClInclude Include="HashTuple.h" />

@@ -6,6 +6,8 @@
 #include "libHh/RangeOp.h"
 #include "libHh/Vec.h"
 
+// See GridOp.h for general operations on grids, and Resample.h to resize or resample them.
+
 #if 0
 {
   Grid<2, int> grid(V(20, 10), -1);        // Dimensions (ny = 20, nx = 10), and optional initial value.

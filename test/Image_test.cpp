@@ -2,8 +2,8 @@
 #include "libHh/Image.h"
 
 #include "libHh/FileIO.h"  // remove_file()
+#include "libHh/GridOp.h"  // crop()
 #include "libHh/Random.h"
-#include "libHh/Resample.h"  // crop()
 #include "libHh/Stat.h"
 using namespace hh;
 

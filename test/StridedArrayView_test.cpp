@@ -2,9 +2,9 @@
 #include "libHh/StridedArrayView.h"
 
 #include "libHh/Array.h"
+#include "libHh/GridOp.h"  // grid_column()
 #include "libHh/Matrix.h"
 #include "libHh/RangeOp.h"
-#include "libHh/Resample.h"  // grid_column()
 using namespace hh;
 
 int main() {

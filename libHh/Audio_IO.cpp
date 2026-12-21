@@ -5,7 +5,8 @@
 
 #include "libHh/BinaryIO.h"
 #include "libHh/FileIO.h"
-#include "libHh/Resample.h"  // crop()
+#include "libHh/GridOp.h"    // crop()
+#include "libHh/Matrix.h"    // transpose()
 #include "libHh/StringOp.h"  // get_path_extension()
 
 #define HH_AUDIO_HAVE_FFMPEG  // Always as a fallback.

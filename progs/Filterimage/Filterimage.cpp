@@ -11,7 +11,7 @@
 #include "libHh/FileIO.h"
 #include "libHh/FrameIO.h"
 #include "libHh/GMesh.h"
-#include "libHh/GridPixelOp.h"  // resize_Matrix_Pixel()
+#include "libHh/GridOp.h"
 #include "libHh/Image.h"
 #include "libHh/Lls.h"
 #include "libHh/MathOp.h"  // smooth_step(), floor(Vec<>)

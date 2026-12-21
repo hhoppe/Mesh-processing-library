@@ -35,6 +35,7 @@
 #include "libHh/Queue.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"  // Sampler
 #include "libHh/Set.h"
 #include "libHh/Stack.h"
 #include "libHh/Stat.h"

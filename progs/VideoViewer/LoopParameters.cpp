@@ -1,11 +1,11 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "progs/VideoViewer/LoopParameters.h"
 
-#include "libHh/GridPixelOp.h"  // spatially_resize_Grid3_Pixel()
 #include "libHh/Image.h"
 #include "libHh/MathOp.h"  // int_floor_log2()
 #include "libHh/Parallel.h"
-#include "libHh/Stat.h"  // HH_RSTAT()
+#include "libHh/Resample.h"  // spatially_resize_Grid3_Pixel()
+#include "libHh/Stat.h"      // HH_RSTAT()
 #include "libHh/Timer.h"
 #include "libHh/Vector4.h"
 #include "progs/VideoViewer/GradientDomainLoop.h"  // integrally_downscale_Nv12_to_Image()

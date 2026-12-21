@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#include "libHh/GridPixelOp.h"
+#include "libHh/Resample.h"
 
 using namespace hh;
 

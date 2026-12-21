@@ -1,8 +1,8 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "libHh/Video.h"
 
-#include "libHh/GridPixelOp.h"  // spatially_resize_Grid3_Pixel()
-#include "libHh/StringOp.h"     // get_path_extension(), to_lower()
+#include "libHh/Resample.h"  // spatially_resize_Grid3_Pixel()
+#include "libHh/StringOp.h"  // get_path_extension(), to_lower()
 
 namespace hh {
 

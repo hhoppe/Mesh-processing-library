@@ -9,8 +9,11 @@
 #include "libHh/MatrixOp.h"
 #include "libHh/ParallelCoords.h"
 #include "libHh/RangeOp.h"  // fill()
+#include "libHh/ResampleOptions.h"
 #include "libHh/Vector4.h"
 #include "libHh/Vector4i.h"
+
+// To resize an image, see Image::scale() and scale(), and more generally Resample.h.
 
 #if 0
 {

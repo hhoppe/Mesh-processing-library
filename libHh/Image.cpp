@@ -1,10 +1,10 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "libHh/Image.h"
 
-#include "libHh/GridPixelOp.h"  // resize_Matrix_Pixel()
 #include "libHh/Parallel.h"
 #include "libHh/RangeOp.h"
-#include "libHh/Stat.h"  // for testing; HH_SSTAT()
+#include "libHh/Resample.h"  // resize_Matrix_Pixel()
+#include "libHh/Stat.h"      // for testing; HH_SSTAT()
 #include "libHh/StringOp.h"
 #include "libHh/Vector4.h"
 #include "libHh/Vector4i.h"

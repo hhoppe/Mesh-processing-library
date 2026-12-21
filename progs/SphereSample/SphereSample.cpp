@@ -21,6 +21,7 @@
 #include "libHh/PointSpatial.h"
 #include "libHh/Polygon.h"
 #include "libHh/Random.h"
+#include "libHh/Resample.h"  // Sampler
 #include "libHh/SphereImage.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"

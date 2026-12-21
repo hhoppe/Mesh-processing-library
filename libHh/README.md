@@ -105,6 +105,8 @@ CGridView<D, T>             (const elements)
 
 ## Resampling of grids
 
+The functions are in [`Resample.h`](Resample.h), and their options in [`ResampleOptions.h`](ResampleOptions.h).
+
 - `resize()`, `uniform_resize()`: resize a grid of any dimension and sample type (`float`, `Vector4`, `Pixel`, or
   16- and 32-bit integers) according to a `ResizeOptions`: per-dimension kernels (`Filter`: `cubic`, `cardinal3`,
   `lanczos3`, `trapezoid`, ...), boundary rules (`Boundary`: `reflect`, `wrap`, `clamp`, `border`, `natural`, ...),

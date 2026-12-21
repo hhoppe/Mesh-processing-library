@@ -19,6 +19,13 @@ same: s2_genus
 same: s2_fixfaces
 same: s2_genus_line
 same: s2_lazy_illegal_face_kept
+same: t_noop
+same: t_copykey
+same: t_renamekey
+same: t_removekey
+same: t_genus
+same: t_merge
+same: t_merge_other
 same: c_noop
 same: c_removekey
 same: c_merge_wedges

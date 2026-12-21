@@ -286,3 +286,111 @@ property float c2
 end_header
 split mode partial rgb binary=1 differences=0
 split mode partial rgb binary=0 differences=0
+named attributes: initial
+ wedge attributes:
+  cusp: dim=0 in keys: - cusp - -
+  normal: dim=3 in array: normal=(0 0 1) normal=(0 1 0) normal=(1 0 0) normal=(0 0 -1)
+  rgb: dim=3 in array: rgb=(1 0 0.502) rgb=(0.004 0.008 0.012) rgb=(0 0 0) rgb=(1 1 1)
+  sph: dim=2 in keys: sph=(1 0) - sph=(nan 0.5) sph=(0.25 0.125)
+  uv: dim=2 in array: uv=(0 0) uv=(1 0) uv=(1 1) uv=(0 1)
+ face attributes:
+  hole: only in the material strings
+  mat: only in the material strings
+  matid: only in the material strings
+  material 'matid=0 mat="a b"'
+  material 'matid=1 hole'
+  material 'matid=2 unused=5'
+ edge attributes:
+  sharp: dim=0 in keys: sharp -
+remove
+ wedge attributes:
+  cusp: dim=0 in keys: - cusp - -
+ face attributes:
+  mat: only in the material strings
+  material 'mat="a b"'
+  material ''
+  material 'unused=5'
+ edge attributes: none
+set: an array becomes a key if a value is absent or if the dimension differs
+ wedge attributes:
+  normal: dim=3 in keys: normal=(0 0 1) - normal=(0 1 0) normal=(1 0 0)
+  rgb: dim=3 in array: rgb=(0 1 0.502) rgb=(0 1 0.2) rgb=(0 0 0) rgb=(1 1 1)
+  sph: dim=2 in keys: sph=(1 0) - sph=(nan 0.5) sph=(0.25 0.125)
+  uv: dim=1 in keys: uv=1 uv=2 uv=3 uv=4
+set: a key becomes an array again
+ wedge attributes:
+  cusp: dim=0 in keys: - cusp - -
+  normal: dim=3 in array: normal=(0 0 1) normal=(0 1 0) normal=(1 0 0) normal=(0 0 -1)
+  rgb: dim=3 in array: rgb=(1 0 0.502) rgb=(0.004 0.008 0.012) rgb=(0 0 0) rgb=(1 1 1)
+  sph: dim=2 in keys: sph=(1 0) - sph=(nan 0.5) sph=(0.25 0.125)
+  uv: dim=2 in array: uv=(0 0) uv=(1 0) uv=(1 1) uv=(0 1)
+set: faces, replacing the attribute within the material strings
+ face attributes:
+  hole: dim=0 in keys: hole -
+  mat: only in the material strings
+  matid: only in the material strings
+  rgb: dim=3 in array: rgb=(1 0 0) rgb=(0 0 1)
+  material 'matid=0 mat="a b"'
+  material 'matid=1'
+  material 'matid=2 unused=5'
+ face attributes:
+  hole: dim=0 in keys: hole -
+  mat: only in the material strings
+  matid: only in the material strings
+  rgb: dim=3 in keys: - rgb=(0 0 1)
+  material 'matid=0 mat="a b"'
+  material 'matid=1'
+  material 'matid=2 unused=5'
+copy
+ wedge attributes:
+  normal: dim=3 in array: normal=(0 0 1) normal=(0 1 0) normal=(1 0 0) normal=(0 0 -1)
+  normal2: dim=3 in keys: normal2=(0 0 1) normal2=(0 1 0) normal2=(1 0 0) normal2=(0 0 -1)
+  rgb: dim=3 in array: rgb=(1 0 0.502) rgb=(0.004 0.008 0.012) rgb=(0 0 0) rgb=(1 1 1)
+  rgb2: dim=3 in keys: rgb2=(1 0 0.502) rgb2=(0.004 0.008 0.012) rgb2=(0 0 0) rgb2=(1 1 1)
+  sph: dim=2 in keys: sph=(1 0) - sph=(nan 0.5) sph=(0.25 0.125)
+  uv: dim=2 in keys: uv=(1 0) - uv=(nan 0.5) uv=(0.25 0.125)
+ face attributes:
+  hole: only in the material strings
+  mat: only in the material strings
+  mat2: only in the material strings
+  matid: only in the material strings
+  material 'mat="a b" mat2="a b"'
+  material 'hole matid'
+  material 'unused=5'
+ edge attributes:
+  crease: dim=0 in keys: crease -
+  sharp: dim=0 in keys: sharp -
+assign
+ wedge attributes:
+  cusp: dim=0 in keys: - cusp - -
+  flag: dim=0 in keys: flag flag flag flag
+  normal: dim=3 in array: normal=(0 0 1) normal=(0 1 0) normal=(1 0 0) normal=(0 0 -1)
+  rgb: dim=3 in array: rgb=(1 0 0.502) rgb=(0.004 0.008 0.012) rgb=(0 0 0) rgb=(1 1 1)
+  sph: dim=1 in keys: sph=2.5 sph=2.5 sph=2.5 sph=2.5
+  uv: dim=2 in array: uv=(0.5 0.25) uv=(0.5 0.25) uv=(0.5 0.25) uv=(0.5 0.25)
+ face attributes:
+  hole: only in the material strings
+  mat: only in the material strings
+  matid: only in the material strings
+  size: only in the material strings
+  material 'matid=0 mat="c d" size=3'
+  material 'matid=1 hole mat="c d" size=3'
+  material 'matid=2 unused=5 mat="c d" size=3'
+ edge attributes:
+  sharp: dim=0 in keys: sharp sharp
+assign: faces with keys
+ face attributes:
+  hole: only in the material strings
+  mat: only in the material strings
+  matid: only in the material strings
+  oldfid: dim=1 in keys: oldfid=7 -
+  size: dim=2 in keys: size=(4 5) size=(4 5)
+  material 'matid=0 mat="e f"'
+  material 'matid=1 hole mat="e f"'
+  material 'matid=2 unused=5 mat="e f"'
+assign: faces without materials
+ face attributes:
+  mat: only in the material strings
+  material 'mat="g h"'
+named attributes binary=1 same=1
+named attributes binary=0 same=1

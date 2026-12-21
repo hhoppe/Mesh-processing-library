@@ -80,7 +80,8 @@ struct PlyMesh {
   [[nodiscard]] Array<string> attribute_names(EElement element) const;
   // Returns the numeric attribute of all the instances (with NaN, or a 0 flag, where it is absent), or nullopt if
   // it is not stored in a dedicated array or a key; the material strings are not considered.  A color has 3
-  // components in [0, 1], rounded to 3 decimals as in GMesh::from_ply().
+  // components in [0, 1], rounded to 3 decimals as in GMesh::from_ply().  Dies for the wedge attribute "uv" if the
+  // mesh has corner_uvs, which may differ among the corners of a wedge.
   [[nodiscard]] std::optional<Key> get_attribute(EElement element, std::string_view name) const;
   // Set the numeric attribute key.name of all the instances, replacing any previous one (also within the material
   // strings): in its dedicated array if it has one, key.dim matches, and every instance has a value (a color being

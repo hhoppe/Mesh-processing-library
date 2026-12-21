@@ -93,20 +93,15 @@ void remove_faces(PlyMesh& ply, CArrayView<bool> remove) {
   if (!contains(remove, true)) return;
   ensure_face_ids(ply);
   Array<int> face_vertices, face_start{0};
-  Array<Uv> corner_uvs;
   Array<int> kept;
   for_int(f, nf) {
     if (remove[f]) continue;
     kept.push(f);
-    for_intL(k, ply.face_start[f], ply.face_start[f + 1]) {
-      face_vertices.push(ply.face_vertices[k]);
-      if (ply.corner_uvs.num()) corner_uvs.push(ply.corner_uvs[k]);
-    }
+    face_vertices.push_array(ply.face(f));
     face_start.push(face_vertices.num());
   }
   ply.face_vertices = std::move(face_vertices);
   ply.face_start = std::move(face_start);
-  ply.corner_uvs = std::move(corner_uvs);
   const auto gather = [&](auto& array) {
     if (array.num()) array = transformed(kept, [&](int f) { return array[f]; });
   };
@@ -520,23 +515,21 @@ void invalidate_adjacency() { g_adjacency = nullptr; }
 
 // ** Output, as GMesh::to_ply() would write the mesh that GMesh::from_ply() reads.
 
-// Give each face corner with a "texcoord" value its own copy of its wedge, with that uv.
-void fold_corner_uvs() {
-  if (mesh.corner_uvs.empty()) return;
-  ensure_wedge_vertex(mesh);
-  const int nw = mesh.points.num(), nc = mesh.face_vertices.num();
+// Convert the uv values of the face corners (the face list "texcoord"), if any, to those of wedges, by giving each
+// corner its own copy of its wedge.  It is applied to each mesh as it is read, so that no operation sees corner_uvs.
+void fold_corner_uvs(PlyMesh& ply) {
+  if (ply.corner_uvs.empty()) return;
+  ensure_wedge_vertex(ply);
+  const int nw = ply.points.num(), nc = ply.face_vertices.num();
   PlyMesh::Key uv{"uv", 2, Array<float>(2 * (nw + nc), std::numeric_limits<float>::quiet_NaN())};
-  if (mesh.uvs.num()) for_int(w, nw) for_int(c, 2) uv.values[w * 2 + c] = mesh.uvs[w][c];
+  if (ply.uvs.num()) for_int(w, nw) for_int(c, 2) uv.values[w * 2 + c] = ply.uvs[w][c];
   for_int(k, nc) {
-    const int w = mesh.face_vertices[k];
-    const int neww = append_wedge_copy(mesh, w, mesh.wedge_vertex[w]);
-    for_int(c, 2) uv.values[neww * 2 + c] = mesh.corner_uvs[k][c];
-    mesh.face_vertices[k] = neww;
+    const int w = ply.face_vertices[k];
+    const int neww = append_wedge_copy(ply, w, ply.wedge_vertex[w]);
+    for_int(c, 2) uv.values[neww * 2 + c] = ply.corner_uvs[k][c];
+    ply.face_vertices[k] = neww;
   }
-  mesh.corner_uvs.init(0);
-  mesh.uvs.init(0);
-  mesh.set_attribute(EElement::wedge, std::move(uv));
-  keep_wedges = false;
+  ply.set_attribute(EElement::wedge, std::move(uv));  // It also clears uvs and corner_uvs.
 }
 
 // Order and merge the wedges as GMesh::to_ply() does.  If keep_wedges, it keeps the wedges used by faces in their
@@ -749,7 +742,6 @@ void normalize_edges() {
 // Transform the mesh into the form that GMesh::to_ply() would produce from GMesh::from_ply(mesh).
 void finalize() {
   HH_TIMER("_finalize");
-  fold_corner_uvs();
   order_wedges();
   normalize_keys(EElement::wedge);
   for (Pixel& pixel : mesh.colors) pixel[3] = 255;
@@ -866,7 +858,6 @@ void do_assignkey(Args& args) {
 void do_removeinfo() {
   for (const EElement element : {EElement::wedge, EElement::face, EElement::edge})
     for (const string& name : mesh.attribute_names(element)) mesh.remove_attribute(element, name);
-  mesh.corner_uvs.init(0);
   mesh.materials.init(0);
   mesh.face_matids.init(0);
   mesh.edge_vertices.init(0);
@@ -914,7 +905,6 @@ void do_flip() {
   for_int(f, mesh.num_faces()) {
     const int k0 = mesh.face_start[f], k1 = mesh.face_start[f + 1];
     std::reverse(mesh.face_vertices.data() + k0, mesh.face_vertices.data() + k1);
-    if (mesh.corner_uvs.num()) std::reverse(mesh.corner_uvs.data() + k0, mesh.corner_uvs.data() + k1);
   }
   invalidate_adjacency();
 }
@@ -1140,8 +1130,6 @@ void merge_mesh(PlyMesh& other) {
       mesh.materials.push_array(other.materials);
       if (other.materials.empty() && nf1) mesh.materials.push("");
       for_int(f, nf1) mesh.face_ids.push(++max_face_id);
-      if (mesh.corner_uvs.num() || other.corner_uvs.num())
-        assertnever("Filterply: -merge does not support the face property texcoord");
     } else {
       for (const Vec2<int>& edge : other.edge_vertices) mesh.edge_vertices.push(V(nw0 + edge[0], nw0 + edge[1]));
     }
@@ -1162,6 +1150,7 @@ void do_merge(Args& args) {
       if (fi().peek() != 'p') assertnever("Filterply: the file '" + filename + "' is not a PLY file");
       other = read_ply(fi());
     }
+    fold_corner_uvs(other);
     const Adjacency adj = build_adjacency(other);
     showdf("%s:\n", filename.c_str());
     showdf("  %s\n", genus_string(other, adj).c_str());
@@ -1373,7 +1362,6 @@ void do_gmerge() {
   // Drop the corners whose vertex repeats the previous one (or the first one), and the faces left with fewer than 3.
   {
     Array<int> face_vertices, face_start{0};
-    Array<Uv> corner_uvs;
     for_int(f, nf) {
       const int start = face_vertices.num();
       for_intL(k, mesh.face_start[f], mesh.face_start[f + 1]) {
@@ -1382,14 +1370,12 @@ void do_gmerge() {
             (mesh.wedge_vertex[face_vertices.last()] == v || mesh.wedge_vertex[face_vertices[start]] == v))
           continue;
         face_vertices.push(w);
-        if (mesh.corner_uvs.num()) corner_uvs.push(mesh.corner_uvs[k]);
       }
       if (face_vertices.num() - start < 3) remove[f] = true;
       face_start.push(face_vertices.num());
     }
     mesh.face_vertices = std::move(face_vertices);
     mesh.face_start = std::move(face_start);
-    mesh.corner_uvs = std::move(corner_uvs);
   }
   remove_faces(mesh, remove);
   // As in Filtermesh, the faces of the merged mesh get consecutive ids.
@@ -1405,7 +1391,6 @@ float checkflat = 0.f;
 // its third vertex (repeatedly); otherwise, by a center split, which adds a vertex at the centroid, with the normal
 // of the polygon and the mean rgb and uv if all the corners have them.  The new faces are appended, with new ids.
 void do_triangulate() {
-  fold_corner_uvs();
   ensure_wedge_vertex(mesh);
   ensure_vertex_ids(mesh);
   ensure_face_ids(mesh);
@@ -1741,6 +1726,11 @@ int main(int argc, const char** argv) {
     mesh.comments.init(0);
     check_wedges();
     keep_wedges = mesh.wedge_vertex.num() > 0;
+    if (mesh.corner_uvs.num()) {
+      fold_corner_uvs(mesh);
+      keep_wedges = false;
+      order_wedges();
+    }
     max_vertex_id = max_id(mesh.vertex_ids, mesh.num_mesh_vertices());
     max_face_id = max_id(mesh.face_ids, mesh.num_faces());
     HH_TIMER("Filterply_postread");

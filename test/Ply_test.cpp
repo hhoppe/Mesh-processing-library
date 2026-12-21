@@ -351,6 +351,148 @@ void test_gmesh_strings() {
   }
 }
 
+using EElement = PlyMesh::EElement;
+
+// Show the attributes of the element: the storage and the values of the numeric ones, as "-" where absent.
+void show_attributes(const PlyMesh& mesh, EElement element) {
+  const bool is_wedge = element == EElement::wedge, is_face = element == EElement::face;
+  const Array<PlyMesh::Key>& keys = is_wedge ? mesh.wedge_keys : is_face ? mesh.face_keys : mesh.edge_keys;
+  showf(" %s attributes:%s\n",
+        is_wedge  ? "wedge"
+        : is_face ? "face"
+                  : "edge",
+        mesh.attribute_names(element).empty() ? " none" : "");
+  for (const string& name : mesh.attribute_names(element)) {
+    const std::optional<PlyMesh::Key> key = mesh.get_attribute(element, name);
+    if (!key) {
+      showf("  %s: only in the material strings\n", name.c_str());
+      continue;
+    }
+    assertx(key->name == name);
+    const bool in_keys = ranges::any_of(keys, [&](const PlyMesh::Key& key2) { return key2.name == name; });
+    string str;
+    for_int(i, key->values.num() / max(key->dim, 1)) {
+      string value;
+      key->append_to(value, i);
+      assertx((value != "") == key->has_value(i));
+      str += value == "" ? " -" : " " + value;
+    }
+    showf("  %s: dim=%d in %s:%s\n", name.c_str(), key->dim, in_keys ? "keys" : "array", str.c_str());
+  }
+  if (is_face)
+    for (const string& material : mesh.materials) showf("  material '%s'\n", material.c_str());
+}
+
+void test_named_attributes() {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const EElement wedge = EElement::wedge, face = EElement::face, edge = EElement::edge;
+  // Two triangles over 4 wedges, with two listed edges.
+  PlyMesh mesh0;
+  mesh0.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
+  mesh0.normals = {Vector(0.f, 0.f, 1.f), Vector(0.f, 1.f, 0.f), Vector(1.f, 0.f, 0.f), Vector(0.f, 0.f, -1.f)};
+  mesh0.colors = {Pixel(255, 0, 128), Pixel(1, 2, 3), Pixel(0, 0, 0), Pixel(255, 255, 255)};
+  mesh0.uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(1.f, 1.f), Uv(0.f, 1.f)};
+  mesh0.wedge_keys.push(PlyMesh::Key{"sph", 2, {1.f, 0.f, nan, nan, nan, 0.5f, 0.25f, 0.125f}});
+  mesh0.wedge_keys.push(PlyMesh::Key{"cusp", 0, {0.f, 1.f, 0.f, 0.f}});
+  mesh0.wedge_keys.push(PlyMesh::Key{"nowhere", 1, {nan, nan, nan, nan}});
+  mesh0.face_vertices = {0, 1, 2, 0, 2, 3};
+  mesh0.face_start = {0, 3, 6};
+  mesh0.face_matids = Array<int>{0, 1};
+  mesh0.materials = {"matid=0 mat=\"a b\"", "matid=1 hole", "matid=2 unused=5"};
+  mesh0.edge_vertices = {V(0, 2), V(1, 2)};
+  mesh0.edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 0.f}});
+  showf("named attributes: initial\n");
+  for (const EElement element : {wedge, face, edge}) show_attributes(mesh0, element);
+  assertx(!mesh0.get_attribute(wedge, "absent") && !mesh0.get_attribute(face, "hole"));
+  {
+    PlyMesh mesh = mesh0;
+    showf("remove\n");
+    for (const char* name : {"normal", "rgb", "sph", "absent"}) mesh.remove_attribute(wedge, name);
+    mesh.corner_uvs.init(mesh.face_vertices.num(), Uv(0.f, 0.f));
+    mesh.remove_attribute(wedge, "uv");
+    assertx(mesh.normals.empty() && mesh.colors.empty() && mesh.uvs.empty() && mesh.corner_uvs.empty());
+    mesh.remove_attribute(face, "matid");
+    mesh.remove_attribute(face, "hole");
+    mesh.remove_attribute(edge, "sharp");
+    for (const EElement element : {wedge, face, edge}) show_attributes(mesh, element);
+  }
+  {
+    PlyMesh mesh = mesh0;
+    showf("set: an array becomes a key if a value is absent or if the dimension differs\n");
+    mesh.set_attribute(wedge, PlyMesh::Key{"normal", 3, {0.f, 0.f, 1.f, nan, nan, nan, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f}});
+    mesh.set_attribute(wedge, PlyMesh::Key{"uv", 1, {1.f, 2.f, 3.f, 4.f}});
+    mesh.set_attribute(wedge, PlyMesh::Key{"cusp", 0, {0.f, 0.f, 0.f, 0.f}});  // No instance has a value.
+    // The colors are clamped to [0, 1] and quantized to 8 bits.
+    mesh.set_attribute(wedge, PlyMesh::Key{"rgb", 3, {-1.f, 2.f, 0.5f, 0.f, 1.f, 0.2f, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f}});
+    assertx(mesh.normals.empty() && mesh.uvs.empty() && mesh.colors[0] == Pixel(0, 255, 128));
+    show_attributes(mesh, wedge);
+    showf("set: a key becomes an array again\n");
+    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "normal"));
+    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "uv"));
+    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "rgb"));
+    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "cusp"));
+    assertx(mesh.normals == mesh0.normals && mesh.uvs == mesh0.uvs && mesh.colors == mesh0.colors);
+    show_attributes(mesh, wedge);
+  }
+  {
+    PlyMesh mesh = mesh0;
+    showf("set: faces, replacing the attribute within the material strings\n");
+    mesh.materials[0] += " rgb=(1 1 1)";
+    mesh.set_attribute(face, PlyMesh::Key{"rgb", 3, {1.f, 0.f, 0.f, 0.f, 0.f, 1.f}});
+    mesh.set_attribute(face, PlyMesh::Key{"hole", 0, {1.f, 0.f}});
+    assertx(mesh.face_colors.num() == 2);
+    show_attributes(mesh, face);
+    mesh.set_attribute(face, PlyMesh::Key{"rgb", 3, {nan, nan, nan, 0.f, 0.f, 1.f}});
+    assertx(mesh.face_colors.empty());
+    show_attributes(mesh, face);
+  }
+  {
+    PlyMesh mesh = mesh0;
+    showf("copy\n");
+    for (const auto& [old_name, new_name] :
+         {std::pair{"normal", "normal2"}, std::pair{"rgb", "rgb2"}, std::pair{"sph", "uv"},
+          std::pair{"absent", "cusp"}, std::pair{"sph", "sph"}})
+      mesh.copy_attribute(wedge, old_name, new_name);
+    show_attributes(mesh, wedge);
+    mesh.copy_attribute(wedge, "normal2", "normal");
+    mesh.copy_attribute(wedge, "rgb2", "rgb");  // The 3 decimals suffice to recover the 8-bit colors.
+    assertx(mesh.normals == mesh0.normals && mesh.colors == mesh0.colors);
+    mesh.copy_attribute(face, "mat", "mat2");  // Non-numeric, and absent in the second face.
+    mesh.copy_attribute(face, "hole", "matid");
+    mesh.copy_attribute(edge, "sharp", "crease");
+    for (const EElement element : {face, edge}) show_attributes(mesh, element);
+  }
+  {
+    PlyMesh mesh = mesh0;
+    showf("assign\n");
+    mesh.assign_attribute(wedge, "flag", "");
+    mesh.assign_attribute(wedge, "sph", "2.5");
+    mesh.assign_attribute(wedge, "uv", "(0.5 0.25)");
+    assertx(mesh.uvs.num() == 4);
+    mesh.assign_attribute(edge, "sharp", "");
+    mesh.assign_attribute(face, "mat", "\"c d\"");
+    mesh.assign_attribute(face, "size", "3");
+    for (const EElement element : {wedge, face, edge}) show_attributes(mesh, element);
+    showf("assign: faces with keys\n");
+    mesh.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
+    mesh.assign_attribute(face, "size", "(4 5)");
+    mesh.assign_attribute(face, "mat", "\"e f\"");
+    show_attributes(mesh, face);
+    showf("assign: faces without materials\n");
+    mesh.materials.init(0), mesh.face_matids.init(0), mesh.face_keys.init(0);
+    mesh.assign_attribute(face, "mat", "\"g h\"");
+    show_attributes(mesh, face);
+  }
+  {  // The results of these functions are valid contents of a file.
+    PlyMesh mesh = mesh0;
+    mesh.remove_attribute(wedge, "nowhere");
+    mesh.copy_attribute(wedge, "rgb", "rgb2");
+    mesh.assign_attribute(edge, "width", "0.5");
+    for (const bool binary : {true, false})
+      showf("named attributes binary=%d same=%d\n", binary, same_meshes(mesh, round_trip(mesh, binary)));
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -360,4 +502,5 @@ int main() {
   test_gmesh_to_ply();
   test_edge_face_keys();
   test_gmesh_strings();
+  test_named_attributes();
 }

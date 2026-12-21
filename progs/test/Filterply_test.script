@@ -145,8 +145,8 @@ compare s_triangulate "$s" "-triangulate" "-triangulate"
 compare s_triangulate_checkflat "$s" "-checkflat 1e-5 -triangulate" "-checkflat 1e-5 -triangulate"
 compare_genus s_flip_genus "$s" "-flip -genus" "-flip -genus"
 compare_lines s_bbox Bbox "$s" "-bbox" "-bbox"
-if [[ -z $(Filtermesh "$s" -bbox 2>/dev/null | grep -v '^#') && -z $(Filterply "$s" -bbox 2>/dev/null | grep -v '^#') ]]
-then
+if [[ -z $(Filtermesh "$s" -bbox 2>/dev/null | grep -v '^#') &&
+      -z $(Filterply "$s" -bbox 2>/dev/null | grep -v '^#') ]]; then
   echo "same: s_bbox_writes_no_mesh"
 else
   echo "DIFFERENT: s_bbox_writes_no_mesh"
@@ -169,6 +169,35 @@ if [[ $(Filterply "$s2" -removekey uv 2>/dev/null | grep '^element face ') == "e
 else
   echo "DIFFERENT: s2_lazy_illegal_face_kept"
 fi
+
+# A quad split into two triangles, whose uv values are per face corner (face list "texcoord"),
+# and differ at vertex 0.
+cat >"$tmp/t.ply" <<'EOF'
+ply
+format ascii 1.0
+element vertex 4
+property float x
+property float y
+property float z
+element face 2
+property list uchar int vertex_indices
+property list uchar float texcoord
+end_header
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+3 0 1 2 6 0 0 1 0 1 1
+3 0 2 3 6 .5 0 1 1 0 1
+EOF
+t=$tmp/t.ply
+compare t_noop "$t" "" ""
+compare t_copykey "$t" "-copykey vc uv uv2" "-copykey vc uv uv2"
+compare t_renamekey "$t" "-renamekey vc uv uv2" "-renamekey vc uv uv2"
+compare t_removekey "$t" "-removekey uv" "-removekey uv"
+compare t_genus "$t" "-genus" "-genus"
+compare t_merge "$t" "-merge $s" "-merge $s"
+compare t_merge_other "$s" "-merge $t" "-merge $t"
 
 Filtermesh ../../demos/data/cessna.orig.m -toply >"$tmp/c.ply" 2>/dev/null
 c=$tmp/c.ply

@@ -666,6 +666,7 @@ std::optional<PlyMesh::Key> PlyMesh::get_attribute(EElement element, std::string
     return Key{string(name), dim, std::move(values)};
   };
   if (element == EElement::wedge) {
+    if (name == "uv" && corner_uvs.num()) assertnever("PlyMesh: the uv values are per face corner, not per wedge");
     if (name == "normal" && normals.num()) return from_array(3, [&](int i, int c) { return normals[i][c]; });
     if (name == "rgb" && colors.num()) return from_array(3, [&](int i, int c) { return color_value(colors[i][c]); });
     if (name == "uv" && uvs.num()) return from_array(2, [&](int i, int c) { return uvs[i][c]; });

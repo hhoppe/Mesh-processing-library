@@ -102,6 +102,8 @@ Its PLY output is that of `Filtermesh ... -toply`, apart from the header comment
   `-fixvertices` keeps each split vertex on the fan of faces of its first corner, and keeps the edge attributes;
   `-gmerge` keeps the attributes of the merged vertices in their wedges, and does not mark the former boundary edges
   as `sharp`; and `-triangulate` appends the new faces in the order of the faces that it splits.
+- `-checkcorners key` counts a value that is the same on all the corners of a vertex as a value of the vertex, even if
+  the file gives it per face corner (as in the list `texcoord`).
 - `-tomesh` writes the wedge ids (`wid` keys) only while the wedge numbering is kept.
 - `-info` omits the statistics of solid and dihedral angles, and lists the attributes and how they are stored.
 

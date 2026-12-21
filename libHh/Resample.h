@@ -1,6 +1,6 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#ifndef MESH_PROCESSING_LIBHH_GRIDOP_H_
-#define MESH_PROCESSING_LIBHH_GRIDOP_H_
+#ifndef MESH_PROCESSING_LIBHH_RESAMPLE_H_
+#define MESH_PROCESSING_LIBHH_RESAMPLE_H_
 
 #include "libHh/Array.h"
 #include "libHh/DigitalFilter.h"
@@ -1137,4 +1137,4 @@ Grid<D, Pixel> convolve_d(CGridView<D, Pixel> grid, int d, CArrayView<float> ker
 
 }  // namespace hh
 
-#endif  // MESH_PROCESSING_LIBHH_GRIDOP_H_
+#endif  // MESH_PROCESSING_LIBHH_RESAMPLE_H_

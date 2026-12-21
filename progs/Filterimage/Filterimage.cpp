@@ -11,7 +11,6 @@
 #include "libHh/FileIO.h"
 #include "libHh/FrameIO.h"
 #include "libHh/GMesh.h"
-#include "libHh/GridOp.h"
 #include "libHh/GridPixelOp.h"  // resize_Matrix_Pixel()
 #include "libHh/Image.h"
 #include "libHh/Lls.h"
@@ -23,6 +22,7 @@
 #include "libHh/Parallel.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"
 #include "libHh/Stat.h"
 #include "libHh/StringOp.h"
 #include "libHh/Timer.h"

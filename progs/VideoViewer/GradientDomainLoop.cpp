@@ -4,12 +4,12 @@
 #include "libHh/ArrayOp.h"  // sort_unique()
 #include "libHh/ConsoleProgress.h"
 #include "libHh/FileIO.h"       // file_exists()
-#include "libHh/GridOp.h"       // resize_nearest(), resize()
 #include "libHh/GridPixelOp.h"  // spatially_resize_Grid3_Pixel()
 #include "libHh/Image.h"
 #include "libHh/Multigrid.h"
 #include "libHh/Parallel.h"
 #include "libHh/Queue.h"
+#include "libHh/Resample.h"  // resize_nearest(), resize()
 #include "libHh/Timer.h"
 using namespace hh;
 

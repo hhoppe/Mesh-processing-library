@@ -20,7 +20,6 @@
 #include "libHh/Color_ramp.h"    // k_color_ramp
 #include "libHh/FileIO.h"        // my_sh(), get_file_size()
 #include "libHh/Geometry.h"
-#include "libHh/GridOp.h"       // crop()
 #include "libHh/GridPixelOp.h"  // resize_Matrix_Pixel()
 #include "libHh/Image.h"
 #include "libHh/Map.h"
@@ -29,6 +28,7 @@
 #include "libHh/Polygon.h"    // intersect_poly_poly()
 #include "libHh/Principal.h"  // principal_components()
 #include "libHh/RangeOp.h"
+#include "libHh/Resample.h"  // crop()
 #include "libHh/StringOp.h"  // get_path_tail()
 #include "libHh/Timer.h"
 #include "libHh/Vec.h"

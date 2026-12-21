@@ -1,6 +1,6 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
+#include "libHh/Resample.h"
 #include "libHh/Gamma.h"
-#include "libHh/GridOp.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
 #include "libHh/ResampleOptions.h"

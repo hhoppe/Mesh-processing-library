@@ -3,9 +3,9 @@
 #define MESH_PROCESSING_LIBHH_MATRIXOP_H_
 
 #include "libHh/Geometry.h"  // Frame
-#include "libHh/GridOp.h"
-#include "libHh/MathOp.h"  // my_mod()
+#include "libHh/MathOp.h"    // my_mod()
 #include "libHh/Matrix.h"
+#include "libHh/Resample.h"
 #include "libHh/Vec.h"
 
 namespace hh {

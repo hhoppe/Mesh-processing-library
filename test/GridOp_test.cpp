@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#include "libHh/GridOp.h"
+#include "libHh/Resample.h"
 
 #include "libHh/Boundary.h"
 #include "libHh/Filter.h"

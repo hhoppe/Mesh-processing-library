@@ -130,7 +130,6 @@
     <ClInclude Include="Graph.h" />
     <ClInclude Include="GraphOp.h" />
     <ClInclude Include="Grid.h" />
-    <ClInclude Include="GridOp.h" />
     <ClInclude Include="GridPixelOp.h" />
     <ClInclude Include="HashFloat.h" />
     <ClInclude Include="HashPoint.h" />
@@ -179,6 +178,7 @@
     <ClInclude Include="Random.h" />
     <ClInclude Include="RangeOp.h" />
     <ClInclude Include="SampleConvert.h" />
+    <ClInclude Include="Resample.h" />
     <ClInclude Include="ResampleOptions.h" />
     <ClInclude Include="SphereImage.h" />
     <ClInclude Include="SrMesh.h" />

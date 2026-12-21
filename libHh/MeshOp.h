@@ -83,9 +83,10 @@ struct FairTriangulateResult {
 // Must be a nice interior vertex.
 [[nodiscard]] float vertex_solid_angle(const GMesh& mesh, Vertex v);
 
-// Returns a criterion for the edge e that is low if the edge should be collapsed.
-// Use the product of the edge length with the smallest inscribed
-// radius of the two adjacent faces (its dimension is area).
+// Returns a criterion for the edge e that is low if the edge should be collapsed: the product of the edge length with
+// the smallest inscribed radius of the two adjacent faces (its dimension is area).  The collapse moves the kept
+// vertex to the position ii (2: vertex1, 0: vertex2, 1: the midpoint).  It returns BIGFLOAT if the collapse would
+// flip the normal of a remaining face or make a nondegenerate one degenerate (a zero inscribed radius).
 [[nodiscard]] float collapse_edge_inscribed_criterion(const GMesh& mesh, Edge e, int ii);
 
 // Returns the change in volume, with a penalty for bad dihedral angles.

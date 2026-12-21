@@ -523,11 +523,13 @@ float collapse_edge_inscribed_criterion(const GMesh& mesh, Edge e, int ii) {
   Vertex v1 = mesh.vertex1(e), v2 = mesh.vertex2(e);
   Face f1 = mesh.face1(e), f2 = mesh.face2(e);
   Array<Vector> ar_normals;
+  Array<bool> ar_degenerate;
   for (Vertex v : mesh.vertices(e)) {
     for (Face f : mesh.faces(v)) {
       if (f == f1 || f == f2) continue;
       const Vec3<Point> triangle = mesh.triangle_points(f);
       ar_normals.push(get_normal_dir(triangle));
+      ar_degenerate.push(inscribed_radius(triangle[0], triangle[1], triangle[2]) == 0.f);
     }
   }
   const Point newp = interp(mesh.point(v1), mesh.point(v2), ii * .5f);
@@ -539,6 +541,8 @@ float collapse_edge_inscribed_criterion(const GMesh& mesh, Edge e, int ii) {
       Vec3<Point> triangle = mesh.triangle_points(f);
       for_int(i, 3) if (va[i] == v1 || va[i] == v2) triangle[i] = newp;
       if (dot(ar_normals[nnor], get_normal_dir(triangle)) < 0.f) return BIGFLOAT;  // Flipped normal.
+      // Also refuse to make a face degenerate (zero inscribed radius), since a later collapse might not remove it.
+      if (!ar_degenerate[nnor] && inscribed_radius(triangle[0], triangle[1], triangle[2]) == 0.f) return BIGFLOAT;
       nnor++;
     }
   }

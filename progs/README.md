@@ -710,8 +710,8 @@ The programs that read a mesh (e.g., `Filtermesh`, `MeshSimplify`, `MinCycles`, 
 `*.ply` file (ASCII or binary, possibly `*.gz`), recognized by its first line.  Its vertex normals, colors, and uv
 become the attributes `normal`, `rgb`, and `uv`, and its face colors the face attribute `rgb`.
 
-In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `MeshToPm`, and `FilterPM`, the option `-toply` makes
-the final output on stdout a PLY file instead of the mesh (or progressive mesh), e.g.
+In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `SphereParam`, `MeshToPm`, and `FilterPM`, the option
+`-toply` makes the final output on stdout a PLY file instead of the mesh (or progressive mesh), e.g.
 `MeshToPm mesh.ply -nfaces 10000 -toply >mesh.nf10000.ply`;
 `MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`, and
 `SphereParam -to ply` writes the mesh with its spherical parameterization as lat-lon uv coordinates.

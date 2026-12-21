@@ -9,6 +9,7 @@
 #include "libHh/Array.h"
 #include "libHh/LineWriter.h"
 #include "libHh/Map.h"
+#include "libHh/Parallel.h"
 #include "libHh/Ply.h"
 #include "libHh/Polygon.h"
 #include "libHh/Set.h"
@@ -489,7 +490,26 @@ class KeyTable {
     if (_cache.num() < 32) _cache.push({string(key), &info});
     return info;
   }
+  // Returns the info of a key already in the table, without modifying the table, so that threads may call it
+  // concurrently.
+  [[nodiscard]] const KeyInfo& find_existing(const char* kb, int kl) const {
+    const std::string_view key(kb, kl);
+    for (const auto& [name, pinfo] : _cache)
+      if (name == key) return *pinfo;
+    return _infos.get(string(key));
+  }
   [[nodiscard]] const Map<string, KeyInfo>& infos() const { return _infos; }
+  // Merge the kinds of the keys classified by another table (e.g., over another subset of the strings).
+  void merge(const KeyTable& other) {
+    for (const auto& [key, other_info] : other._infos) {
+      KeyInfo& info = find(key.data(), narrow_cast<int>(key.size()));
+      if (info.dim == -1) {
+        info.dim = other_info.dim;
+      } else if (other_info.dim != -1 && other_info.dim != info.dim) {
+        info.dim = -2;
+      }
+    }
+  }
   // Update the kinds of the keys of the string.  If check_repeats, a key that occurs twice in the string is invalid.
   void classify(const char* str, bool check_repeats) {
     _seen.init(0);
@@ -534,20 +554,23 @@ class KeyTable {
   [[nodiscard]] int record_size() const { return _record_size; }
   // A record without values: NaN for each numeric component; 0 for each flag.
   [[nodiscard]] CArrayView<float> empty_record() const { return _empty_record; }
-  // Overlay the values of the stored keys of the string onto the record (1 for flags).
-  void add_to_record(const char* str, ArrayView<float> record) {
+  // Overlay the values of the stored keys of the string onto the record (1 for flags), parsing into the given
+  // scratch array; threads may call it concurrently, each with its own scratch array, once all the keys of the
+  // strings have been classified.
+  void add_to_record(const char* str, ArrayView<float> record, Array<float>& values) const {
     for_cstring_key_value_ptr(str, [&](const char* kb, int kl, const char* vb, int vl) {
-      const KeyInfo& info = find(kb, kl);
+      const KeyInfo& info = find_existing(kb, kl);
       if (info.offset < 0) return false;
-      assertx(parse_key_value(vb, vl, _values) == info.dim);
+      assertx(parse_key_value(vb, vl, values) == info.dim);
       if (info.dim == 0) {
         record[info.offset] = 1.f;
       } else {
-        for_int(k, info.dim) record[info.offset + k] = _values[k];
+        for_int(k, info.dim) record[info.offset + k] = values[k];
       }
       return false;
     });
   }
+  void add_to_record(const char* str, ArrayView<float> record) { add_to_record(str, record, _values); }
   // Returns the string without its stored keys.
   [[nodiscard]] string remainder(const char* str) {
     string result;
@@ -572,25 +595,38 @@ class KeyTable {
 }  // namespace
 
 PlyMesh GMesh::to_ply() const {
+  // The vertices and faces in id order.
+  Array<Vertex> va(ordered_vertices());
+  const int nv = va.num();
+  Array<Face> fa(ordered_faces());
+  // The parsing of the vertex and corner strings dominates the cost, so it runs in parallel.
+  constexpr ParallelOptions parallel_options{.cycles_per_elem = 200};
   KeyTable wedge_table;
-  for (Vertex v : vertices()) wedge_table.classify(get_string(v), false);
-  for (Face f : faces())
-    for (Corner c : corners(f)) wedge_table.classify(get_string(c), false);
+  {
+    // Each thread classifies the keys of a chunk of the strings in its own table; the tables are then merged.
+    const int num_threads = get_max_threads();
+    Array<KeyTable> tables(num_threads);
+    parallel_for_chunk(parallel_options, range(nv), num_threads, [&](int thread_index, auto subrange) {
+      for (const int i : subrange) tables[thread_index].classify(get_string(va[i]), false);
+    });
+    parallel_for_chunk(parallel_options, range(fa.num()), num_threads, [&](int thread_index, auto subrange) {
+      for (const int fi : subrange)
+        for (Corner c : corners(fa[fi])) tables[thread_index].classify(get_string(c), false);
+    });
+    for (const KeyTable& table : tables) wedge_table.merge(table);
+  }
   const auto& key_infos = wedge_table.infos();
   // The keys stored in the wedge records, in sorted order, and the dropped keys.
   Array<string> dropped_keys;
   const Array<string> record_keys =
       wedge_table.layout([](const string& key, int dim) { return !(key == "wid" && dim == 1); }, dropped_keys);
-  const auto add_to_record = [&](const char* str, ArrayView<float> record) { wedge_table.add_to_record(str, record); };
-  const auto empty_record = [&] { return Array<float>(wedge_table.empty_record()); };
+  const int wsize = wedge_table.record_size();  // The number of floats in each vertex or wedge record.
+  Array<float> scratch_values;                  // For parsing strings in this thread.
   const auto wid_of = [&](const char* str) {
     string str2;
     const char* s = string_key(str2, str, "wid");
     return s ? to_int(s) : 0;
   };
-  // The vertices in id order.
-  Array<Vertex> va(ordered_vertices());
-  const int nv = va.num();
   Array<int> index_of_vertex_id(nv ? vertex_id(va.last()) + 1 : 0, -1);
   for_int(i, nv) index_of_vertex_id[vertex_id(va[i])] = i;
   const auto vertex_index = [&](Vertex v) { return index_of_vertex_id[vertex_id(v)]; };
@@ -598,48 +634,91 @@ PlyMesh GMesh::to_ply() const {
   const auto same_records = [](CArrayView<float> record1, CArrayView<float> record2) {
     return std::memcmp(record1.data(), record2.data(), record1.num() * sizeof(float)) == 0;
   };
-  Array<Array<float>> vertex_records(nv);
-  for_int(i, nv) {
-    vertex_records[i] = empty_record();
-    add_to_record(get_string(va[i]), vertex_records[i]);
-  }
+  // The records of the vertices, concatenated in a single array (rather than one array each, whose many small
+  // allocations are slow, notably with the Windows heap).
+  Array<float> vertex_records(nv * wsize);
+  parallel_for_chunk(parallel_options, range(nv), get_max_threads(), [&](int, auto subrange) {
+    Array<float> values;
+    for (const int i : subrange) {
+      ArrayView<float> record = vertex_records.segment(i * wsize, wsize);
+      record.assign(wedge_table.empty_record());
+      wedge_table.add_to_record(get_string(va[i]), record, values);
+    }
+  });
+  const auto vertex_record = [&](int vi) { return CArrayView<float>(vertex_records.segment(vi * wsize, wsize)); };
   // The wedges: each one has a vertex and a record; each face corner refers to a wedge.
   struct Wedge {
     int vertex;
     int order;  // Its wid, or else its order of creation.
-    Array<float> record;
   };
   Array<Wedge> wedges;
-  Array<Face> fa(ordered_faces());
-  Array<int> corner_wedges;  // Concatenated over the faces in id order.
-  Array<int> face_start{0};
-  for (Face f : fa) {
-    for (Vertex v : vertices(f)) dummy_use(v), corner_wedges.push(-1);
-    face_start.push(corner_wedges.num());
-  }
-  // Try the wid keys: each wid must have one vertex and one record.
+  Array<float> wedge_records;  // The records of the wedges, concatenated.
+  const auto wedge_record = [&](int w) { return CArrayView<float>(wedge_records.segment(w * wsize, wsize)); };
+  const auto add_wedge = [&](int vi, int order, CArrayView<float> record) {
+    wedges.push(Wedge{vi, order});
+    wedge_records.push_array(record);
+  };
+  Array<float> new_record(wsize);  // The record of a corner, for comparison with the existing wedges.
+  // The start of the corners of each face in the concatenation over the faces in id order.
+  Array<int> face_start(fa.num() + 1);
+  face_start[0] = 0;
+  parallel_for_chunk(parallel_options, range(fa.num()), get_max_threads(), [&](int, auto subrange) {
+    for (const int fi : subrange) face_start[fi + 1] = num_vertices(fa[fi]);
+  });
+  for_int(fi, fa.num()) face_start[fi + 1] += face_start[fi];
+  Array<int> corner_wedges(face_start.last(), -1);  // The wedge of each corner, in that concatenation.
+  // Try the wid keys: each wid must have one vertex and one record.  Otherwise, they are ignored without a warning,
+  // because they only order the wedges; e.g., the wid keys that init_from_ply() adds to keep the wedge order of a
+  // ply file become inconsistent when the mesh is then modified.
   bool use_wids = key_infos.contains("wid") && key_infos.get("wid").dim == 1;
   if (use_wids) {
-    Map<int, int> wedge_of_wid;
+    // The wid of each corner, from its corner string or else its vertex string (or 0 if absent), parsed in parallel.
+    Array<int> corner_wids(corner_wedges.num());
+    parallel_for_chunk(parallel_options, range(fa.num()), get_max_threads(), [&](int, auto subrange) {
+      for (const int fi : subrange) {
+        int j = face_start[fi];
+        for (Corner c : corners(fa[fi])) {
+          int wid = wid_of(get_string(c));
+          if (!wid) wid = wid_of(get_string(corner_vertex(c)));
+          corner_wids[j++] = wid;
+        }
+      }
+    });
+    // The wedge of each wid, found in an array indexed by wid if the wids are positive and not too sparse (as is
+    // usual), which is much faster than a map.
+    int min_wid = std::numeric_limits<int>::max(), max_wid = 0;
+    for (const int wid : corner_wids) min_wid = min(min_wid, wid), max_wid = max(max_wid, wid);
+    const bool dense = min_wid > 0 && max_wid <= 2 * corner_wids.num() + 1000;
+    Array<int> dense_wedge_of_wid(dense ? max_wid + 1 : 0, -1);
+    Map<int, int> sparse_wedge_of_wid;
+    const auto wedge_of_wid = [&](int wid, bool& is_new) {
+      if (!dense) return sparse_wedge_of_wid.enter(wid, wedges.num(), is_new);
+      int& w = dense_wedge_of_wid[wid];
+      is_new = w < 0;
+      if (is_new) w = wedges.num();
+      return w;
+    };
     for_int(fi, fa.num()) {
       Face f = fa[fi];
       int j = face_start[fi];
       for (Corner c : corners(f)) {
-        const Vertex v = corner_vertex(c);
-        const int vi = vertex_index(v);
-        int wid = wid_of(get_string(c));
-        if (!wid) wid = wid_of(get_string(v));
+        const int wid = corner_wids[j];
         if (!wid) {
           use_wids = false;
           break;
         }
-        Array<float> record(vertex_records[vi]);
-        add_to_record(get_string(c), record);
+        const int vi = vertex_index(corner_vertex(c));
+        const char* cstr = get_string(c);
+        if (cstr) {
+          new_record.assign(vertex_record(vi));
+          wedge_table.add_to_record(cstr, new_record, scratch_values);
+        }
+        const CArrayView<float> record = cstr ? CArrayView<float>(new_record) : vertex_record(vi);
         bool is_new;
-        const int w = wedge_of_wid.enter(wid, wedges.num(), is_new);
+        const int w = wedge_of_wid(wid, is_new);
         if (is_new) {
-          wedges.push(Wedge{vi, wid, std::move(record)});
-        } else if (wedges[w].vertex != vi || !same_records(wedges[w].record, record)) {
+          add_wedge(vi, wid, record);
+        } else if (wedges[w].vertex != vi || !same_records(wedge_record(w), record)) {
           use_wids = false;
           break;
         }
@@ -648,8 +727,8 @@ PlyMesh GMesh::to_ply() const {
       if (!use_wids) break;
     }
     if (!use_wids) {
-      Warning("GMesh::to_ply(): inconsistent wid keys are ignored");
       wedges.init(0);
+      wedge_records.init(0);
     }
   }
   if (!use_wids) {
@@ -672,18 +751,18 @@ PlyMesh GMesh::to_ply() const {
         if (!has_corner_strings[vi]) {
           if (vertex_wedge[vi] < 0) {
             vertex_wedge[vi] = wedges.num();
-            wedges.push(Wedge{vi, wedges.num(), Array<float>(vertex_records[vi])});
+            add_wedge(vi, wedges.num(), vertex_record(vi));
           }
           corner_wedges[j++] = vertex_wedge[vi];
           continue;
         }
-        Array<float> record(vertex_records[vi]);
-        add_to_record(cstr, record);
+        new_record.assign(vertex_record(vi));
+        wedge_table.add_to_record(cstr, new_record, scratch_values);
         int w = first_wedge[vi];
-        while (w >= 0 && !same_records(wedges[w].record, record)) w = next_wedge[w];
+        while (w >= 0 && !same_records(wedge_record(w), new_record)) w = next_wedge[w];
         if (w < 0) {
           w = wedges.num();
-          wedges.push(Wedge{vi, w, std::move(record)});
+          add_wedge(vi, w, new_record);
           next_wedge.resize(w + 1);
           next_wedge[w] = first_wedge[vi];
           first_wedge[vi] = w;
@@ -699,7 +778,7 @@ PlyMesh GMesh::to_ply() const {
     for_int(vi, nv) {
       if (has_wedge[vi]) continue;
       const int order = use_wids ? std::numeric_limits<int>::max() : wedges.num();
-      wedges.push(Wedge{vi, order, Array<float>(vertex_records[vi])});
+      add_wedge(vi, order, vertex_record(vi));
     }
   }
   // Order the wedges by wid, or else by vertex and then order of creation.
@@ -721,20 +800,20 @@ PlyMesh GMesh::to_ply() const {
   const auto all_present = [&](const char* key, int dim) {
     if (!key_infos.contains(key) || key_infos.get(key).dim != dim) return false;
     const KeyTable::KeyInfo& info = key_infos.get(key);
-    return ranges::none_of(wedges, [&](const Wedge& wedge) { return std::isnan(wedge.record[info.offset]); });
+    return ranges::none_of(range(nw), [&](int w) { return std::isnan(wedge_record(w)[info.offset]); });
   };
   Set<string> standard_keys;
   if (all_present("normal", 3)) {
     const int offset = key_infos.get("normal").offset;
     ply.normals.init(nw);
-    for_int(i, nw) for_int(c, 3) ply.normals[i][c] = wedges[order[i]].record[offset + c];
+    for_int(i, nw) for_int(c, 3) ply.normals[i][c] = wedge_record(order[i])[offset + c];
     standard_keys.enter("normal");
   }
   if (all_present("rgb", 3)) {
     const int offset = key_infos.get("rgb").offset;
     ply.colors.init(nw);
     for_int(i, nw) {
-      for_int(c, 3) ply.colors[i][c] = uint8_t(clamp(wedges[order[i]].record[offset + c], 0.f, 1.f) * 255.f + .5f);
+      for_int(c, 3) ply.colors[i][c] = uint8_t(clamp(wedge_record(order[i])[offset + c], 0.f, 1.f) * 255.f + .5f);
       ply.colors[i][3] = 255;
     }
     standard_keys.enter("rgb");
@@ -742,7 +821,7 @@ PlyMesh GMesh::to_ply() const {
   if (all_present("uv", 2)) {
     const int offset = key_infos.get("uv").offset;
     ply.uvs.init(nw);
-    for_int(i, nw) for_int(c, 2) ply.uvs[i][c] = wedges[order[i]].record[offset + c];
+    for_int(i, nw) for_int(c, 2) ply.uvs[i][c] = wedge_record(order[i])[offset + c];
     standard_keys.enter("uv");
   }
   for (const string& key : record_keys) {
@@ -750,7 +829,7 @@ PlyMesh GMesh::to_ply() const {
     const KeyTable::KeyInfo& info = key_infos.get(key);
     PlyMesh::Key wedge_key{key, info.dim, Array<float>(nw * max(info.dim, 1))};
     const int stride = max(info.dim, 1);
-    for_int(i, nw) { for_int(k, stride) wedge_key.values[i * stride + k] = wedges[order[i]].record[info.offset + k]; }
+    for_int(i, nw) { for_int(k, stride) wedge_key.values[i * stride + k] = wedge_record(order[i])[info.offset + k]; }
     ply.wedge_keys.push(std::move(wedge_key));
   }
   // The wedge_vertex element, unless each vertex has a single wedge in vertex order.

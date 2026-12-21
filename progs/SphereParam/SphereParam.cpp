@@ -7,6 +7,7 @@
 #include "libHh/GeomOp.h"
 #include "libHh/MeshSearch.h"
 #include "libHh/PMesh.h"
+#include "libHh/Ply.h"
 #include "libHh/Set.h"
 #include "libHh/Timer.h"
 using namespace hh;
@@ -16,6 +17,7 @@ namespace {
 string original_mesh;
 string original_indices;
 bool keep_uv = false;
+bool toply = false;  // Write the GMesh output as a binary ply file rather than a mesh file.
 
 GMesh mesh_uv;
 Map<Corner, Uv> map_c_uv;  // From a sparse set of corners in mesh_uv to Uv coordinates.
@@ -724,7 +726,12 @@ void write_parameterized_gmesh(GMesh& gmesh, bool split_meridian) {
     }
   }
   hh_clean_up();
-  gmesh.write(std::cout);
+  if (toply) {
+    HH_TIMER("_toply");
+    write_ply(std::cout, gmesh.to_ply());
+  } else {
+    gmesh.write(std::cout);
+  }
   if (k_fast_exit) exit_immediately(0);  // Skip ~GMesh().
 }
 
@@ -901,6 +908,7 @@ int main(int argc, const char** argv) {
     for_intL(i, 1, argc - 1) if (argv[i] == std::string_view("-to")) last_to = argv[i + 1];
     if (last_to == "ply") keep_diagnostics_out_of_stdout();
   }
+  keep_diagnostics_out_of_stdout_if_arg(argc, argv, "-toply");
   ParseArgs args(argc, argv);
   HH_ARGSC("A progressive mesh is read from stdin or first arg.  Subsequent options are:");
   HH_ARGSP_O(verbose, "level : set output verbosity level (0..2)");
@@ -923,6 +931,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(uv_map, "file.uv.sphparam.m : define uv from sph using inverse of a spherical map");
   HH_ARGSP(keep_uv, "bool : do not overwrite GMesh uv with lonlat coordinates");
   args.p("-to[", to, "format : set mesh output (mesh, pm, ply, original_mesh)");
+  args.f("-toply[", toply, ": write the mesh or original_mesh output as ply");
   HH_ARGSF(nooutput, ": do not output parameterized mesh");
   HH_ARGSC("Examples:");
   HH_ARGSC("  SphereParam cow.pm -rot s3d/cow.s3d >cow.sphparam.m");
@@ -939,6 +948,7 @@ int main(int argc, const char** argv) {
   showff("%s", args.header().c_str());
   Timer timer("SphereParam");
   args.parse();
+  if (toply && to != "mesh" && to != "original_mesh") assertnever("-toply requires -to mesh or original_mesh");
 
   const Frame rotate_frame = get_rotate_frame(rotate_s3d);
   if (uv_map != "") {

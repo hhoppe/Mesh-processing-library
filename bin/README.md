@@ -19,5 +19,3 @@ built by Visual Studio.
   MeshDistance errors, spring weights, sizes of other files) within tolerances; it checks the demo results
   (`demos/check_created_outputs.sh`) and the screenshots and images of the README pages.
 - `ensure_x11_server` starts an X server under Cygwin, for the viewers of the `cygwin` build.
-- `build_and_test_using_clang` and `build_and_test_using_gcc` are simple alternatives to `make`,
-  compiling all files sequentially.

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Usage: create_readme_images.py [data_dir [results_dir [images_dir]]]
+r"""Usage: create_readme_images.py [data_dir [results_dir [images_dir]]]
 
-Create the images of README.md in images_dir (default: images/ next to this script), from the
-outputs of run_postfit_all.sh in results_dir (default: results/) and its inputs in data_dir
-(default: data/).  Every image that README.md shows from images/ is created, except
-torso.slab_outliers.png (a plot of a cross-section of the torso, which does not depend on these
-outputs):
+Create the thumbnails of README.md in images_dir (default: results_dir/images/), from the outputs of
+run_postfit_all.sh in results_dir (default: results/ next to this script) and its inputs in data_dir
+(default: data/).  README.md shows them from the postfit-data release, so updating them needs no
+commit.  Every *.jpg image that it shows is created (but not images/torso.slab_outliers.png, a plot
+of a cross-section of the torso, which does not depend on these outputs):
 - X.Y.jpg: the close-up X.Y.jpg written by run_postfit.sh, reduced to a height of 800 pixels if
   taller;
 - X.Y.detail.jpg: a fixed square of the rendering X.Y.png, at 400x400;
@@ -21,6 +21,13 @@ The executables Meshfit and G3dOGL of this library must be in the PATH.
 
 Examples:
 create_readme_images.py
+
+To publish the new thumbnails, full-size renderings, and meshes together (maintainer only; run in
+this directory after run_postfit_all.sh and this script; immediately replaces the files on GitHub):
+gh release upload postfit-data --clobber results/images/*.jpg results/*.{postfit,simplified}.ply \
+  results/*.{points,truth,poisson,postfit,simplified,taubin,mesh}.png \
+  results/*.{poisson,postfit}.errors.png results/*.postfit_v*.png
+The inputs (X.points.ply, X.scans.npy, X.poisson.ply, X.truth.ply, and *.s3d) are fixed.
 """
 
 import os
@@ -96,9 +103,11 @@ def main():
   here = pathlib.Path(__file__).resolve().parent
   data = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else here / 'data'
   results = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else here / 'results'
-  images = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else here / 'images'
+  images = pathlib.Path(sys.argv[3]) if len(sys.argv) > 3 else results / 'images'
   images.mkdir(parents=True, exist_ok=True)
-  names = sorted(set(re.findall(r'images/([\w.]+)\.jpg', (here / 'README.md').read_text())))
+  names = sorted(
+      set(re.findall(rf'{re.escape(URL)}/([\w.]+)\.jpg', (here / 'README.md').read_text()))
+  )
   truth_box = None
 
   for name in names:

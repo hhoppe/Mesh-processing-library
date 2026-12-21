@@ -137,13 +137,14 @@ jobs:
         run: .github/scripts/create_readme_images --check readme_images 2>&1 | tee images.log
 
       # These macOS steps are last so that a failing unit test does not prevent the demos from running.
-      - name: Run the unit tests (macOS)
+      - name: Run the unit tests and program tests (macOS)
         if: ${{ !cancelled() && runner.os == 'macOS' && steps.build.outcome == 'success' }}
         run: |
           status=0
-          make -k -j"$(getconf _NPROCESSORS_ONLN)" ${{ matrix.make_args }} test 2>&1 | tee test.log || status=$?
+          make -k -j"$(getconf _NPROCESSORS_ONLN)" ${{ matrix.make_args }} test progtest 2>&1 | tee test.log ||
+            status=$?
           shopt -s nullglob
-          for f in test/*.diff; do echo "== $f"; cat "$f"; done
+          for f in test/*.diff progs/test/*.diff; do echo "== $f"; cat "$f"; done
           exit $status
 
       # Warnings that -Werror does not cover (e.g., from the linker) also count as failures.
@@ -170,6 +171,8 @@ jobs:
             demos/postfit/results/*.log
             test/*.diff
             test/*.ou
+            progs/test/*.diff
+            progs/test/*.ou
           if-no-files-found: ignore
 
   # GitHub disables the schedule of a workflow after 60 days without repository activity; re-enabling the

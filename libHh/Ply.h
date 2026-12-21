@@ -31,10 +31,14 @@ struct PlyMesh {
     string name;
     int dim;              // Number of components; 0 for a valueless flag.
     Array<float> values;  // dim values per instance (NaN if absent); for a flag, one value 0.f or 1.f.
+    // Returns true if instance i has the attribute (a set flag, or a value whose components are not all NaN).
+    [[nodiscard]] bool has_value(int i) const;
     // Append to s the attribute of instance i as "name", "name=value", or "name=(value value ...)", preceded by
     // a space if s is nonempty; append nothing if the instance lacks the attribute.
     void append_to(string& s, int i) const;
   };
+  // The kinds of instances that carry attributes.
+  enum class EElement { wedge, face, edge };
   Array<Point> points;
   Array<Vector> normals;     // Per vertex (nx, ny, nz), or empty.
   Array<Pixel> colors;       // Per vertex (red, green, blue[, alpha]; float colors scaled by 255), or empty.
@@ -65,6 +69,32 @@ struct PlyMesh {
   [[nodiscard]] string face_string(int f) const;
   // Returns the string of edge i: its attributes of edge_keys.
   [[nodiscard]] string edge_string(int i) const;
+
+  // ** Named attributes, as they appear in the strings of a GMesh (see GMesh::from_ply()).  The wedge attributes
+  // "normal", "rgb", and "uv" and the face attribute "rgb" are stored in the dedicated arrays normals, colors, uvs,
+  // and face_colors if every instance has them, and the other attributes in wedge_keys, face_keys, and edge_keys.
+  // The faces may also have attributes within their material strings, which can have non-numeric values.
+
+  // Returns the sorted names of the attributes that some instance has, including, for the faces, the keys within
+  // the material strings of the faces.
+  [[nodiscard]] Array<string> attribute_names(EElement element) const;
+  // Returns the numeric attribute of all the instances (with NaN, or a 0 flag, where it is absent), or nullopt if
+  // it is not stored in a dedicated array or a key; the material strings are not considered.  A color has 3
+  // components in [0, 1], rounded to 3 decimals as in GMesh::from_ply().
+  [[nodiscard]] std::optional<Key> get_attribute(EElement element, std::string_view name) const;
+  // Set the numeric attribute key.name of all the instances, replacing any previous one (also within the material
+  // strings): in its dedicated array if it has one, key.dim matches, and every instance has a value (a color being
+  // quantized to 8 bits); else as a key, unless no instance has a value.
+  void set_attribute(EElement element, Key key);
+  // Remove the attribute from all the instances: from its dedicated array, its key, and the material strings (and,
+  // for the wedge attribute "uv", also corner_uvs).
+  void remove_attribute(EElement element, std::string_view name);
+  // Copy the attribute old_name to new_name in all the instances, so that new_name is absent where old_name is.
+  void copy_attribute(EElement element, std::string_view old_name, std::string_view new_name);
+  // Assign the value to the attribute in all the instances.  The value is empty (for a flag), a number, or a
+  // parenthesized list of numbers.  For the faces, it is assigned within the material strings (where it may be
+  // non-numeric) unless the faces have keys or colors.  Dies on a non-numeric value for the wedges or edges.
+  void assign_attribute(EElement element, std::string_view name, std::string_view value);
 };
 
 // Read the header lines of a PLY file, from "ply" through "end_header", without any trailing whitespace or '\r'.

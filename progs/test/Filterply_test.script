@@ -1,0 +1,198 @@
+#!/bin/bash
+
+# Compare Filterply with Filtermesh, whose output for the same operations (with -toply) must be identical apart from
+# the header comments, except for the documented differences (see libHh/PLY.md), where only the genus line is
+# compared.  The programs are found in the PATH, which progs/test/Makefile prefixes with bin/$CONFIG.  The scratch
+# directory is relative, so that native Windows programs can open its files.
+
+tmp=Filterply_test.tmp
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+export PLY_BINARY=0
+
+# A small mesh: an octahedron whose top vertex 4 has a second wedge (PLY vertex 9, with another uv), some of whose
+# faces are "filled", with a sharp edge (0, 2); a triangle touching the octahedron only at vertex 0; a quad; and an
+# isolated vertex.
+cat >"$tmp/s.ply" <<'EOF'
+ply
+format ascii 1.0
+comment material 0
+comment material 1 filled
+element vertex 14
+property float x
+property float y
+property float z
+property float s
+property float t
+element face 10
+property list uchar int vertex_indices
+element edge 1
+property int vertex1
+property int vertex2
+element wedge_vertex 14
+property int vertex
+element face_material 10
+property ushort matid
+element edge_sharp 1
+property uchar flag
+end_header
+1 0 0 0 0
+-1 0 0 .1 0
+0 1 0 .2 0
+0 -1 0 .3 0
+0 0 1 .4 0
+0 0 -1 .5 0
+2 0 0 .6 0
+2 1 0 .7 0
+5 5 5 .8 0
+0 0 1 .9 1
+3 0 3 0 0
+4 0 3 1 0
+4 1 3 1 1
+3 1 3 0 1
+3 0 2 4
+3 2 1 4
+3 1 3 9
+3 3 0 9
+3 2 0 5
+3 1 2 5
+3 3 1 5
+3 0 3 5
+3 0 6 7
+4 10 11 12 13
+0 2
+0
+1
+2
+3
+4
+5
+6
+7
+8
+4
+9
+10
+11
+12
+0
+0
+0
+1
+1
+0
+0
+1
+0
+0
+1
+EOF
+
+# The ASCII body of a PLY file (or its binary bytes), without the comments of its header.
+body() {
+  perl -e 'binmode STDIN; binmode STDOUT; my $h = 1;
+    while (<STDIN>) { if ($h) { next if /^comment/; $h = 0 if /^end_header/; } print; }' <"$1"
+}
+
+# Usage: compare name input "Filtermesh_args" "Filterply_args"
+compare() {
+  eval "Filtermesh \"\$2\" $3 -toply" >"$tmp/m.ply" 2>/dev/null
+  eval "Filterply \"\$2\" $4" >"$tmp/p.ply" 2>/dev/null
+  if [[ -s $tmp/m.ply && -s $tmp/p.ply ]] && cmp -s <(body "$tmp/m.ply") <(body "$tmp/p.ply"); then
+    echo "same: $1"
+  else
+    echo "DIFFERENT: $1"
+  fi
+}
+
+# Usage: compare_lines name pattern input "Filtermesh_args" "Filterply_args"
+# Compare the last diagnostic line of each program that matches the pattern.
+compare_lines() {
+  local m p
+  m=$(eval "Filtermesh \"\$3\" $4 -nooutput" 2>&1 | grep -E "$2" | tail -n 1)
+  p=$(eval "Filterply \"\$3\" $5 -nooutput" 2>&1 | grep -E "$2" | tail -n 1)
+  if [[ -n $m && $m == "$p" ]]; then echo "same: $1"; else echo "DIFFERENT: $1 ('$m' vs. '$p')"; fi
+}
+
+# Usage: compare_genus name input "Filtermesh_args" "Filterply_args"
+# Compare the genus lines without their sharp-edge counts, for operations after which Filtermesh loses (-flip,
+# -fixvertices) or adds (-gmerge) "sharp" edge attributes.
+compare_genus() {
+  local m p
+  m=$(eval "Filtermesh \"\$2\" $3 -nooutput" 2>&1 | grep Genus | tail -n 1 | sed 's/  sharpe=.*//')
+  p=$(eval "Filterply \"\$2\" $4 -nooutput" 2>&1 | grep Genus | tail -n 1 | sed 's/  sharpe=.*//')
+  if [[ -n $m && $m == "$p" ]]; then echo "same: $1"; else echo "DIFFERENT: $1 ('$m' vs. '$p')"; fi
+}
+
+s=$tmp/s.ply
+compare s_noop "$s" "" ""
+compare s_rmfaces "$s" "-proc remove_filled_faces -rmcomp 0" "-rmfaces filled -rmcomp 0"
+compare s_fixfaces_genus "$s" "-fixfaces -genus" "-fixfaces -genus"
+compare s_rmcomp "$s" "-rmcomp 2" "-rmcomp 2"
+compare s_rmcompn "$s" "-rmcompn 1" "-rmcompn 1"
+compare s_removekeys "$s" "-removekey uv -removekey sharp -removekey filled" \
+  "-removekey uv -removekey sharp -removekey filled"
+compare s_merge_wedges "$s" "-removekey uv -removekey wid" "-removekey uv -removekey wid"
+compare_genus s_octa_tmp2_genus "$s" \
+  "-proc remove_hole_faces -proc remove_filled_faces -rmcomp 0 -fixvertices -fixfaces -genus -removekey matid \
+   -removekey wid -removekey normal -removekey rgb -cornermerge -removekey sharp" \
+  "-rmfaces hole -rmfaces filled -rmcomp 0 -fixvertices -fixfaces -genus -removekey matid \
+   -removekey wid -removekey normal -removekey rgb -removekey sharp"
+compare_lines s_genus Genus "$s" "-genus" "-genus"
+compare_genus s_fixvertices_genus "$s" "-fixvertices -genus" "-fixvertices -genus"
+compare_lines s_splitcorners_genus Genus "$s" "-splitcorners -genus" "-splitcorners -genus"
+compare s_triangulate "$s" "-triangulate" "-triangulate"
+compare s_triangulate_checkflat "$s" "-checkflat 1e-5 -triangulate" "-checkflat 1e-5 -triangulate"
+compare_genus s_flip_genus "$s" "-flip -genus" "-flip -genus"
+compare_lines s_bbox Bbox "$s" "-bbox" "-bbox"
+if [[ -z $(Filtermesh "$s" -bbox 2>/dev/null | grep -v '^#') && -z $(Filterply "$s" -bbox 2>/dev/null | grep -v '^#') ]]
+then
+  echo "same: s_bbox_writes_no_mesh"
+else
+  echo "DIFFERENT: s_bbox_writes_no_mesh"
+fi
+compare_lines s_checkcorners Key= "$s" "-checkcorners uv" "-checkcorners uv"
+
+# The small mesh with two more faces: one that repeats the directed edges of face 8 (so Filtermesh skips it when
+# reading, and Filterply only once it needs the adjacency), and its reverse (which is legal but not nice).
+s2=$tmp/s2.ply
+sed -e 's/^element face 10$/element face 12/' -e 's/^element face_material 10$/element face_material 12/' \
+  -e 's/^4 10 11 12 13$/&\
+3 6 7 0\
+3 7 6 0/' "$s" |
+  awk '{ line[NR] = $0 } END { for (i = 1; i < NR; i++) print line[i]; print "0"; print "0"; print line[NR] }' >"$s2"
+compare s2_genus "$s2" "-genus" "-genus"
+compare s2_fixfaces "$s2" "-fixfaces" "-fixfaces"
+compare_lines s2_genus_line Genus "$s2" "-genus" "-genus"
+if [[ $(Filterply "$s2" -removekey uv 2>/dev/null | grep '^element face ') == "element face 12" ]]; then
+  echo "same: s2_lazy_illegal_face_kept"
+else
+  echo "DIFFERENT: s2_lazy_illegal_face_kept"
+fi
+
+Filtermesh ../../demos/data/cessna.orig.m -toply >"$tmp/c.ply" 2>/dev/null
+c=$tmp/c.ply
+compare c_noop "$c" "" ""
+compare c_removekey "$c" "-removekey normal" "-removekey normal"
+compare c_merge_wedges "$c" "-removekey normal -removekey wid" "-removekey normal -removekey wid"
+compare c_removekey_rgb "$c" "-removekey rgb" "-removekey rgb"
+compare c_renamekey "$c" "-renamekey f rgb color" "-renamekey f rgb color"
+compare c_assignkey "$c" "-assignkey v foo 3 -assignkey f bar 2.5" "-assignkey v foo 3 -assignkey f bar 2.5"
+compare c_renumber "$c" "-renumber" "-renumber"
+compare c_transf "$c" "-transf 'F 0 1 0 0 0 1 0 0 0 1 1 2 3 0'" "-transf 'F 0 1 0 0 0 1 0 0 0 1 1 2 3 0'"
+compare c_rmcomp "$c" "-rmcomp 100" "-rmcomp 100"
+compare c_removeinfo "$c" "-removeinfo" "-removeinfo"
+PLY_BINARY=1 compare c_binary "$c" "" ""
+compare c_merge "$c" "-merge $s" "-merge $s"
+compare c_octa_tmp2 "$c" \
+  "-proc remove_hole_faces -proc remove_filled_faces -rmcomp 0 -fixvertices -fixfaces -genus -removekey matid \
+   -removekey wid -removekey normal -removekey rgb -cornermerge -removekey sharp" \
+  "-rmfaces hole -rmfaces filled -rmcomp 0 -fixvertices -fixfaces -genus -removekey matid \
+   -removekey wid -removekey normal -removekey rgb -removekey sharp"
+Filterply "$c" -splitcorners >"$tmp/split.ply" 2>/dev/null
+compare_genus c_gmerge_genus "$tmp/split.ply" "-gmerge -genus" "-gmerge -genus"
+if cmp -s <(Filtermesh "$c" 2>/dev/null | grep -v '^#') <(Filterply "$c" -tomesh 2>/dev/null | grep -v '^#'); then
+  echo "same: c_tomesh"
+else
+  echo "DIFFERENT: c_tomesh"
+fi

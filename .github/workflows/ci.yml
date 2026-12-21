@@ -82,7 +82,7 @@ jobs:
         if: failure()
         run: |
           shopt -s nullglob
-          for f in test/*.diff; do echo "== $f"; cat "$f"; done
+          for f in test/*.diff progs/test/*.diff; do echo "== $f"; cat "$f"; done
 
       - name: Upload logs
         if: failure()
@@ -93,9 +93,11 @@ jobs:
             build.log
             test/*.diff
             test/*.ou
+            progs/test/*.diff
+            progs/test/*.ou
           if-no-files-found: ignore
 
-  # Build the Docker image (which builds all programs and runs the unit tests), and run a viewer demo inside it
+  # Build the Docker image (which builds all programs and runs all the tests), and run a viewer demo inside it
   # (without mapping its window).
   docker:
     runs-on: ubuntu-26.04
@@ -168,7 +170,7 @@ jobs:
         if: failure()
         run: |
           shopt -s nullglob
-          for f in test/*.diff; do echo "== $f"; cat "$f"; done
+          for f in test/*.diff progs/test/*.diff; do echo "== $f"; cat "$f"; done
 
       - name: Upload logs
         if: failure()
@@ -179,6 +181,8 @@ jobs:
             build.log
             test/*.diff
             test/*.ou
+            progs/test/*.diff
+            progs/test/*.ou
           if-no-files-found: ignore
 
   # Check that the relative links and anchors of the README.md pages resolve.

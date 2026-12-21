@@ -729,45 +729,77 @@ PlyMesh GMesh::to_ply() const {
     if (!use_wids) {
       wedges.init(0);
       wedge_records.init(0);
+      fill(corner_wedges, -1);
     }
   }
   if (!use_wids) {
-    // Each vertex without corner strings has a single wedge; the corners of the other vertices are grouped by their
-    // records.
+    // Each wedge is a maximal run of corners around a vertex that are contiguous across continuous edges, i.e., edges
+    // whose two endpoints each have the same record in the two adjacent faces.  So each wedge has the same record on
+    // all its corners, as in a progressive mesh, and the PLY vertices form a manifold mesh even for a reader that
+    // ignores "wedge_vertex".  A wedge is created at the first corner of its run in the face order, and is extended
+    // around its vertex in both directions.  The record of a corner is that of its vertex, overlaid by its corner
+    // string.
     Array<bool> has_corner_strings(nv, false);
     for (Face f : fa)
       for (Corner c : corners(f))
         if (get_string(c)) has_corner_strings[vertex_index(corner_vertex(c))] = true;
-    Array<int> vertex_wedge(nv, -1);
-    // The wedges of each vertex with corner strings, as a linked list: the first one and the next of each.
-    Array<int> first_wedge(nv, -1), next_wedge;
-    for_int(fi, fa.num()) {
-      Face f = fa[fi];
+    Array<int> index_of_face_id(fa.num() ? face_id(fa.last()) + 1 : 0, -1);
+    for_int(fi, fa.num()) index_of_face_id[face_id(fa[fi])] = fi;
+    // The index of a corner in the concatenation of the corners of the faces.
+    const auto corner_index = [&](Corner c) {
+      const int fi = index_of_face_id[face_id(corner_face(c))];
       int j = face_start[fi];
-      for (Corner c : corners(f)) {
-        const Vertex v = corner_vertex(c);
-        const int vi = vertex_index(v);
-        const char* cstr = get_string(c);
-        if (!has_corner_strings[vi]) {
-          if (vertex_wedge[vi] < 0) {
-            vertex_wedge[vi] = wedges.num();
-            add_wedge(vi, wedges.num(), vertex_record(vi));
-          }
-          corner_wedges[j++] = vertex_wedge[vi];
+      for (Corner cc : corners(fa[fi])) {
+        if (cc == c) return j;
+        j++;
+      }
+      assertnever("");
+    };
+    Array<float> other_record(wsize);  // The record of a neighboring corner.
+    const auto corner_record = [&](Corner c, int vi, ArrayView<float> record) {
+      record.assign(vertex_record(vi));
+      if (const char* cstr = get_string(c)) wedge_table.add_to_record(cstr, record, scratch_values);
+    };
+    Array<float> record1(wsize), record2(wsize);
+    // Returns true if the two corners (of the same vertex, in the two faces adjacent to an edge) have the same record.
+    const auto same_corner_records = [&](Corner c1, Corner c2) {
+      const int vi = vertex_index(corner_vertex(c1));
+      if (!has_corner_strings[vi]) return true;
+      corner_record(c1, vi, record1);
+      corner_record(c2, vi, record2);
+      return same_records(record1, record2);
+    };
+    for_int(fi, fa.num()) {
+      int j = face_start[fi];
+      for (Corner c : corners(fa[fi])) {
+        if (corner_wedges[j] >= 0) {  // Already in the run of an earlier corner.
+          j++;
           continue;
         }
-        new_record.assign(vertex_record(vi));
-        wedge_table.add_to_record(cstr, new_record, scratch_values);
-        int w = first_wedge[vi];
-        while (w >= 0 && !same_records(wedge_record(w), new_record)) w = next_wedge[w];
-        if (w < 0) {
-          w = wedges.num();
-          add_wedge(vi, w, new_record);
-          next_wedge.resize(w + 1);
-          next_wedge[w] = first_wedge[vi];
-          first_wedge[vi] = w;
-        }
+        const int vi = vertex_index(corner_vertex(c));
+        const bool has_strings = has_corner_strings[vi];
+        if (has_strings) corner_record(c, vi, new_record);
+        const int w = wedges.num();
+        add_wedge(vi, w, has_strings ? CArrayView<float>(new_record) : vertex_record(vi));
         corner_wedges[j++] = w;
+        for (const bool ccw : {true, false}) {
+          for (Corner c1 = c;;) {
+            const Corner c2 = ccw ? ccw_corner(c1) : clw_corner(c1);
+            if (!c2) break;
+            int& w2 = corner_wedges[corner_index(c2)];
+            if (w2 >= 0) break;  // Back at corner c around a closed vertex, or at an earlier run.
+            if (has_strings) {
+              corner_record(c2, vi, other_record);
+              if (!same_records(other_record, new_record)) break;
+            }
+            // The corners of the other endpoint of the crossed edge, in the faces of c1 and c2.
+            const Corner o1 = ccw ? clw_face_corner(c1) : ccw_face_corner(c1);
+            const Corner o2 = ccw ? ccw_face_corner(c2) : clw_face_corner(c2);
+            if (!same_corner_records(o1, o2)) break;
+            w2 = w;
+            c1 = c2;
+          }
+        }
       }
     }
   }

@@ -6,6 +6,7 @@
 #include <cstring>   // memcpy(), memmove()
 #include <sstream>
 
+#include "libHh/GMesh.h"  // GMesh::string_update(), for_cstring_key_value_ptr()
 #include "libHh/LineWriter.h"
 
 namespace hh {
@@ -557,6 +558,222 @@ string PlyMesh::edge_string(int i) const {
   string s;
   for (const Key& key : edge_keys) key.append_to(s, i);
   return s;
+}
+
+bool PlyMesh::Key::has_value(int i) const {
+  if (dim == 0) return values[i] != 0.f;
+  const CArrayView<float> vals = values.segment(i * dim, dim);
+  return !ranges::all_of(vals, [](float value) { return std::isnan(value); });
+}
+
+namespace {
+
+// Returns the number of instances of the element (wedges, faces, or edges).
+int num_instances(const PlyMesh& mesh, PlyMesh::EElement element) {
+  switch (element) {
+    case PlyMesh::EElement::wedge: return mesh.points.num();
+    case PlyMesh::EElement::face: return mesh.num_faces();
+    case PlyMesh::EElement::edge: return mesh.edge_vertices.num();
+    default: assertnever("");
+  }
+}
+
+// The dimension of the attribute stored in a dedicated array of the element, or 0 if there is none.
+int dedicated_dim(PlyMesh::EElement element, std::string_view name) {
+  if (element == PlyMesh::EElement::wedge) return name == "normal" || name == "rgb" ? 3 : name == "uv" ? 2 : 0;
+  if (element == PlyMesh::EElement::face) return name == "rgb" ? 3 : 0;
+  return 0;
+}
+
+// The value in [0, 1] of a color component, as written with 3 decimals by GMesh::from_ply() and
+// PlyMesh::face_string().
+float color_value(uint8_t component) {
+  static const Vec<float, 256> table = [] {
+    Vec<float, 256> result;
+    for_int(i, 256) {
+      const string s = sform("%.3f", i / 255.f);
+      const char* p = s.c_str();
+      result[i] = float_from_chars(p);
+    }
+    return result;
+  }();
+  return table[component];
+}
+
+// The 8-bit color component of a value in [0, 1], as in GMesh::to_ply().
+uint8_t quantized_color(float value) { return uint8_t(clamp(value, 0.f, 1.f) * 255.f + .5f); }
+
+// Parse a numeric attribute value: empty for a flag, a number, or a parenthesized list of numbers.  Returns nullopt if
+// it is not numeric.
+std::optional<Array<float>> parse_numeric_value(std::string_view value) {
+  Array<float> values;
+  if (value == "") return values;
+  const bool is_vector = value.size() >= 2 && value.front() == '(' && value.back() == ')';
+  if (is_vector) value = value.substr(1, value.size() - 2);
+  const char* s = value.data();
+  const char* const end = s + value.size();
+  for (;;) {
+    while (s < end && (*s == ' ' || *s == '\t')) s++;
+    if (s == end) break;
+    float f;
+    if (!real_from_chars(s, end, f)) return {};
+    values.push(f);
+  }
+  if (values.empty()) return {};
+  return values;
+}
+
+}  // namespace
+
+Array<string> PlyMesh::attribute_names(EElement element) const {
+  Array<string> names;
+  if (element == EElement::wedge) {
+    if (normals.num()) names.push("normal");
+    if (colors.num()) names.push("rgb");
+    if (uvs.num() || corner_uvs.num()) names.push("uv");
+  }
+  if (element == EElement::face && face_colors.num()) names.push("rgb");
+  const Array<Key>& keys = element == EElement::wedge ? wedge_keys : element == EElement::face ? face_keys : edge_keys;
+  const int n = num_instances(*this, element);
+  for (const Key& key : keys)
+    if (ranges::any_of(range(n), [&](int i) { return key.has_value(i); })) names.push(key.name);
+  if (element == EElement::face) {
+    // The materials used by some face (all the faces have material 0 if face_matids is empty).
+    Array<bool> used(materials.num(), false);
+    if (face_matids.empty()) {
+      if (num_faces() && materials.num()) used[0] = true;
+    } else {
+      for (const int matid : face_matids) used[matid] = true;
+    }
+    for_int(matid, materials.num()) {
+      if (!used[matid]) continue;
+      for_cstring_key_value_ptr(materials[matid].c_str(), [&](const char* kb, int kl, const char*, int) {
+        names.push(string(kb, kl));
+        return false;
+      });
+    }
+  }
+  sort(names);
+  names.resize(narrow_cast<int>(std::unique(names.begin(), names.end()) - names.begin()));
+  return names;
+}
+
+std::optional<PlyMesh::Key> PlyMesh::get_attribute(EElement element, std::string_view name) const {
+  const int n = num_instances(*this, element);
+  const auto from_array = [&](int dim, const auto& get_component) {
+    Array<float> values(n * dim);
+    for_int(i, n) for_int(c, dim) values[i * dim + c] = get_component(i, c);
+    return Key{string(name), dim, std::move(values)};
+  };
+  if (element == EElement::wedge) {
+    if (name == "normal" && normals.num()) return from_array(3, [&](int i, int c) { return normals[i][c]; });
+    if (name == "rgb" && colors.num()) return from_array(3, [&](int i, int c) { return color_value(colors[i][c]); });
+    if (name == "uv" && uvs.num()) return from_array(2, [&](int i, int c) { return uvs[i][c]; });
+  }
+  if (element == EElement::face && name == "rgb" && face_colors.num())
+    return from_array(3, [&](int i, int c) { return color_value(face_colors[i][c]); });
+  const Array<Key>& keys = element == EElement::wedge ? wedge_keys : element == EElement::face ? face_keys : edge_keys;
+  for (const Key& key : keys)
+    if (key.name == name) return key;
+  return {};
+}
+
+void PlyMesh::set_attribute(EElement element, Key key) {
+  const int n = num_instances(*this, element);
+  assertx(key.name != "" && key.dim >= 0 && key.values.num() == n * max(key.dim, 1));
+  remove_attribute(element, key.name);
+  const auto has_value = [&](int i) { return key.has_value(i); };
+  if (!ranges::any_of(range(n), has_value)) return;
+  const int dim = dedicated_dim(element, key.name);
+  if (dim && key.dim == dim && ranges::all_of(range(n), has_value)) {
+    const auto value = [&](int i, int c) { return key.values[i * dim + c]; };
+    if (element == EElement::face) {
+      face_colors.init(n);
+      for_int(i, n) face_colors[i] =
+          Pixel(quantized_color(value(i, 0)), quantized_color(value(i, 1)), quantized_color(value(i, 2)), 255);
+    } else if (key.name == "normal") {
+      normals.init(n);
+      for_int(i, n) normals[i] = Vector(value(i, 0), value(i, 1), value(i, 2));
+    } else if (key.name == "rgb") {
+      colors.init(n);
+      for_int(i, n) {
+        colors[i] =
+            Pixel(quantized_color(value(i, 0)), quantized_color(value(i, 1)), quantized_color(value(i, 2)), 255);
+      }
+    } else {
+      uvs.init(n);
+      for_int(i, n) uvs[i] = Uv(value(i, 0), value(i, 1));
+    }
+    return;
+  }
+  Array<Key>& keys = element == EElement::wedge ? wedge_keys : element == EElement::face ? face_keys : edge_keys;
+  keys.push(std::move(key));
+}
+
+void PlyMesh::remove_attribute(EElement element, std::string_view name) {
+  if (element == EElement::wedge) {
+    if (name == "normal") normals.init(0);
+    if (name == "rgb") colors.init(0);
+    if (name == "uv") uvs.init(0), corner_uvs.init(0);
+  }
+  if (element == EElement::face) {
+    if (name == "rgb") face_colors.init(0);
+    const string sname(name);
+    for (string& material : materials)
+      if (GMesh::string_has_key(material.c_str(), sname.c_str()))
+        material = GMesh::string_update(material, sname.c_str(), nullptr);
+  }
+  Array<Key>& keys = element == EElement::wedge ? wedge_keys : element == EElement::face ? face_keys : edge_keys;
+  for (int i = keys.num() - 1; i >= 0; i--)
+    if (keys[i].name == name) keys.erase(i, 1);
+}
+
+void PlyMesh::copy_attribute(EElement element, std::string_view old_name, std::string_view new_name) {
+  if (old_name == new_name) return;
+  const std::optional<Key> key = get_attribute(element, old_name);
+  // The values of old_name within the material strings.
+  Array<std::optional<string>> material_values;
+  if (element == EElement::face) {
+    const string sold(old_name);
+    for (const string& material : materials) {
+      string str;
+      const char* s = GMesh::string_key(str, material.c_str(), sold.c_str());
+      material_values.push(s ? std::optional<string>(s) : std::nullopt);
+    }
+  }
+  remove_attribute(element, new_name);
+  if (key) {
+    Key new_key = *key;
+    new_key.name = new_name;
+    set_attribute(element, std::move(new_key));
+  }
+  const string snew(new_name);
+  for_int(matid, material_values.num()) if (material_values[matid]) materials[matid] =
+      GMesh::string_update(materials[matid], snew.c_str(), material_values[matid]->c_str());
+}
+
+void PlyMesh::assign_attribute(EElement element, std::string_view name, std::string_view value) {
+  const std::optional<Array<float>> values = parse_numeric_value(value);
+  if (element == EElement::face && (!values || (face_keys.empty() && face_colors.empty()))) {
+    remove_attribute(element, name);
+    if (materials.empty()) materials.push("");
+    const string sname(name), svalue(value);
+    for (string& material : materials) material = GMesh::string_update(material, sname.c_str(), svalue.c_str());
+    return;
+  }
+  if (!values)
+    assertnever("ply: the value '" + string(value) + "' of attribute '" + string(name) + "' is not numeric");
+  const int n = num_instances(*this, element);
+  const int dim = values->num();
+  Key key{string(name), dim, Array<float>(n * max(dim, 1))};
+  for_int(i, n) {
+    if (dim == 0) {
+      key.values[i] = 1.f;
+    } else {
+      for_int(c, dim) key.values[i * dim + c] = (*values)[c];
+    }
+  }
+  set_attribute(element, std::move(key));
 }
 
 Array<string> read_ply_header(std::istream& is) {

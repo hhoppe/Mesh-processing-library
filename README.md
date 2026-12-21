@@ -224,7 +224,7 @@ and more on the [demos](make/README.md#demos).
 - On **Linux, WSL, or macOS**, using GNU `make`:
 
   ```shell
-  make -j        # Build all programs (into bin/unix) and run the unit tests.
+  make -j        # Build all programs (into bin/unix) and run the tests.
   make -j demos  # Also create, check, and view the demo results.
   ```
 
@@ -245,7 +245,7 @@ and more on the [demos](make/README.md#demos).
 - With **Docker**, on any platform:
 
   ```shell
-  docker build -f make/Dockerfile -t mesh-processing .  # Build programs and run the unit tests.
+  docker build -f make/Dockerfile -t mesh-processing .  # Build programs and run the tests.
   docker run -it --rm mesh-processing                   # Start a shell with programs in the PATH.
   ```
 
@@ -285,6 +285,7 @@ reports the genus of the new mesh, and shows it in an interactive viewer.
 | [`SphereParam`] | Parameterize a mesh onto the sphere while minimizing stretch. |
 | [`SphereSample`] | Resample a spherically parameterized mesh, to create remeshes and texture images. |
 | [`Filtermesh`] | Process a mesh (`*.m`, `*.ply`, or `*.obj`). |
+| [`Filterply`] | Apply some operations of `Filtermesh` much faster to a `*.ply` file. |
 | [`Filterimage`] | Process an image, or assemble images into a grid. |
 | [`Filtervideo`] | Process a video, or assemble videos into a grid. |
 | [`Filtera3d`] | Process a geometry stream of polygons, polylines, and points (`*.a3d`). |
@@ -308,6 +309,7 @@ reports the genus of the new mesh, and shows it in an interactive viewer.
 [`SphereParam`]: progs/README.md#prog_SphereParam
 [`SphereSample`]: progs/README.md#prog_SphereSample
 [`Filtermesh`]: progs/README.md#prog_Filtermesh
+[`Filterply`]: progs/README.md#prog_Filterply
 [`Filterimage`]: progs/README.md#prog_Filterimage
 [`Filtervideo`]: progs/README.md#prog_Filtervideo
 [`Filtera3d`]: progs/README.md#prog_Filtera3d

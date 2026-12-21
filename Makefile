@@ -48,16 +48,16 @@ prog_dirs = \
   MeshSimplify Filterprog MeshToPm FilterPM StitchPM \
   MinCycles MeshReorder \
   SphereParam SphereSample \
-  Filtermesh Filtera3d Filterframe Filterimage Filtervideo \
+  Filtermesh Filterply Filtera3d Filterframe Filterimage Filtervideo \
   G3dOGL G3dVec VideoViewer \
 
 dir_of = $(if $(filter $1,$(prog_dirs)),progs/)$1#  The directory of a library, program, test, or demos.
 
 dirs = $(lib_dirs) $(prog_dirs)
-dirs+test = $(dirs) test demos
+dirs+test = $(dirs) test progs/test demos
 dirs+test+all = $(sort $(dirs+test) libHwWindows libHwX)#  Sort to remove duplicates.
 
-all: progs test
+all: progs test progtest
 
 demos: progs                    # Run all demos (after building programs).
 
@@ -66,6 +66,10 @@ progs: $(dirs)                  # Build all programs.
 libs: $(lib_dirs)               # Build all libraries.
 
 test: $(lib_dirs)               # Run all unit tests (after building libraries).
+
+progtest: progs/test            # Run all program tests (after building all programs).
+
+progs/test: progs
 
 $(dirs+test):                   # Build any subproject by running make in its subdirectory.
 	$(MAKE) -C $(call dir_of,$@)
@@ -138,7 +142,7 @@ timingtest: Filterimage Filtervideo
 	           if (k < 2) { print "timingtest: a measurement is missing." > "/dev/stderr"; exit 1; } }'
 #	GDLOOP_USE_VECTOR4=1 $(rel_exe_dir)/Filtervideo -create 215 1920 1080 -framerate 30 -end 7sec -start -5sec -trimend -1 -loadvlp ~/data/video/HDgiant_loop.vlp -gdloop 5sec -noo 2>&1 | grep '(_gdloop:'
 
-phony_targets = all progs libs $(dirs+test) mostlyclean $(mostlyclean_dirs) clean $(clean_dirs) \
+phony_targets = all progs libs progtest $(dirs+test) mostlyclean $(mostlyclean_dirs) clean $(clean_dirs) \
   deepclean $(deepclean_dirs) depend $(depend_dirs) debug timingtest makeall cleanall debug_path
 .PHONY: $(phony_targets)
 $(check_goals)

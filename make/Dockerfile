@@ -1,6 +1,6 @@
 # A Linux environment with the tools and libraries to build the programs and to run the unit tests and demos.
 # Usage:
-#   docker build -f make/Dockerfile -t mesh-processing .  # Build all programs and run the unit tests.
+#   docker build -f make/Dockerfile -t mesh-processing .  # Build all programs and run all the tests.
 #   docker run -it --rm mesh-processing  # Start a shell, with the programs in the PATH.
 #   docker run --init --rm mesh-processing xvfb-run -a make -C demos create check  # Create and check the demos.
 # (The --init is necessary for xvfb-run, which otherwise hangs as the first process in the container.)
@@ -16,7 +16,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 
 WORKDIR /mesh_processing
 COPY . .
-# Build all programs, then run the unit tests; any failing test makes the image build fail.
-RUN make -j"$(nproc)" progs test
+# Build all programs, then run the unit tests and program tests; any failing test makes the image build fail.
+RUN make -j"$(nproc)" progs test progtest
 ENV PATH=/mesh_processing/bin/unix:/mesh_processing/bin:$PATH
 CMD ["bash"]

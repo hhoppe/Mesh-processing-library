@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Check the relative links of the README.md pages.
+"""Check the relative links of the Markdown pages.
 
-For each README.md in the repository, every relative link or image source must name an existing file
-or directory, and every "#anchor" must match an explicit id="..." or a heading of the target page
-(for a directory, its README.md).
+For each *.md page in the repository (other than a private CLAUDE.md), every relative link or
+image source must name an existing file or directory, and every "#anchor" must match an explicit
+id="..." or a heading of the target page (for a directory, its README.md).
 Absolute URLs are not checked.  Run from any directory: .github/scripts/check_readme_links.py
 """
 
@@ -29,7 +29,11 @@ def anchors(path: pathlib.Path) -> set[str]:
 
 def main() -> int:
   root = pathlib.Path(__file__).resolve().parent.parent.parent
-  pages = sorted(path for path in root.rglob('README.md') if 'results' not in path.parts)
+  pages = sorted(
+      path
+      for path in root.rglob('*.md')
+      if 'results' not in path.parts and path.name != 'CLAUDE.md'
+  )
   num_links = num_errors = 0
   for page in pages:
     for number, line in enumerate(page.read_text(encoding='utf-8').split('\n'), 1):

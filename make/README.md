@@ -74,8 +74,9 @@ for `CONFIG=unix`, its value must then be `clang` or `gcc`.
 For example:
 
 ```shell
-make -j                          # Build all programs and run all unit tests.
+make -j                          # Build all programs and run all unit tests and program tests.
 make -j test                     # Build just the libraries and run all unit tests.
+make -j progtest                 # Build all programs and run the program tests (in progs/test).
 make -j Filtermesh               # Build a single program.
 make -j demos                    # Build all programs and run all demos.
 make CC=gcc -j                   # On Unix, use the gcc compiler (the default is clang).
@@ -112,7 +113,7 @@ to restrict the configurations that `make CONFIG=all` builds.
 ### Build using Docker
 
 The file `make/Dockerfile` defines a Linux environment (Ubuntu with `clang`, GNU `make`, and the libraries above)
-in which all programs are built and the unit tests are run, without installing anything else:
+in which all programs are built and the tests are run, without installing anything else:
 <br/>`docker build -f make/Dockerfile -t mesh-processing .`
 
 To then start a shell in which the programs are in the `PATH`:
@@ -141,6 +142,9 @@ The test `Resample_test` also compares resizing and resampling results with thos
 [resampler](https://github.com/hhoppe/resampler), stored in `test/Resample_parity.inc`.
 `make -C test resampler_parity` regenerates that file using the installed package (`pip install resampler`)
 and reruns the test; the values are rounded so that the file changes only if some result changes.
+
+The directory `progs/test` contains the program tests (`*_test.script`), which run programs of `bin/$CONFIG` and
+are checked in the same way; `make -j progtest` builds all programs and runs them.
 
 
 ## Demos

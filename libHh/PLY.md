@@ -1,0 +1,109 @@
+# PLY files
+
+This page describes how the [Mesh Processing Library](../README.md) reads and writes Stanford PLY (`*.ply`) meshes
+and point sets: the format extensions that let a PLY file hold a mesh with wedges, materials, and attributes, the
+corresponding code in [`Ply.h`](Ply.h), and the program [`Filterply`](#filterply).
+
+## Reading
+
+The programs that read a mesh (e.g., `Filtermesh`, `MeshSimplify`, `MinCycles`, `Meshfit`) also accept a PLY file
+(ASCII, or binary in either byte order, possibly `*.gz`), recognized by its first line.  Its vertex normals, colors,
+and uv (`nx ny nz`, `red green blue`, and `s t`, `u v`, or `texture_u texture_v`) become the attributes `normal`,
+`rgb`, and `uv`, and its face colors the face attribute `rgb`.  The properties may have any order and type; triangle
+strips (element `tristrips`) become faces, and a face list `texcoord` gives the uv of each face corner; other
+properties and elements are skipped (and reported in one line).
+`Recon`, `Meshfit`, `Polyfit`, and `Subdivfit` read their points from the vertices of a PLY file (with their normals
+if present).
+
+## Writing
+
+In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `SphereParam`, `MeshToPm`, and `FilterPM`, the option
+`-toply`, anywhere among the options, makes the final output on stdout a PLY file rather than a `*.m` mesh file
+(or, for `MeshToPm` and `FilterPM`, a `*.pm` progressive mesh), so that PLY input becomes PLY output without a
+conversion to text, e.g. `Meshfit -file points.ply -mfile recon.ply -crep 1e-5 -simplify -toply >refit.ply` or
+`MeshToPm mesh.ply -nfaces 10000 -toply >mesh.nf10000.ply` (which simplifies without recording a progressive mesh).
+`MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`, and
+`SphereParam -to ply` writes the mesh with its spherical parameterization as lat-lon uv coordinates.
+The files are binary (big-endian) unless the environment variable `PLY_BINARY` is 0.
+
+## Trailing elements
+
+A PLY file written by these programs has one PLY vertex per wedge (a vertex together with the attributes that it
+has in some of its adjacent faces), followed by trailing elements, which other PLY readers can ignore:
+- `wedge_vertex` (property `int vertex`): the mesh vertex of each PLY vertex, if some mesh vertex has several wedges;
+- `face_material` (property `ushort matid`): the material of each face, whose string is given by a header line
+  `comment material <matid> <string>`;
+- `vertex_id` and `face_id` (property `int id`): the 1-based ids of the mesh vertices and faces (as in a `*.m`
+  file), if these are not consecutive;
+- `wedge_<key>`, `edge_<key>`, and `face_<key>`, with one instance per PLY vertex, edge (of the element `edge`, with
+  properties `int vertex1, vertex2`), or face: either a numeric vector (properties `float c0`, `c1`, ..., with NaN
+  in all components for an absent value) or a flag (property `uchar flag`).
+
+Reading such a file reproduces the mesh of `FilterPM -outmesh`.
+Conversely, `Filtermesh mesh.m -toply >mesh.ply` writes such a file, whose wedges come from the `wid` keys of the
+mesh (if consistent, even if a wedge then has corners that are not contiguous) or else from the maximal runs of
+corners around each vertex that are contiguous across continuous edges (those whose two endpoints each have the same
+attributes in the two adjacent faces).  So each wedge is contiguous, as in a progressive mesh, and the PLY vertices
+form a manifold mesh even for a PLY reader that ignores `wedge_vertex`; the cost is a few wedges with the same
+attributes, e.g. at a vertex where two fans of faces meet, or at the end of a seam of another vertex.
+It keeps the vertex, corner, and edge keys with numeric values or no values (e.g., `sharp`, with the edges listed
+in an element `edge`), and drops (with a warning) their other keys.
+It keeps all the face strings: as materials if there are at most 1000 distinct ones, or else with their keys that
+have numeric values or no values (other than `matid`) split off into `face_<key>` elements (an `rgb` on every face
+becomes the standard face colors), so that only their remainders are materials; the keys of a face string may
+then be reordered, and their numeric values rewritten as 32-bit floats (e.g., `0.50` as `0.5`, and `rgb` as 8-bit
+colors).
+When a mesh read from a PLY file is written again, its wedges keep their numbering (through the `wid` keys that
+the reader assigns to the corners), unless the key `wid` is removed (e.g., `Filtermesh -removekey wid`), which
+regroups the corners of each vertex into wedges as above.
+
+## Provenance
+
+The PLY files written by these programs record their provenance in `comment` header lines, just as the `#` header
+lines of a `*.m` mesh file do, and the programs that read them echo those lines with a `|` prefix.
+`Recon` and `Meshfit` likewise echo the header lines of their points file, so that a refit keeps the provenance of
+its points even if its initial mesh (e.g., from an external reconstruction program) has lost it.
+
+## Code
+
+[`Ply.h`](Ply.h) declares `PlyMesh`, the contents of a PLY file as arrays (positions, optional normals, colors, and
+uv per PLY vertex, face lists, and the trailing elements above), and `read_ply()` and `write_ply()`.
+`GMesh::from_ply()` and `GMesh::to_ply()` convert between a `PlyMesh` and a `GMesh`.
+The member functions `attribute_names()`, `get_attribute()`, `set_attribute()`, `remove_attribute()`,
+`copy_attribute()`, and `assign_attribute()` access the attributes of the wedges, faces, and edges by name, as in the
+strings of a `GMesh`: the attributes `normal`, `rgb`, and `uv` are in their dedicated arrays when every instance has
+them, the others in keys, and the face attributes may also be within the material strings.
+
+## Filterply
+
+`Filterply` applies some operations of `Filtermesh` directly to a PLY file, without building the mesh data structure
+of `Filtermesh` or converting the attributes to and from strings, which makes it much faster and leaner on large
+meshes, e.g. `Filterply mesh.ply -removekey normal -removekey rgb >geometry.ply`.
+Its operations include `-removekey`, `-renamekey`, `-copykey`, `-assignkey`, `-removeinfo`, `-rmfaces`, `-renumber`,
+`-bbox`, `-genus`, `-info`, `-stat`, `-nice`, `-transf`, `-normaltransf`, `-uvtopos`, `-flip`, `-triangulate`,
+`-splitcorners`, `-merge`, `-fixvertices`, `-fixfaces`, `-rmcomp`, `-rmcompn`, and `-gmerge` (see `Filterply --help`).
+On a 6.4-million-face mesh (an AMD Ryzen 9 5900X under WSL, with a clang release build), removing 8 attributes took
+0.50 s instead of 9.6 s with `Filtermesh -toply`, and a sequence of face removals and topological checks took 2.2 s
+instead of 14.4 s.
+
+Its PLY output is that of `Filtermesh ... -toply`, apart from the header comments, except as follows:
+- It reads only PLY files, and writes a PLY file unless `-tomesh` (a `*.m` mesh file) or `-nooutput` is given.
+  The attribute values must be numeric (or flags), except within the material strings of the faces.
+- `-rmfaces key` removes the faces having the key (e.g., `-rmfaces filled` does what
+  `Filtermesh -proc remove_filled_faces` does).
+- The wedges keep their numbering unless `-removekey wid` regroups the corners of each vertex into wedges, as in
+  `Filtermesh`; `-cornermerge` is rejected, since it would have no effect on a PLY file.
+- The elements `v` and `c` of `-renamekey`, `-copykey`, and `-assignkey` both refer to the wedges.
+- The faces that `Filtermesh` skips when reading (e.g., one that repeats a directed edge of an earlier face) are
+  removed, with the same warning, only by the first operation that needs the face adjacency (e.g., `-genus`).
+- `-flip` keeps the face attributes and ids, and the edge attributes;
+  `-splitcorners` keeps the face ids, and gives the id of each split vertex to its first new vertex (rather than new
+  ids, or those of its `Ovi` keys), which can also change the order of the vertices;
+  `-fixvertices` keeps each split vertex on the fan of faces of its first corner, and keeps the edge attributes;
+  `-gmerge` keeps the attributes of the merged vertices in their wedges, and does not mark the former boundary edges
+  as `sharp`; and `-triangulate` appends the new faces in the order of the faces that it splits.
+- `-tomesh` writes the wedge ids (`wid` keys) only while the wedge numbering is kept.
+- `-info` omits the statistics of solid and dihedral angles, and lists the attributes and how they are stored.
+
+The script [`progs/test/Filterply_test.script`](../progs/test/Filterply_test.script) checks these equivalences
+(`make progtest` runs it).

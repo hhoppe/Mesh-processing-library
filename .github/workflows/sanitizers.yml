@@ -60,6 +60,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y make clang libgl-dev libx11-dev libjpeg-dev libpng-dev zlib1g-dev
 
+      # (Not "progtest", whose building of all the programs would cost too much time for its added coverage.)
       - name: Build and test
         run: |
           make -k -j"$(getconf _NPROCESSORS_ONLN)" release=0 sanitize=${{ matrix.sanitize }} \

@@ -136,16 +136,17 @@ class GMesh : public Mesh {
   void read_line(char* s);  // No '\n' required.
 
   // Return the mesh as a PlyMesh (to be written by write_ply()), with one PLY vertex per wedge.  The wedges of a
-  // vertex are given by its "wid" keys if these are consistent, else by the distinct attribute values of its corners
-  // (in order of first appearance).  The keys normal, uv, and rgb (quantized to 8 bits) become standard properties if
-  // every wedge has them; the other vertex and corner keys with numeric or no values become trailing elements
-  // "wedge_<key>".  The edges with strings are listed in the element "edge" (by the first PLY vertex of each of their
-  // vertices), and their keys with numeric or no values become elements "edge_<key>".  Any other vertex, corner, or
-  // edge key (e.g., a quoted string) is dropped with a warning.  If there are at most 1000 distinct face strings,
-  // they become the materials; else the face keys with numeric or no values, other than matid, become elements
-  // "face_<key>" (or, for an rgb on every face, the standard face colors, quantized to 8 bits), and the remainders of
-  // the face strings become the materials (at most 65536).  The comments record the provenance (the diagnostics
-  // written so far; see diagnostics_transcript()).
+  // vertex are given by its "wid" keys if these are consistent (even if a wedge then has corners that are not
+  // contiguous), else by the maximal runs of corners around the vertex that are contiguous across edges with the same
+  // attribute values at both endpoints (in order of first appearance), as in a progressive mesh.  The keys normal, uv,
+  // and rgb (quantized to 8 bits) become standard properties if every wedge has them; the other vertex and corner keys
+  // with numeric or no values become trailing elements "wedge_<key>".  The edges with strings are listed in the
+  // element "edge" (by the first PLY vertex of each of their vertices), and their keys with numeric or no values
+  // become elements "edge_<key>".  Any other vertex, corner, or edge key (e.g., a quoted string) is dropped with a
+  // warning.  If there are at most 1000 distinct face strings, they become the materials; else the face keys with
+  // numeric or no values, other than matid, become elements "face_<key>" (or, for an rgb on every face, the standard
+  // face colors, quantized to 8 bits), and the remainders of the face strings become the materials (at most 65536).
+  // The comments record the provenance (the diagnostics written so far; see diagnostics_transcript()).
   [[nodiscard]] PlyMesh to_ply() const;
 
   void write(std::ostream& os) const;

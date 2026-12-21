@@ -1622,7 +1622,7 @@ void do_info() {
   }
   print_bbox();
   // The attributes, with their storage.
-  for (const auto [element, element_name, instances_name] :
+  for (const auto& [element, element_name, instances_name] :
        {std::tuple{EElement::wedge, "wedge", "wedges"}, std::tuple{EElement::face, "face", "faces"},
         std::tuple{EElement::edge, "edge", "edges"}}) {
     const int n = num_instances(mesh, element);

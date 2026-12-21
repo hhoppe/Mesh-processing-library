@@ -1286,32 +1286,46 @@ void do_taubinsmooth(Args& args) {
     lambda = 0.33f;
     mu = -0.34f;
   }
-  int nnewv = 0;
-  for (Vertex v : mesh.vertices())
-    if (GMesh::string_has_key(mesh.get_string(v), "newvertex")) nnewv++;
-  if (nnewv) Warning("Only smoothing new vertices");
-  Map<Vertex, Point> mvp;
-  for (Vertex v : mesh.vertices()) mvp.enter(v, Point());
-  // HH: introduced the factor * 2 on niter on 1999-01-04.
-  for_int(i, niter * 2) {
-    const float disp = i % 2 == 0 ? lambda : mu;
-    for (Vertex v : mesh.vertices()) {
-      Homogeneous h;
-      int n = 0;
-      for (Vertex vv : mesh.vertices(v)) {
-        h += mesh.point(vv);
-        n++;
-      }
-      h += float(-n) * Homogeneous(mesh.point(v));
-      assertx(n);
-      h /= float(n);
-      Vector vec = to_Vector(h) * disp;
-      if (nnewv && !GMesh::string_has_key(mesh.get_string(v), "newvertex")) vec = Vector(0.f, 0.f, 0.f);
-      const Point p = mesh.point(v) + vec;
-      mvp.get(v) = p;
+  const Array<Vertex> vertices(mesh.vertices());
+  const int nv = vertices.num();
+  Array<bool> is_new(nv);
+  for_int(i, nv) is_new[i] = GMesh::string_has_key(mesh.get_string(vertices[i]), "newvertex");
+  const bool only_new = contains(is_new, true);
+  if (only_new) Warning("Only smoothing new vertices");
+  // Gather the mesh connectivity into flat arrays: the neighbors of vertex i are neighbors[j] for j in the range
+  //  [neighbor_starts[i], neighbor_starts[i + 1]).
+  Array<int> neighbor_starts, neighbors;
+  {
+    Map<Vertex, int> vertex_index;
+    for_int(i, nv) vertex_index.enter(vertices[i], i);
+    neighbor_starts.reserve(nv + 1);
+    neighbors.reserve(mesh.num_edges() * 2);
+    neighbor_starts.push(0);
+    for (Vertex v : vertices) {
+      for (Vertex vv : mesh.vertices(v)) neighbors.push(vertex_index.get(vv));
+      assertx(neighbors.num() > neighbor_starts.last());
+      neighbor_starts.push(neighbors.num());
     }
-    for (Vertex v : mesh.vertices()) mesh.set_point(v, mvp.get(v));
   }
+  Array<Point> points(nv), new_points(nv);
+  for_int(i, nv) points[i] = mesh.point(vertices[i]);
+  // HH: introduced the factor * 2 on niter on 1999-01-04.
+  for_int(iter, niter * 2) {
+    const float disp = iter % 2 == 0 ? lambda : mu;
+    parallel_for({.cycles_per_elem = 50}, range(nv), [&](const int i) {
+      const int start = neighbor_starts[i], end = neighbor_starts[i + 1];
+      const float n = float(end - start);
+      Homogeneous h;
+      for_intL(j, start, end) h += points[neighbors[j]];
+      h += -n * Homogeneous(points[i]);
+      h /= n;
+      Vector vec = to_Vector(h) * disp;
+      if (only_new && !is_new[i]) vec = Vector(0.f, 0.f, 0.f);
+      new_points[i] = points[i] + vec;
+    });
+    swap(points, new_points);
+  }
+  for_int(i, nv) mesh.set_point(vertices[i], points[i]);
 }
 
 // *** Desbrun

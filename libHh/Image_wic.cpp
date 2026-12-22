@@ -1,19 +1,26 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "libHh/Image.h"  // HH_IMAGE_HAVE_WIC
 
-#if !defined(HH_IMAGE_HAVE_WIC)
-
-extern void Image_wic_dummy_function_to_avoid_linkage_warnings();
-void Image_wic_dummy_function_to_avoid_linkage_warnings() {}
-
-#else
-
+#if defined(HH_IMAGE_HAVE_WIC)
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>  // required by WIC; must appear before other headers.
 
 #include <Shlwapi.h>      // SHCreateMemStream()
 #include <wincodec.h>     // WIC; e.g., c:/Program Files (x86)/Windows Kits/10/Include/10.0.19041.0/um/wincodec.h
 #include <wincodecsdk.h>  // IWICMetadataBlockReader
+#endif
+
+// Not guarded by HH_IMAGE_HAVE_WIC, so that the dependency scan (cmd_makedep, using gcc or clang) sees them.
+#include "libHh/FileIO.h"
+#include "libHh/StringOp.h"
+#include "libHh/windows_com.h"  // com_ptr<>
+
+#if !defined(HH_IMAGE_HAVE_WIC)
+
+extern void Image_wic_dummy_function_to_avoid_linkage_warnings();
+void Image_wic_dummy_function_to_avoid_linkage_warnings() {}
+
+#else
 
 HH_REFERENCE_LIB("ole32.lib");     // CoInitializeEx() and CoCreateInstance()
 HH_REFERENCE_LIB("oleaut32.lib");  // VARIANT; odd: required from command-line cl.exe but not from msbuild.exe.
@@ -23,9 +30,6 @@ HH_REFERENCE_LIB("shlwapi.lib");   // SHCreateMemStream()
 #include <vector>
 
 // #include "libHh/ConsoleProgress.h"
-#include "libHh/FileIO.h"
-#include "libHh/StringOp.h"
-#include "libHh/windows_com.h"  // com_ptr<>
 using namespace hh;
 
 // JPEG EXIF:

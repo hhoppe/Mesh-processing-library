@@ -36,8 +36,6 @@ HH_REFERENCE_LIB("ole32.lib");        // PropVariantClear()
 
 #include <mutex>  // once_flag, call_once()
 
-#include "libHh/windows_com.h"  // com_ptr<>
-
 #endif  // defined(HH_VIDEO_HAVE_MF)
 
 //----------------------------------------------------------------------------
@@ -59,6 +57,8 @@ HH_REFERENCE_LIB("ole32.lib");        // PropVariantClear()
 #include "libHh/StringOp.h"  // get_path_extension(), to_lower()
 #include "libHh/Timer.h"
 #include "libHh/Vector4.h"
+// Not guarded by HH_VIDEO_HAVE_MF, so that the dependency scan (cmd_makedep, using gcc or clang) sees it.
+#include "libHh/windows_com.h"  // com_ptr<>
 
 //----------------------------------------------------------------------------
 

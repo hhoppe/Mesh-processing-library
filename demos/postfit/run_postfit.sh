@@ -54,7 +54,7 @@ Meshfit -fi "$points" -mf "$out/$model.half.ply" $params -postfit -toply >"$out/
   2>"$out/$model.postfit.log"
 
 # Simplify the refitted surface, up to an rms distance of about 6e-5 of its diagonal.
-MeshToPm "$out/$model.postfit.ply" -norfac 6 -maxqemdist 6e-5 -toply >"$out/$model.simplified.ply" \
+MeshToPm "$out/$model.postfit.ply" -maxqemdist 6e-5 -toply >"$out/$model.simplified.ply" \
   2>"$out/$model.simplified.log"
 echo "$model: simplified to $(grep -a -m1 '^element face' "$out/$model.simplified.ply" | cut -d' ' -f3) faces"
 

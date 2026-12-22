@@ -2282,9 +2282,9 @@ void do_postfit() {
 
 // Returns the vertex-spring weight suited to refitting the mesh (e.g., a simplified PoissonRecon surface) to the
 // oriented points with -postfit, and reports the statistics from which it derives.  The weight follows the formula
-//   vspring = .297 (sigma_v / s)^2 (kappa_c * s)^-1.78,
+//   vspring = .302 (sigma_v / s)^2 (kappa_c * s)^-1.78,
 // where s is the median distance from a point to its nearest neighbor.  Both other statistics are measured against
-// a coarse version of the mesh, simplified (as by "MeshToPm -fit 0 -norfac 8") to about 7 points per vertex, whose
+// a coarse version of the mesh, simplified (as by "MeshToPm -fit 0") to about 7 points per vertex, whose
 // shape is little affected by the noise:
 // - kappa_c * s, its curvature (the median over vertices of the mean normal change per edge length);
 // - sigma_v / s, the noise at the scale of a vertex of the mesh: at random points, the signed distance to the coarse
@@ -2337,7 +2337,7 @@ void do_postfit() {
     HH_TIMER("__coarse");
     const int target = max(int(npts / 3.5), 1);
     MeshSimplifier simplifier{WorkMesh(gmesh)};  // The mesh still has its stored normals.
-    if (gmesh.num_faces() > target) simplifier.simplify({.nfaces = target, .norfac = 8.f, .verb = 0});
+    if (gmesh.num_faces() > target) simplifier.simplify({.nfaces = target, .verb = 0});
     coarse = simplifier.mesh().extract_gmesh();
   }
 
@@ -2438,7 +2438,7 @@ void do_postfit() {
     sigma_v = 1.4826f * float(median(values));
   }
 
-  const float estimate = .297f * square(sigma_v / spacing) * std::pow(kappa_s, -1.78f);
+  const float estimate = .302f * square(sigma_v / spacing) * std::pow(kappa_s, -1.78f);
   showdf("Estimate of -vspring:\n");
   showdf(" points: %d\n", npts);
   showdf(" mesh vertices: %d\n", gmesh.num_vertices());

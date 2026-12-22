@@ -11,7 +11,7 @@ namespace hh {
 // What evaluate_ecol() derives from the mesh rather than from the options; MeshSimplifier sets it at each sweep.
 struct EcolContext {
   float diam{0.f};  // The largest side of the bounding box of the mesh given to MeshSimplifier.
-  // The weights of the attributes as fractions of diam, resolved for the current mesh (see AttributeWeights.h).
+  // The weights of the attributes as fractions of diam, resolved for the current mesh.
   float colfac{0.f};
   float norfac{0.f};
   float facenorfac{0.f};

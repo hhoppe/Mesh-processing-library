@@ -3,22 +3,22 @@
 # rendering, the errors "dL2 nL2 dLi nLi" with respect to the ground truth, the spring weight estimated by "Meshfit
 # -estimatevspring", or the size in bytes of a simplified mesh, each optionally followed by a tolerance "tol=...".
 # Update them with "../../bin/check_reference_values --update results_reference.txt results".
-nefertiti.vspring.txt 61.13
+nefertiti.vspring.txt 64.63
 nefertiti.points.png 237.95 63.69 237.95 63.69 237.95 63.69
-nefertiti.truth.png 219.58 62.14 219.59 62.14 219.58 62.14
-nefertiti.poisson.png 219.51 62.16 219.51 62.16 219.51 62.16
-nefertiti.postfit.png 219.68 62.06 219.68 62.06 219.68 62.06
-nefertiti.simplified.png 219.57 62.08 219.57 62.08 219.57 62.08
-nefertiti.poisson.errors.png 225.41 48.06 218.61 57.57 221.32 54.91
-nefertiti.postfit.errors.png 226.09 47.18 218.74 57.62 220.88 55.65
-nefertiti.simplified.errors.png 226.40 46.62 218.08 58.17 219.99 56.49
+nefertiti.truth.png 219.57 62.21 219.57 62.21 219.57 62.21
+nefertiti.poisson.png 219.49 62.23 219.49 62.23 219.49 62.23
+nefertiti.postfit.png 219.68 62.12 219.68 62.12 219.68 62.12
+nefertiti.simplified.png 219.56 62.15 219.56 62.15 219.56 62.15
+nefertiti.poisson.errors.png 225.39 48.12 218.60 57.63 221.31 54.97
+nefertiti.postfit.errors.png 226.08 47.24 218.75 57.65 220.89 55.67
+nefertiti.simplified.errors.png 226.38 46.70 218.08 58.21 220.02 56.50
 nefertiti.poisson.approximation_error.txt 0.0490 0.1691 1.1785 1.997
-nefertiti.postfit.approximation_error.txt 0.0538 0.1589 1.2436 1.999
-nefertiti.simplified.approximation_error.txt 0.0541 0.1591 1.2471 1.996
-nefertiti.simplified.ply 605857
-bunny.vspring.txt 31.91
+nefertiti.postfit.approximation_error.txt 0.0538 0.1588 1.2427 1.999
+nefertiti.simplified.approximation_error.txt 0.0541 0.1589 1.2378 1.999
+nefertiti.simplified.ply 601504
+bunny.vspring.txt 32.32
 bunny.points.png 202.81 102.88 202.81 102.88 202.81 102.88
-bunny.poisson.png 204.33 63.17 204.33 63.16 204.33 63.17
-bunny.postfit.png 204.26 63.15 204.26 63.15 204.26 63.15
-bunny.simplified.png 204.03 63.18 204.03 63.18 204.03 63.18
-bunny.simplified.ply 1459286
+bunny.poisson.png 204.32 63.25 204.32 63.25 204.32 63.25
+bunny.postfit.png 204.25 63.23 204.25 63.23 204.25 63.23
+bunny.simplified.png 204.03 63.26 204.03 63.26 204.03 63.26
+bunny.simplified.ply 1462235

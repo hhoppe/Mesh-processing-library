@@ -5,7 +5,6 @@
 #include "libHh/Geometry.h"
 #include "libHh/Parallel.h"
 #include "libHh/RangeOp.h"
-#include "progs/MeshToPm/AttributeWeights.h"
 #include "progs/MeshToPm/EcolEval.h"
 #include "progs/MeshToPm/PmBuild.h"
 
@@ -37,18 +36,15 @@ Array<int> chart_boundary_vertex_counts(const WorkMesh& mesh) {
   return counts;
 }
 
-// Returns the context of evaluate_ecol() for a current mesh with num_faces faces: the attribute weights adapt to it.
+// Returns the context of evaluate_ecol() for a current mesh with num_faces faces, to which anorfac adapts.
 EcolContext make_context(const MeshSimplifier::Options& options, float diam, double area, int num_faces,
                          const Array<int>* chart_num_boundary_vertices) {
   assertx(diam > 0.f && area > 0.);
-  const auto weight = [&](float factor, float absolute, float unit) {
-    return attribute_weight(factor, absolute, unit, area, num_faces, diam);
-  };
   EcolContext context;
   context.diam = diam;
-  context.colfac = weight(options.colfac, options.absolute_colfac, k_colfac_unit);
-  context.norfac = weight(options.norfac, options.absolute_norfac, k_norfac_unit);
-  context.facenorfac = weight(options.facenorfac, -1.f, k_facenorfac_unit);
+  context.colfac = options.colfac;
+  context.norfac = options.anorfac ? options.anorfac * float(sqrt(area / num_faces)) / diam : options.norfac;
+  context.facenorfac = options.facenorfac;
   context.chart_num_boundary_vertices = chart_num_boundary_vertices;
   return context;
 }
@@ -134,7 +130,6 @@ void MeshSimplifier::simplify(const Options& options) {
     }
     if (num_live_faces <= nfaces || num_live_vertices <= nvertices || reached_max_distance) break;
     num_sweeps++;
-    // The attribute weights adapt to the current mesh.
     context = make_context(options, _diam, _area, num_live_faces, &chart_num_boundary_vertices);
     if (edge_costs.capacity() > 3 * num_live_faces) edge_costs.clear();  // Release excessive capacity.
     edge_costs.init(0);                                                  // (Retaining the capacity.)

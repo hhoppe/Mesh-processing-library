@@ -27,7 +27,6 @@
 #include "libHh/Timer.h"
 #include "libHh/Vec.h"
 #include "progs/MeshSimplify/BaseQem.h"
-#include "progs/MeshToPm/AttributeWeights.h"
 using namespace hh;
 
 namespace {
@@ -404,8 +403,8 @@ bool keepglobalv = false;     // Keep vertices that are tagged global.
 bool sphericalparam = false;  // Maintain valid spherical param (using vertex "sph" keys).
 bool attrib_project = false;  // Project vunified to update wedge attribs.
 int strict_sharp = 0;         // Disallow discontinuity curve topological type changes {0, 1, 2}.
-float colfac = 1.f;           // Adaptive weight of color (see progs/MeshToPm/AttributeWeights.h).
-float norfac = 1.f;           // Adaptive weight of normals.
+float colfac = .05f;          // Color rms (0..sqrt(3)) to dist/diam rms.
+float norfac = .02f;          // Normal error (0..2) to dist/diam rms.
 float desdfac = 0.f;          // Penalize diff max #desc to balance tree.
 float desnfac = 0.f;          // Penalize sum #desc to balance tree.
 float bspherefac = 0.f;       // Penalize hierarchical bounding spheres.
@@ -459,9 +458,6 @@ string original_indices;      // Write the PM's original vertex indices in order
 // With strict_sharp 2, the minimum number of boundary vertices of each chart (material id), e.g., 4 to keep the charts
 // from becoming single triangles.
 int min_chart_bnd_vertices = 0;
-// Obsolete: if nonnegative, fixed weights (fractions of the diameter) used instead of the adaptive colfac and norfac.
-float absolute_colfac = -1.f;
-float absolute_norfac = -1.f;
 
 // Failed attempt at signed_dihedral_angle():
 //  constexpr float gmindih = -rad_from_deg(109.471);
@@ -477,10 +473,6 @@ Bbox<float, 3> gbbox;             // Bbox of original mesh.
 float gdiam;                      // Diameter of original mesh.
 float gcolc;                      // Constant in front of color error term.
 float gnorc;                      // Constant in front of normal error term.
-float g_colfac;                   // Weight of color resolved for the current mesh (fraction of gdiam).
-float g_norfac;                   // Weight of normals resolved for the current mesh (fraction of gdiam).
-double g_area;                    // Area of the original mesh.
-int g_weights_num_faces;          // Number of faces of the mesh for which the weights were last resolved.
 double gcostnorm;                 // Factor converting costs to dimensionless (see perhaps_initialize()).
 int g_necols;                     // Number of edge collapses.
 std::optional<WFile> wfile_prog;  // Pm stream output (may be nullptr).
@@ -709,12 +701,12 @@ unique_ptr<AnyQem> make_qem() {
 void create_qem_vector(const Point& po, const WedgeInfo& wi, ArrayView<float> pp) {
   int i = 0;
   for_int(c, 3) pp[i++] = po[c];
-  if (g_colfac) {
-    const float cfac = gdiam * g_colfac;
+  if (colfac) {
+    const float cfac = gdiam * colfac;
     for_int(c, 3) pp[i++] = wi.col[c] * cfac;
   }
-  if (g_norfac) {
-    const float nfac = gdiam * g_norfac;
+  if (norfac) {
+    const float nfac = gdiam * norfac;
     for_int(c, 3) pp[i++] = wi.nor[c] * nfac;
   }
   assertx(i == qems);
@@ -723,12 +715,12 @@ void create_qem_vector(const Point& po, const WedgeInfo& wi, ArrayView<float> pp
 void extract_qem_vector(const float* pp, Point& po, WedgeInfo& wi) {
   const float* p = pp;
   for_int(c, 3) po[c] = *p++;
-  if (g_colfac) {
-    const float cfac = gdiam * g_colfac;
+  if (colfac) {
+    const float cfac = gdiam * colfac;
     for_int(c, 3) wi.col[c] = *p++ / cfac;
   }
-  if (g_norfac) {
-    const float nfac = gdiam * g_norfac;
+  if (norfac) {
+    const float nfac = gdiam * norfac;
     for_int(c, 3) wi.nor[c] = *p++ / nfac;
   }
   assertx(p - pp == qems);
@@ -1393,7 +1385,7 @@ void add_face_point(Face f, Bary bary, bool define_scalars) {
     }
     fpt.coldist2() = 0.f;
   }
-  if (have_cnormals && g_norfac) {
+  if (have_cnormals && norfac) {
     if (define_scalars) {
       Vec3<Corner> ca = mesh.triangle_corners(f);
       fpt.ptnor() = interp(c_winfo(ca[0]).nor, c_winfo(ca[1]).nor, c_winfo(ca[2]).nor, bary);
@@ -1464,7 +1456,7 @@ void analyze_mesh(const char* s) {
     const float fdmax = my_sqrt(dmax2);
     showff(" fcoldist(%d): rms=%g max=%g\n", nptcol, fdrms, fdmax);
   }
-  if (have_cnormals && g_norfac) {
+  if (have_cnormals && norfac) {
     // Compute normal errors (Euclidean distance).
     int nptnor = 0;
     float efdis = 0.f, dmax2 = 0.f;
@@ -1667,28 +1659,6 @@ void resolve_fit_flags() {
   has_wad2 = g_fit_colors || g_fit_normals || attrib_project;
 }
 
-// Resolves g_colfac and g_norfac (and gcolc, gnorc) for the current mesh; returns true if they changed.  The cached
-// face quadrics, which include the weights, are then recomputed.  The quadrics accumulated by "-qemlocal 0" keep the
-// weights with which they were created.
-bool update_attribute_weights() {
-  if (absolute_colfac >= 0.f && colfac != 1.f) assertnever("'-colfac' and '-absolute_colfac' conflict");
-  if (absolute_norfac >= 0.f && norfac != 1.f) assertnever("'-norfac' and '-absolute_norfac' conflict");
-  if (minqem && !qemlocal && qems) return false;
-  const int num_faces = mesh.num_faces();
-  g_weights_num_faces = num_faces;
-  const auto weight = [&](float factor, float absolute, float unit) {
-    return attribute_weight(factor, absolute, unit, g_area, num_faces, gdiam);
-  };
-  const float new_colfac = have_ccolors ? weight(colfac, absolute_colfac, k_colfac_unit) : 0.f;
-  const float new_norfac = have_cnormals ? weight(norfac, absolute_norfac, k_norfac_unit) : 0.f;
-  if (new_colfac == g_colfac && new_norfac == g_norfac) return false;
-  g_colfac = new_colfac, g_norfac = new_norfac;
-  gcolc = square(gdiam * g_colfac);
-  gnorc = square(gdiam * g_norfac);
-  if (minqem && qemlocal && qemcache && qems) parallel_for(mesh.faces(), [&](Face f) { get_face_qem(f, f_qem(f)); });
-  return true;
-}
-
 // Initialize global state.
 void perhaps_initialize() {
   if (gdiam) return;
@@ -1697,8 +1667,7 @@ void perhaps_initialize() {
   if (terrain) {
     // do_vsgeom();
     numpts = 0;
-    norfac = 0.f;  // (Zero in either the adaptive or the absolute sense.)
-    absolute_norfac = -1.f;
+    norfac = 0.f;
     rnor001 = true;
   }
   if (minarea || minvolume || minedgelength || minvdist || minqem || minaps || minrandom) numpts = 0;
@@ -1710,8 +1679,16 @@ void perhaps_initialize() {
     gbbox = Bbox{mesh.vertices() | views::transform([&](Vertex v) { return mesh.point(v); })};
     gdiam = assertx(gbbox.max_side());
     gdiam = getenv_float("GDIAM", gdiam, true);
-    for (Face f : mesh.faces()) g_area += .5 * mag(get_normal_dir(mesh.triangle_points(f)));
-    update_attribute_weights();
+    gcolc = square(gdiam * colfac);
+    if (!have_ccolors) {
+      colfac = 0.f;
+      gcolc = 0.f;
+    }
+    gnorc = square(gdiam * norfac);
+    if (!have_cnormals) {
+      norfac = 0.f;
+      gnorc = 0.f;
+    }
     // Costs are squared distances, except under -minvolume where they are volumes.  Multiplying them by gcostnorm
     // makes them dimensionless, so that every constant in the cost domain (offset_cost, smallcost, the tvcfac and
     // dihedral-penalty scales, and the tolerance on recomputed costs) is independent of the scale of the model.
@@ -1724,7 +1701,7 @@ void perhaps_initialize() {
   showff("PM: bounding box %g %g %g  %g %g %g\n",  //
          gbbox[0, 0], gbbox[0, 1], gbbox[0, 2], gbbox[1, 0], gbbox[1, 1], gbbox[1, 2]);
   showdf("parameters: diam=%g fitcol=%d colfac=%g fitnor=%d norfac=%g\n",  //
-         gdiam, g_fit_colors, g_colfac, g_fit_normals, g_norfac);
+         gdiam, g_fit_colors, colfac, g_fit_normals, norfac);
   sample_pts();
   analyze_mesh("INITIAL");
   assertx(pqecost.empty());
@@ -1854,8 +1831,8 @@ void perhaps_initialize() {
   qems = 0;
   if (minqem) {
     qems += 3;  // Geometry.
-    if (g_norfac) qems += 3;
-    if (g_colfac) qems += 3;
+    if (norfac) qems += 3;
+    if (colfac) qems += 3;
     showdf("Qems=%d\n", qems);
   }
   if (minqem) init_qem();
@@ -3016,7 +2993,7 @@ void reproject_locally(const NewMeshNei& nn, float& uni_error, float& dir_error)
         const auto interp_color = interp(c_winfo(ca[0]).col, c_winfo(ca[1]).col, c_winfo(ca[2]).col, min_bary);
         fpt.coldist2() = dist2(interp_color, Point(fpt.ptcol()));
       }
-      if (have_cnormals && g_norfac && fpt.ptnor()[0] != k_undefined) {
+      if (have_cnormals && norfac && fpt.ptnor()[0] != k_undefined) {
         Vec3<Corner> ca = mesh.triangle_corners(min_f);
         const Vector interp_nor =
             ok_normalized(interp(c_winfo(ca[0]).nor, c_winfo(ca[1]).nor, c_winfo(ca[2]).nor, min_bary));
@@ -4519,7 +4496,6 @@ int parallel_optimize() {
     if (verb == 1) cprogress.update(fractional_progress(orig_nfaces, orig_nvertices));
     if (mesh.num_faces() <= nfaces || mesh.num_vertices() <= nvertices) break;
     num_sweeps++;
-    update_attribute_weights();  // They adapt to the current mesh.
 
     struct EdgeCost {
       Edge e;
@@ -4680,10 +4656,6 @@ int optimize() {
       assertx(abs(tot / otot - 1.) < 1e-3);
     }
     if (verb >= 1) cprogress.update(fractional_progress(orig_nfaces, orig_nvertices));
-    // After each reduction of the number of faces by a quarter, adapt the attribute weights to the current mesh, and
-    // then recompute the queued costs.
-    if (!invertexorder && mesh.num_faces() < g_weights_num_faces * 3 / 4 && update_attribute_weights())
-      for (Edge e : mesh.edges()) pqecost.update(e, try_ecol(e, false).cost);
     if (verb >= 4 && ntested % 1000 == 0) {
       showf("it %5d, pq%5d/%-5d nf=%d (%3d) eval=%-2d notbest=%-2d\n",  //
             ntested, pqecost.num(), mesh.num_edges(), mesh.num_faces(), mesh.num_faces() - onf, neval, nnotbest);
@@ -4972,8 +4944,8 @@ int main(int argc, const char** argv) {
   HH_ARGSD(progressive, "file.prog : record reversible ecol/vsplit");
   HH_ARGSD(simplify, ": apply mesh simplification schedule");
   HH_ARGSC("", ":");
-  HH_ARGSP(colfac, "f : weight of color (adapted to the mesh)");
-  HH_ARGSP(norfac, "f : weight of normals (adapted to the mesh)");
+  HH_ARGSP(colfac, "f : weight of color (fraction of diam.)");
+  HH_ARGSP(norfac, "f : weight of normals (fraction of diam.)");
   HH_ARGSP(desdfac, "f : weight on diff in height of descendants");
   HH_ARGSP(desnfac, "f : weight on sum of # descendants");
   HH_ARGSP(bspherefac, "f : weight on hier. bounding sphere radius");
@@ -5049,10 +5021,6 @@ int main(int argc, const char** argv) {
   HH_ARGSP(original_indices, "file.txt : output original vertex indices in creation order");
   HH_ARGSD(count_legal, ": print the number of legal edge collapses (<unlisted>)");
   HH_ARGSD(print_costs, "file : write the cost of each edge collapse (<unlisted>)");
-  HH_ARGSC("", ":");
-  HH_ARGSC("Obsolete:");
-  HH_ARGSP(absolute_colfac, "f : fixed color weight (frac. of diam.; was .1)");
-  HH_ARGSP(absolute_norfac, "f : fixed normal weight (frac. of diam.; was .02)");
   {
     Args targs{"1"};
     do_verb(targs);

@@ -25,17 +25,8 @@ MeshSimplifier::Options options;             // Simplification parameters; the t
 std::optional<MeshSimplifier> g_simplifier;  // Created once the mesh is read.
 std::optional<RoundTripReference> roundtrip_reference;
 
-// A fixed weight replaces the adaptive one (see AttributeWeights.h), so giving both would be ambiguous.
-void check_weight_options() {
-  if (options.absolute_colfac >= 0.f && options.colfac != 1.f)
-    assertnever("'-colfac' and '-absolute_colfac' conflict");
-  if (options.absolute_norfac >= 0.f && options.norfac != 1.f)
-    assertnever("'-norfac' and '-absolute_norfac' conflict");
-}
-
 // Print the number of legal edge collapses (for testing).
 void do_count_legal() {
-  check_weight_options();
   const Array<MeshSimplifier::CollapseCost> costs = g_simplifier->collapse_costs(options);
   const int num_legal = narrow_cast<int>(
       ranges::count_if(costs, [](const MeshSimplifier::CollapseCost& cost) { return cost.cost < BIGFLOAT; }));
@@ -45,7 +36,6 @@ void do_count_legal() {
 // Write the cost of each edge collapse (for testing): the original ids of its vertices, then the cost.
 void do_print_costs(Args& args) {
   WFile fi(args.get_filename());
-  check_weight_options();
   const WorkMesh& mesh = g_simplifier->mesh();
   string str;
   for (const MeshSimplifier::CollapseCost& cost : g_simplifier->collapse_costs(options)) {
@@ -113,7 +103,6 @@ void simplify_mesh() {
     if (options.minaps) assertnever("'-fit' is incompatible with '-minaps'");
     if (options.strict_sharp >= 2) assertnever("'-fit' is incompatible with '-strict_sharp 2'");
   }
-  check_weight_options();
   g_simplifier->simplify(options);
   options.nfaces = 0, options.nvertices = 0, options.maxqemdist = 0.f;  // Default for the next '-simplify'.
   simplified = true;
@@ -176,9 +165,10 @@ int main(int argc, const char** argv) {
   HH_ARGSD(presimplify, ": simplify without recording (before '-simplify')");
   HH_ARGSC("", ":");
   HH_ARGSP(fit, "i : fit pos., colors, normals (-1: unless recording)");
-  HH_ARGSP_O(colfac, "f : weight of color (adapted to the mesh)");
-  HH_ARGSP_O(norfac, "f : weight of normals (adapted to the mesh)");
-  HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (1)");
+  HH_ARGSP_O(colfac, "f : weight of color (fraction of box side)");
+  HH_ARGSP_O(norfac, "f : weight of normals (fraction of box side)");
+  HH_ARGSP_O(anorfac, "f : adaptive normal weight, replaces norfac (1.5)");
+  HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (.005)");
   HH_ARGSP_O(bndfac, "f : weight to encourage boundary simpl. (1e10)");
   HH_ARGSP_O(neptfac, "f : weight of sharp and boundary edges");
   HH_ARGSP_O(trishapeafac, "f : weight on tri aspect ratio times area (10)");
@@ -199,10 +189,6 @@ int main(int argc, const char** argv) {
   HH_ARGSD(count_legal, ": print the number of legal edge collapses (<unlisted>)");
   HH_ARGSD(print_costs, "file : write the cost of each edge collapse (<unlisted>)");
   HH_ARGSP_O(verb, "i : verbosity level (1=avg, 2=more)");
-  HH_ARGSC("", ":");
-  HH_ARGSC("Obsolete:");
-  HH_ARGSP_O(absolute_colfac, "f : fixed color weight (frac. of box side; was .1)");
-  HH_ARGSP_O(absolute_norfac, "f : fixed normal weight (frac. of box side; was .02)");
   const string arg0 = args.num() ? args.peek_string() : "";
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
   const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";

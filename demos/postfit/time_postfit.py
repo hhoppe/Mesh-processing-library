@@ -120,7 +120,7 @@ def main():
     t.append(time.perf_counter() - start)
     t.append(timed([meshfit, '-fi', points, '-mf', half, *params, '-postfit', '-toply'], postfit))
     simplified = out / f'{model}.simplified.ply'
-    t.append(timed([meshtopm, postfit, *'-norfac 6 -maxqemdist 6e-5 -toply'.split()], simplified))
+    t.append(timed([meshtopm, postfit, *'-maxqemdist 6e-5 -toply'.split()], simplified))
     cells = [model, size(count(points, 'vertex')), size(nfaces), *map(seconds, t), seconds(sum(t))]
     print(f'| {" | ".join(cells)} |', flush=True)
 

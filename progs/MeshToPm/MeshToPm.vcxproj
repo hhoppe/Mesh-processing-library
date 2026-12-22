@@ -37,7 +37,6 @@
     <ClCompile Include="WorkMesh.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="AttributeWeights.h" />
     <ClInclude Include="EcolEval.h" />
     <ClInclude Include="MeshSimplifier.h" />
     <ClInclude Include="PmBuild.h" />

@@ -34,7 +34,6 @@
   <ItemGroup>
     <ClInclude Include="Qem.h" />
     <ClInclude Include="BaseQem.h" />
-    <ClInclude Include="..\MeshToPm\AttributeWeights.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MeshRoot)\libHh\libHh.vcxproj">

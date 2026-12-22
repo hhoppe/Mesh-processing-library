@@ -316,9 +316,11 @@ The result is similar to that of
 but is computed 2 to 3 times faster.
 Rather than a number of faces, `-maxqemdist 1e-4` stops at an estimated rms distance of 1e-4 of the bounding box
 diagonal (`MeshDistance` measures the actual distance).
-The weights of the normals and colors (`-norfac`, `-colfac`) are relative to the typical edge length of the current
-mesh; `-absolute_norfac` and `-absolute_colfac` give the former fixed weights.
-For flat shading, `-facenorfac 1` also reduces the error of the face normals.
+The weights of the normals and colors (`-norfac .02`, `-colfac .05`) are fractions of the largest side of the bounding
+box.
+Instead, `-anorfac 1.5` gives the normals an adaptive weight, proportional to the typical edge length of the current
+mesh, which favors geometric accuracy in detailed results (e.g., over 100,000 faces).
+For flat shading, `-norfac .002 -facenorfac .005` also reduces the error of the face normals.
 The normal weights assume that any creases are sharp edges or have distinct corner normals; otherwise use `-norfac 0`.
 
 A progressive <em>outer hull</em>, whose every level of detail encloses the original mesh, is created using:

@@ -22,9 +22,15 @@ class MeshSimplifier {
     int nvertices{0};
     float maxqemdist{0.f};  // Estimated rms distance from the constructor's mesh (fraction of its diagonal).
     // The parameters, with the defaults of MeshSimplify.
-    float colfac{1.f};              // Adaptive weight of color in the quadric (see AttributeWeights.h).
-    float norfac{1.f};              // Adaptive weight of normals in the quadric.
-    float facenorfac{0.f};          // Adaptive weight of the face normals, for flat shading.
+    float colfac{.05f};  // Weight of color in the quadric (fraction of the bounding box side).
+    float norfac{.02f};  // Weight of normals in the quadric (fraction of the bounding box side).
+    // Adaptive weight of normals: if nonzero, replaces norfac by anorfac * h / side, where h = sqrt(original area /
+    // current number of faces) is a typical edge length.  This keeps the trade-off between distance and normals
+    // similar at all resolutions: as a mesh is refined, its distance error decreases as h^2 but its normal error only
+    // as h.  With 1.5, renderings of meshes of 100k to 1M faces are as similar to the original as with norfac = .02,
+    // and the distance error is 3 dB smaller.
+    float anorfac{0.f};
+    float facenorfac{0.f};          // Weight of the face normals, for flat shading (fraction of the box side).
     float bndfac{0.f};              // Encourage boundary edge removal.
     float neptfac{1.f};             // Weight of the planes through sharp and boundary edges.
     float trishapeafac{0.f};        // Penalize the aspect ratio of triangles times area.
@@ -39,9 +45,6 @@ class MeshSimplifier {
     bool minaps{false};      // Use appearance-preserving simplification instead of the quadric error metric.
     float aps_bnd_fac{3.f};  // With minaps, the factor on the displacement of a removed boundary vertex.
     int verb{1};             // 0: quiet; 1: progress and summary; 2: also each sweep and the final attribute weights.
-    // Obsolete: if nonnegative, fixed weights (fractions of the bounding box side) instead of colfac and norfac.
-    float absolute_colfac{-1.f};
-    float absolute_norfac{-1.f};
   };
 
   struct CollapseCost {

@@ -316,11 +316,15 @@ void WVideo::close() {
   if (!_impl) return;
   {
     const unique_ptr<Implementation> impl = std::move(_impl);  // So that a failure is reported only once.
+    std::exception_ptr error;
     try {
       impl->close();
     } catch (const std::runtime_error&) {
+      error = std::current_exception();  // (Clang ASan on Windows crashes if the handler itself throws.)
+    }
+    if (error) {
       _tmpfile = nullptr;  // Delete the file even if the exception is never caught.
-      throw;
+      std::rethrow_exception(error);
     }
   }
   if (_tmpfile) {

@@ -10,6 +10,7 @@ extlib = lib
 extasm = asm
 CRUMBS ?= *.$(extasm) tmp_*.$(extobj) *.ilk *.pdb *[A-Za-z_0-9]?.pch#  *.pch would incorrectly include clang "*.h.pch".
 LDOUTPUT ?= -Fe$@
+obj_output = -Fo$(1)#  Use $(call obj_output,...) to invoke this macro.
 no_warnings = -W0
 
 is_win_base = 1
@@ -64,7 +65,7 @@ cxx_disable_all_warnings = -w
 # echo "$$PATH"; cl
 %.obj : %.cpp
 #	@echo $(CXX) $<
-	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(COMPILE.cpp) -Fo$@ $<
+	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(ccache) $(COMPILE.cpp) -Fo$@ $<
 
 # %.o : %.c
 #	$(COMPILE.c) $(OUTPUT_OPTION) $<

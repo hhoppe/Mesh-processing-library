@@ -94,11 +94,12 @@ so that changing any of them rebuilds the affected files.
 The `win` configuration creates `*.obj` and `*.lib` files whereas the other four share `*.o` and `*.a` files,
 so alternating between `win` and one other configuration requires no rebuilding.
 If the compiler cache [`ccache`](https://ccache.dev/) is in the `PATH` (a native `ccache.exe` on Windows, outside
-the Cygwin directories), the `unix`, `clang`, and `mingw` configurations compile through it (including the
-unit tests, except under macOS), so that alternating among them (or between `CC=gcc` and `clang` under `unix`) rebuilds
-mostly from the cache; `make use_ccache=0` disables it.
+the Cygwin directories, version 4.10 or later for `win`), the `unix`, `clang`, `mingw`, and `win` configurations
+compile through it (including the unit tests, except under macOS), so that alternating among them (or between `CC=gcc`
+and `clang` under `unix`) or building after `make clean` retrieves most files from the cache; `make use_ccache=0`
+disables it.
 `CONFIG=cygwin` uses the Cygwin package `ccache` (version 3.1.9), with which it compiles without the precompiled
-header, and `win` does not use ccache.
+header.
 
 The targets `mostlyclean`, `clean`, and `deepclean` remove progressively more:
 the intermediate files, then also the executables, and then also the header-dependency files.

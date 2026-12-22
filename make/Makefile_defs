@@ -210,7 +210,7 @@ cmd_exe = $(CXX) $(LDOUTPUT) $(CXXFLAGS) $(CPPFLAGS) $(cxxexe) $(TARGET_ARCH) \
 # (Under macOS, the debug information would remain in that file, so its executables use the single command.)
 cache_exe = $(if $(is_mac),,$(ccache))
 tmp_obj = tmp_$@.$(extobj)
-cmd_cached_exe = $(ccache) $(COMPILE.cpp) -o $(tmp_obj) $(foreach f,$<,$(call drive_abspath,$(f))) && \
+cmd_cached_exe = $(ccache) $(COMPILE.cpp) $(call obj_output,$(tmp_obj)) $(foreach f,$<,$(call drive_abspath,$(f))) && \
 	  $(CXX) $(LDOUTPUT) $(cxxexe) $(TARGET_ARCH) $(call add_drive,$(tmp_obj) $(LDLIBS)) $(LDFLAGS) && \
 	  rm -f $(tmp_obj)
 
@@ -227,6 +227,34 @@ cmd_cached_exe = $(ccache) $(COMPILE.cpp) -o $(tmp_obj) $(foreach f,$<,$(call dr
 	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(if $(is_mswin:0=),rm -f $@; )$(CC) \
 	  $(LDOUTPUT) $(CFLAGS) $(CPPFLAGS) $(cxxexe) $(TARGET_ARCH) \
 	  $(call add_drive,$(foreach f,$<,$(abspath $(f))) $(LDLIBS)) $(LDFLAGS)
+
+# The compiler cache ccache, if found, prefixes each C++ compilation (not the links, nor the rare C files, whose
+#  compiler "clang" ccache could mistake for the directory bin/clang in the PATH); "make use_ccache=0" disables it.
+# The search splits the PATH within make, because $(shell which ccache) would be slow in the many recursive makes.
+# It is the first "ccache" in the PATH (ccache.exe on Windows), except that CONFIG=cygwin needs the Cygwin package
+# ccache (a native ccache.exe cannot hash "-march=native" for the Cygwin compiler, so it caches nothing).
+# For CONFIG=win, ccache requires "-Z7" (rather than "-Zi") debug information, and version 4.10 or later to cache the
+# files that use the precompiled header.
+use_ccache ?= 1
+ifeq ($(use_ccache),1)
+  ifeq ($(CONFIG),cygwin)
+    ccache := $(firstword $(wildcard /usr/bin/ccache.exe))
+    ifneq ($(ccache),)
+      # Cygwin's ccache 3.1.9 misses on every file that uses the precompiled header, but caches all files without it.
+      use_pch = 0
+    endif
+  else
+    # On Windows, skip the Cygwin directories, also when the Windows PATH names them as /c/cygwin/bin: a Cygwin ccache
+    #  compiles the preprocessed output, so clang warns within the expanded system macros.
+    ccache := $(firstword $(wildcard $(addsuffix /ccache$(if $(is_mswin:0=),.exe), \
+                $(if $(is_mswin:0=),$(filter-out /usr/bin /bin /usr/local/bin %/cygwin/bin %/cygwin64/bin \
+                  %/cygwin/usr/local/bin %/cygwin64/usr/local/bin,$(subst :, ,$(PATH))),$(subst :, ,$(PATH))))))
+  endif
+endif
+ifneq ($(ccache),)
+  # Let ccache cache the compilations that include the precompiled libHh header (see the manual of ccache).
+  export CCACHE_SLOPPINESS := pch_defines,time_macros,include_file_mtime,include_file_ctime
+endif
 
 # Avoid setting per-CONFIG variables (especially LIB) at a cross-config stage.
 ifeq ($(filter $(config_setting_goals),$(MAKECMDGOALS)),)

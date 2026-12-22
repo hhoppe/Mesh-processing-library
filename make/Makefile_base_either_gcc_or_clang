@@ -3,36 +3,12 @@
 
 use_pch ?= 1#  (Usually 1; use precompiled headers.)
 
-# The compiler cache ccache, if found, prefixes each C++ compilation (not the links, nor the rare C files, whose
-#  compiler "clang" ccache could mistake for the directory bin/clang in the PATH); "make use_ccache=0" disables it.
-# It is the first "ccache" in the PATH (ccache.exe on Windows), except that CONFIG=cygwin needs the Cygwin package
-# ccache (a native ccache.exe cannot hash "-march=native" for the Cygwin compiler, so it caches nothing).
-use_ccache ?= 1
-ifeq ($(use_ccache),1)
-  ifeq ($(CONFIG),cygwin)
-    ccache := $(firstword $(wildcard /usr/bin/ccache.exe))
-    ifneq ($(ccache),)
-      # Cygwin's ccache 3.1.9 misses on every file that uses the precompiled header, but caches all files without it.
-      use_pch = 0
-    endif
-  else
-    # On Windows, skip the Cygwin directories, also when the Windows PATH names them as /c/cygwin/bin: a Cygwin ccache
-    #  compiles the preprocessed output, so clang warns within the expanded system macros.
-    ccache := $(firstword $(wildcard $(addsuffix /ccache$(if $(is_mswin:0=),.exe), \
-                $(if $(is_mswin:0=),$(filter-out /usr/bin /bin /usr/local/bin %/cygwin/bin %/cygwin64/bin \
-                  %/cygwin/usr/local/bin %/cygwin64/usr/local/bin,$(subst :, ,$(PATH))),$(subst :, ,$(PATH))))))
-  endif
-endif
-ifneq ($(ccache),)
-  # Let ccache cache the compilations that include the precompiled libHh header (see the manual of ccache).
-  export CCACHE_SLOPPINESS := pch_defines,time_macros,include_file_mtime,include_file_ctime
-endif
-
 extobj = o
 extlib = a
 extasm = s
 CRUMBS ?= *.$(extasm) tmp_*.$(extobj) *.stackdump *.h.gch *.h.pch
 LDOUTPUT ?= -o $@
+obj_output = -o $(1)#  Use $(call obj_output,...) to invoke this macro.
 no_warnings = -w
 
 gcc_or_clang = 1

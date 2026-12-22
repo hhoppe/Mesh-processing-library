@@ -446,9 +446,7 @@ void show_pixels(const string& name, CMatrixView<Pixel> matrix) {
 ResizeOptions<2> reflect_options(const string& filter_name) { return {.filter = filter_name, .boundary = "reflect"}; }
 
 Matrix<Pixel> scaled(CMatrixView<Pixel> matrix, const Vec2<int>& dims, const string& filter_name) {
-  Matrix<Pixel> nmatrix(dims);
-  resize_Matrix_Pixel(matrix, reflect_options(filter_name), nullptr, nmatrix);
-  return nmatrix;
+  return resize(matrix, dims, reflect_options(filter_name));
 }
 
 void test_pixels() {
@@ -511,8 +509,8 @@ void test_pixels() {
                Options{.filter = filter_name, .boundary = "border", .translate = .25},
            }) {
         for (const auto& dims : {V(48, 48), V(24, 24), V(12, 12), V(8, 8), V(6, 6), V(4, 12)}) {
-          Matrix<Pixel> nmatrix(dims), expected(dims);
-          resize_Matrix_Pixel(matrix2, options, &cval, nmatrix);
+          const Matrix<Pixel> nmatrix = resize(matrix2, dims, options, &cval);
+          Matrix<Pixel> expected(dims);
           convert(resize(matrix2f, dims, options, &fcval), expected);
           for (const size_t i : range(nmatrix.size()))  // The integer rounding may differ by one.
             for_int(z, 4) assertx(abs(int{nmatrix.flat(i)[z]} - int{expected.flat(i)[z]}) <= 1);
@@ -538,7 +536,7 @@ void test_pixels() {
     grid[0].assign(matrix);
     for_int(y, 4) for_int(x, 4) grid[1][y, x] = Pixel::gray(narrow_cast<uint8_t>(x * 60));
     Grid<3, Pixel> ngrid(V(2, 2, 8));
-    spatially_resize_Grid3_Pixel(grid, reflect_options("triangle"), nullptr, ngrid);
+    resize_slices(grid, reflect_options("triangle"), nullptr, ngrid);
     for_int(f, 2) assertx(equal_grids(ngrid[f], scaled(grid[f], V(2, 8), "triangle")));
     show_pixels("frame 1", ngrid[1]);
   }

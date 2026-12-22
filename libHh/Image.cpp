@@ -3,7 +3,7 @@
 
 #include "libHh/Parallel.h"
 #include "libHh/RangeOp.h"
-#include "libHh/Resample.h"  // resize_Matrix_Pixel()
+#include "libHh/Resample.h"  // Resizer, resize()
 #include "libHh/Stat.h"      // for testing; HH_SSTAT()
 #include "libHh/StringOp.h"
 #include "libHh/Vector4.h"
@@ -127,7 +127,7 @@ Image scale(const Image& image, const Vec2<float>& syx, const ResizeOptions<2>& 
   newimage.init(newdims);
   newimage.attrib() = image.attrib();
   if (newdims[0] == 0) return newimage;
-  resize_Matrix_Pixel(image, options, cval, newimage);
+  Resizer<2>(image.dims(), newdims, options).apply_to(image, cval, newimage);
   return newimage;
 }
 

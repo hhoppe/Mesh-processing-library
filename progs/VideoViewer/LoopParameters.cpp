@@ -4,7 +4,7 @@
 #include "libHh/Image.h"
 #include "libHh/MathOp.h"  // int_floor_log2()
 #include "libHh/Parallel.h"
-#include "libHh/Resample.h"  // spatially_resize_Grid3_Pixel()
+#include "libHh/Resample.h"  // resize_slices()
 #include "libHh/Stat.h"      // HH_RSTAT()
 #include "libHh/Timer.h"
 #include "libHh/Vector4.h"
@@ -64,7 +64,7 @@ void compute_looping_parameters(const Vec3<int>& odims, CGridView<3, Pixel> ovid
     {  // Reduced (maybe "half") resolution.
       HH_TIMER("__scale_spatially");
       if (ovideo.size()) {
-        spatially_resize_Grid3_Pixel(ovideo, options, nullptr, hvideo1);
+        resize_slices(ovideo, options, nullptr, hvideo1);
       } else if (ovideo_nv12.size()) {
         for_int(f, onf) integrally_downscale_Nv12_to_Image(ovideo_nv12[f], hvideo1[f]);
       } else {

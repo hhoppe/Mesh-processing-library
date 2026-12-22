@@ -777,9 +777,7 @@ void apply_assemble_operations(Grid<2, Pixel>& im, const Vec2<int>& yx, const Ve
     {
       const float vscale = min(convert<float>(as_fit_dims) / convert<float>(im.dims()));
       const Vec2<int> newdims = convert<int>(convert<float>(im.dims()) * vscale + .5f);
-      Grid<2, Pixel> newim(newdims);
-      resize_Matrix_Pixel(im, g_options, &gcolor, newim);
-      im = std::move(newim);
+      im = resize(im, newdims, g_options, &gcolor);
     }
     const Vec2<int> side0 = (as_fit_dims - im.dims()) / 2;
     const Vec2<int> side1 = as_fit_dims - im.dims() - side0;

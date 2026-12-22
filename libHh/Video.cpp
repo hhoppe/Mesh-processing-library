@@ -1,7 +1,7 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "libHh/Video.h"
 
-#include "libHh/Resample.h"  // spatially_resize_Grid3_Pixel()
+#include "libHh/Resample.h"  // resize_slices()
 #include "libHh/StringOp.h"  // get_path_extension(), to_lower()
 
 namespace hh {
@@ -96,7 +96,7 @@ Video scale(const Video& video, const Vec2<float>& syx, const ResizeOptions<2>& 
   newvideo.init(video.nframes(), newdims);
   newvideo.attrib() = video.attrib();
   if (!product(newdims)) return newvideo;
-  spatially_resize_Grid3_Pixel(video, options, cval, newvideo);
+  resize_slices(video, options, cval, newvideo);
   return newvideo;
 }
 

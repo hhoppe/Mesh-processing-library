@@ -118,8 +118,6 @@ template <int D> class Resizer {
   [[nodiscard]] const Filter& filter(int d) const { return *_plan[d].filter; }
   [[nodiscard]] const Boundary& boundary(int d) const { return *_plan[d].boundary; }
   [[nodiscard]] const Gamma& gamma() const { return *_gamma; }
-  // True if the domain of the source maps exactly onto that of the destination, with dual samples in both.
-  [[nodiscard]] bool is_plain_dual() const { return _is_plain_dual; }
   // Resize a grid of dimensions dims() into a grid of dimensions ndims(); cval is the constant value referenced by
   // some boundary rules (e.g. "border").  Integer samples (e.g. Pixel) are decoded with the gamma, filtered in
   // sample_float_t<T>, and encoded back with rounding and clamping; an all-impulse resize gathers them unchanged.
@@ -188,18 +186,10 @@ template <typename T>
 void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& options, MatrixView<T> nm,
                const T* cval = nullptr);
 
-// Resize matrix of pixels to the sizes given by destination nmatrixp; views matrixp and nmatrixp must be distinct.
-inline void resize_Matrix_Pixel(CMatrixView<Pixel> matrixp, const Resizer<2>& resizer, const Pixel* cval,
-                                MatrixView<Pixel> nmatrixp);
-
-// Resize matrix of pixels to the sizes given by destination nmatrixp; views matrixp and nmatrixp must be distinct.
-inline void resize_Matrix_Pixel(CMatrixView<Pixel> matrixp, const ResizeOptions<2>& options, const Pixel* cval,
-                                MatrixView<Pixel> nmatrixp);
-
-// Resize 3D grid of pixels spatially (only dimensions 1 and 2) to sizes given by destination ngridp;
-//  views gridp and ngridp must be distinct.
-inline void spatially_resize_Grid3_Pixel(CGridView<3, Pixel> gridp, const ResizeOptions<2>& options, const Pixel* cval,
-                                         GridView<3, Pixel> ngridp);
+// Resize each slice grid[i] (e.g., each frame of a video) into out[i], computing the kernel weights only once.
+template <int D, typename T>
+void resize_slices(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
+                   GridView<D, T> out);
 
 //----------------------------------------------------------------------------
 
@@ -273,6 +263,76 @@ Grid<D, T> scale_preprocess(CGridView<D, T> grid, const SamplingOptions<D>& opti
     }
   }
   return std::move(gr);
+}
+
+// Magnify by a factor of two by replicating each pixel; equivalent to resizing with the "box" or "impulse" kernel.
+inline void replicate_pixels(CMatrixView<Pixel> matrixp, MatrixView<Pixel> nmatrixp) {
+  const int cx = matrixp.xsize();
+  parallel_for(range(nmatrixp.ysize()), [&](const int y) {
+    // for_int(x, nx) nmatrixp(y, x) = matrixp(y / 2, x / 2);
+    Pixel* __restrict an = nmatrixp[y].data();
+    const Pixel* __restrict ao = matrixp[y / 2].data();
+    for_int(x, cx) {
+      *an++ = *ao;
+      *an++ = *ao++;
+    }
+  });
+}
+
+// Minify by integer factors by averaging blocks of pixels in integer arithmetic; equivalent (up to the rounding of
+// ties) to resizing with the "box" kernel.
+inline void average_pixel_blocks(CMatrixView<Pixel> matrixp, MatrixView<Pixel> nmatrixp) {
+  if (nmatrixp.dims() * 2 == matrixp.dims()) {
+    constexpr int DS = 2, DS2 = square(DS);
+    const int nx = nmatrixp.xsize();
+    parallel_for(range(nmatrixp.ysize()), [&](const int y) {
+      Pixel* __restrict an = nmatrixp[y].data();
+      const Pixel* __restrict ao0 = matrixp[y * DS + 0].data();
+      const Pixel* __restrict ao1 = matrixp[y * DS + 1].data();
+      for_int(x, nx) {
+        for_int(z, 4) {
+          an[0][z] = narrow_cast<uint8_t>((ao0[0][z] + ao0[1][z] + ao1[0][z] + ao1[1][z] + (DS2 / 2)) / DS2);
+        }
+        an += 1, ao0 += DS, ao1 += DS;  // OPT:DS == 2
+      }
+    });
+    return;
+  }
+  if (nmatrixp.dims() * 4 == matrixp.dims()) {
+    constexpr int DS = 4, DS2 = square(DS);
+    const int nx = nmatrixp.xsize();
+    parallel_for(range(nmatrixp.ysize()), [&](const int y) {
+      Pixel* __restrict an = nmatrixp[y].data();
+      const Pixel* __restrict ao0 = matrixp[y * DS + 0].data();
+      const Pixel* __restrict ao1 = matrixp[y * DS + 1].data();
+      const Pixel* __restrict ao2 = matrixp[y * DS + 2].data();
+      const Pixel* __restrict ao3 = matrixp[y * DS + 3].data();
+      for_int(x, nx) {
+        for_int(z, 4) {
+          an[0][z] = narrow_cast<uint8_t>((ao0[0][z] + ao0[1][z] + ao0[2][z] + ao0[3][z] + ao1[0][z] + ao1[1][z] +
+                                           ao1[2][z] + ao1[3][z] + ao2[0][z] + ao2[1][z] + ao2[2][z] + ao2[3][z] +
+                                           ao3[0][z] + ao3[1][z] + ao3[2][z] + ao3[3][z] + (DS2 / 2)) /
+                                          DS2);
+        }
+        an += 1, ao0 += DS, ao1 += DS, ao2 += DS, ao3 += DS;  // OPT:DS == 4
+      }
+    });
+    return;
+  }
+  const Vec2<int> Dyx = matrixp.dims() / nmatrixp.dims();
+  const int Dyx2 = Dyx[0] * Dyx[1], nx = nmatrixp.xsize();
+  parallel_for(range(nmatrixp.ysize()), [&](const int y) {
+    for_int(x, nx) {
+      Vec4<int> sums = ntimes<4>(Dyx2 / 2);
+      for_int(dy, Dyx[0]) {
+        auto matrixpy = matrixp[y * Dyx[0] + dy];
+        for_int(dx, Dyx[1]) for_int(z, 4) sums[z] += matrixpy[x * Dyx[1] + dx][z];  // OPT:Dyx
+      }
+      // for_int(z, 4) nmatrixp[y, x][z] = narrow_cast<uint8_t>(sums[z] / Dyx2);
+      auto& nmatrixpyx = nmatrixp[y, x];
+      for_int(z, 4) nmatrixpyx[z] = narrow_cast<uint8_t>(sums[z] / Dyx2);
+    }
+  });
 }
 
 // The convenience functions sample_grid() and sample_domain() build a transient Sampler, so they assert that the
@@ -622,9 +682,26 @@ Grid<D, T> Resizer<D>::apply(CGridView<D, T> grid, const T* cval, Grid<D, T>&& g
 template <int D>
 template <typename T>
 void Resizer<D>::apply_to(CGridView<D, T> grid, const T* cval, GridView<D, T> out) const {
-  assertx(out.dims() == _ndims);
+  assertx(grid.dims() == _dims && out.dims() == _ndims);
+  if (_all_identity) {
+    out.assign(grid);
+    return;
+  }
+  if constexpr (D == 2 && std::is_same_v<T, Pixel>) {
+    // The integer fast paths apply only when no transfer function alters the values and the samples align in blocks.
+    if (_gamma->is_identity() && _is_plain_dual && product(_ndims)) {
+      if (filter(0).is_trivial_magnify() && filter(1).is_trivial_magnify() && _ndims == _dims * 2) {
+        details::replicate_pixels(grid, out);
+        return;
+      }
+      if (filter(0).is_trivial_minify() && filter(1).is_trivial_minify() && _ndims * (_dims / _ndims) == _dims) {
+        details::average_pixel_blocks(grid, out);
+        return;
+      }
+    }
+  }
   if constexpr (is_integer_sample_v<T>) {
-    if (!_all_impulse && !_all_identity) {
+    if (!_all_impulse) {
       using F = sample_float_t<T>;
       const F fcval = cval ? decode_value(*_gamma, *cval) : F{};
       Grid<D, F> fgrid = decode(*_gamma, grid);
@@ -1006,100 +1083,13 @@ void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& o
   });
 }
 
-inline void resize_Matrix_Pixel(CMatrixView<Pixel> matrixp, const Resizer<2>& resizer, const Pixel* cval,
-                                MatrixView<Pixel> nmatrixp) {
-  assertx(matrixp.data() != nmatrixp.data());
-  assertx(matrixp.dims() == resizer.dims() && nmatrixp.dims() == resizer.ndims());
-  // The integer fast paths apply only when no transfer function alters the values and the samples align in blocks.
-  const bool allow_fast_path = resizer.gamma().is_identity() && resizer.is_plain_dual();
-  if (allow_fast_path && resizer.filter(0).is_trivial_magnify() && resizer.filter(1).is_trivial_magnify() &&
-      nmatrixp.dims() == matrixp.dims() * 2) {
-    const int cx = matrixp.xsize();
-    parallel_for(range(nmatrixp.ysize()), [&](const int y) {
-      // for_int(x, nx) nmatrixp(y, x) = matrixp(y / 2, x / 2);
-      Pixel* __restrict an = nmatrixp[y].data();
-      const Pixel* __restrict ao = matrixp[y / 2].data();
-      for_int(x, cx) {
-        *an++ = *ao;
-        *an++ = *ao++;
-      }
-    });
-    return;
-  }
-  if (allow_fast_path && resizer.filter(0).is_trivial_minify() && resizer.filter(1).is_trivial_minify() &&
-      nmatrixp.size()) {
-    if (nmatrixp.dims() * 2 == matrixp.dims()) {
-      constexpr int DS = 2, DS2 = square(DS);
-      const int nx = nmatrixp.xsize();
-      parallel_for(range(nmatrixp.ysize()), [&](const int y) {
-        Pixel* __restrict an = nmatrixp[y].data();
-        const Pixel* __restrict ao0 = matrixp[y * DS + 0].data();
-        const Pixel* __restrict ao1 = matrixp[y * DS + 1].data();
-        for_int(x, nx) {
-          for_int(z, 4) {
-            an[0][z] = narrow_cast<uint8_t>((ao0[0][z] + ao0[1][z] + ao1[0][z] + ao1[1][z] + (DS2 / 2)) / DS2);
-          }
-          an += 1, ao0 += DS, ao1 += DS;  // OPT:DS == 2
-        }
-      });
-      return;
-    }
-    if (nmatrixp.dims() * 4 == matrixp.dims()) {
-      constexpr int DS = 4, DS2 = square(DS);
-      const int nx = nmatrixp.xsize();
-      parallel_for(range(nmatrixp.ysize()), [&](const int y) {
-        Pixel* __restrict an = nmatrixp[y].data();
-        const Pixel* __restrict ao0 = matrixp[y * DS + 0].data();
-        const Pixel* __restrict ao1 = matrixp[y * DS + 1].data();
-        const Pixel* __restrict ao2 = matrixp[y * DS + 2].data();
-        const Pixel* __restrict ao3 = matrixp[y * DS + 3].data();
-        for_int(x, nx) {
-          for_int(z, 4) {
-            an[0][z] = narrow_cast<uint8_t>((ao0[0][z] + ao0[1][z] + ao0[2][z] + ao0[3][z] + ao1[0][z] + ao1[1][z] +
-                                             ao1[2][z] + ao1[3][z] + ao2[0][z] + ao2[1][z] + ao2[2][z] + ao2[3][z] +
-                                             ao3[0][z] + ao3[1][z] + ao3[2][z] + ao3[3][z] + (DS2 / 2)) /
-                                            DS2);
-          }
-          an += 1, ao0 += DS, ao1 += DS, ao2 += DS, ao3 += DS;  // OPT:DS == 4
-        }
-      });
-      return;
-    }
-    Vec2<int> Dyx = matrixp.dims() / nmatrixp.dims();
-    if (nmatrixp.dims() * Dyx == matrixp.dims()) {
-      const int Dyx2 = Dyx[0] * Dyx[1], nx = nmatrixp.xsize();
-      parallel_for(range(nmatrixp.ysize()), [&](const int y) {
-        for_int(x, nx) {
-          Vec4<int> sums = ntimes<4>(Dyx2 / 2);
-          for_int(dy, Dyx[0]) {
-            auto matrixpy = matrixp[y * Dyx[0] + dy];
-            for_int(dx, Dyx[1]) for_int(z, 4) sums[z] += matrixpy[x * Dyx[1] + dx][z];  // OPT:Dyx
-          }
-          // for_int(z, 4) nmatrixp[y, x][z] = narrow_cast<uint8_t>(sums[z] / Dyx2);
-          auto& nmatrixpyx = nmatrixp[y, x];
-          for_int(z, 4) nmatrixpyx[z] = narrow_cast<uint8_t>(sums[z] / Dyx2);
-        }
-      });
-      return;
-    }
-  }
-  resizer.apply_to(matrixp, cval, nmatrixp);
-}
-
-inline void resize_Matrix_Pixel(CMatrixView<Pixel> matrixp, const ResizeOptions<2>& options, const Pixel* cval,
-                                MatrixView<Pixel> nmatrixp) {
-  assertx(matrixp.data() != nmatrixp.data());
-  const Resizer<2> resizer(matrixp.dims(), nmatrixp.dims(), options);
-  resize_Matrix_Pixel(matrixp, resizer, cval, nmatrixp);
-}
-
-inline void spatially_resize_Grid3_Pixel(CGridView<3, Pixel> gridp, const ResizeOptions<2>& options, const Pixel* cval,
-                                         GridView<3, Pixel> ngridp) {
-  assertx(gridp.dim(0) == ngridp.dim(0));  // Only resize dimensions 1 and 2.
-  assertx(gridp.dim(1) > 0 && gridp.dim(2) > 0 && ngridp.dim(1) > 0 && ngridp.dim(2) > 0);
-  // The kernel weights are computed once for all the frames.
-  const Resizer<2> resizer(gridp[0].dims(), ngridp[0].dims(), options);
-  for_int(f, gridp.dim(0)) resize_Matrix_Pixel(gridp[f], resizer, cval, ngridp[f]);
+template <int D, typename T>
+void resize_slices(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
+                   GridView<D, T> out) {
+  assertx(grid.dim(0) == out.dim(0));
+  if (!grid.dim(0)) return;
+  const Resizer<D - 1> resizer(grid[0].dims(), out[0].dims(), options);
+  for_int(i, grid.dim(0)) resizer.apply_to(grid[i], cval, out[i]);
 }
 
 }  // namespace hh

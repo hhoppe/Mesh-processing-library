@@ -13,7 +13,7 @@
 #include "libHh/Parallel.h"
 #include "libHh/Random.h"
 #include "libHh/RangeOp.h"
-#include "libHh/Resample.h"  // spatially_resize_Grid3_Pixel()
+#include "libHh/Resample.h"  // resize_slices()
 #include "libHh/Stat.h"
 #include "libHh/StringOp.h"
 #include "libHh/Timer.h"
@@ -210,7 +210,7 @@ void apply_assemble_operations(Grid<3, Pixel>& vid, const Vec2<int>& yx, const V
       const float vscale = min(convert<float>(as_fit_dims) / convert<float>(vid.dims().tail<2>()));
       const Vec2<int> newdims = convert<int>(convert<float>(vid.dims().tail<2>()) * vscale + .5f);
       Grid<3, Pixel> newvid(concat(V(vid.dim(0)), newdims));
-      spatially_resize_Grid3_Pixel(vid, g_options, &gcolor, newvid);
+      resize_slices(vid, g_options, &gcolor, newvid);
       vid = std::move(newvid);
     }
     const Vec2<int> side0 = (as_fit_dims - vid.dims().tail<2>()) / 2;

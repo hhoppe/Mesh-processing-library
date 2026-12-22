@@ -28,7 +28,7 @@
 #include "libHh/Polygon.h"    // intersect_poly_poly()
 #include "libHh/Principal.h"  // principal_components()
 #include "libHh/RangeOp.h"
-#include "libHh/Resample.h"  // resize_Matrix_Pixel(), transform()
+#include "libHh/Resample.h"  // resize(), transform()
 #include "libHh/StringOp.h"  // get_path_tail()
 #include "libHh/Timer.h"
 #include "libHh/Vec.h"
@@ -2996,8 +2996,7 @@ void upload_image_to_texture() {
         CMatrixView<Pixel> view(getob()._video[framenum]);
         Matrix<Pixel> image_tmp;
         if (g_frame_dims != g_tex_active_dims) {
-          image_tmp.init(g_tex_active_dims);
-          resize_Matrix_Pixel(view, filterbs, nullptr, image_tmp);
+          image_tmp = resize(view, g_tex_active_dims, filterbs);
           view.reinit(image_tmp);
         }
         ranges::copy(view, frame.data());

@@ -103,7 +103,8 @@ graphics_libs ?= user32.lib gdi32.lib
 ifeq ($(use_pch),1)
   pch_root = $(MeshRoot)/libHh/precompiled_libHh
   abs_pch_file = $(call add_drive,$(abspath $(pch_root))).h
-  cxxall += -Yu$(abs_pch_file) -FI$(abs_pch_file)
+  # Without -Fp, a cache hit in ccache (4.14.2) writes to an existing precompiled_libHh.h.pch (that of clang) instead.
+  cxxall += -Yu$(abs_pch_file) -FI$(abs_pch_file) -Fp$(abs_pch_file:.h=.pch)
 endif
 
 

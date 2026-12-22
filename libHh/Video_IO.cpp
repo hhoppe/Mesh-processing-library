@@ -1048,6 +1048,8 @@ class Ffmpeg_RVideo_Implementation : public RVideo::Implementation {
   Matrix<Pixel> _frame_rgb_tmp;
 };
 
+namespace {
+
 // While this object exists, writing to a pipe whose command has exited is an error rather than a fatal signal.
 class IgnoreSigpipe : noncopyable {
 #if defined(SIGPIPE)
@@ -1060,6 +1062,8 @@ class IgnoreSigpipe : noncopyable {
   Handler _old_handler;
 #endif
 };
+
+}  // namespace
 
 class Ffmpeg_WVideo_Implementation : public WVideo::Implementation {
  public:

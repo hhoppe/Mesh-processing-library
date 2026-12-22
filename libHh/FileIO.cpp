@@ -485,8 +485,8 @@ string WFile::close_internal() {
   int exit_code = 0;
   if (_file_ispipe) {
     exit_code = exit_code_of_status(my_pclose(_file));
-  } else if (!_file_isstd) {
-    if (fclose(_file)) ok = false;
+  } else if (!_file_isstd && fclose(_file)) {
+    ok = false;
   }
   _file = nullptr;
   if (exit_code) return sform("Command '%s' failed (exit status %d)", _command.c_str(), exit_code);

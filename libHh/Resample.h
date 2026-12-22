@@ -118,6 +118,8 @@ template <int D> class Resizer {
   [[nodiscard]] const Filter& filter(int d) const { return *_plan[d].filter; }
   [[nodiscard]] const Boundary& boundary(int d) const { return *_plan[d].boundary; }
   [[nodiscard]] const Gamma& gamma() const { return *_gamma; }
+  // True if the domain of the source maps exactly onto that of the destination, with dual samples in both.
+  [[nodiscard]] bool is_plain_dual() const { return _is_plain_dual; }
   // Resize a grid of dimensions dims() into a grid of dimensions ndims(); cval is the constant value referenced by
   // some boundary rules (e.g. "border").  Integer samples (e.g. Pixel) are decoded with the gamma, filtered in
   // sample_float_t<T>, and encoded back with rounding and clamping; an all-impulse resize gathers them unchanged.
@@ -160,6 +162,7 @@ template <int D> class Resizer {
   Vec<int, D> _dims, _ndims, _dim_order;
   const Gamma* _gamma;
   Vec<Dim, D> _plan;
+  bool _is_plain_dual{true};  // Dual samples, unit scale, and zero translation in every dimension.
   bool _all_impulse{false};
   bool _all_identity{false};    // Every dimension is copied, so the samples are copied without any conversion.
   bool _all_preprocess{false};  // All kernels are "preprocess": only the digital filter is applied.
@@ -493,6 +496,9 @@ Resizer<D>::Resizer(const Vec<int, D>& dims, const Vec<int, D>& ndims, const Res
     rd.boundary = options.boundary[d]->is_auto() ? &Boundary::get(rd.is_minification ? "clamp" : "reflect")
                                                  : options.boundary[d].ptr;
     rd.src_gridtype = src_gridtype, rd.dst_gridtype = dst_gridtype[d];
+    if (src_gridtype != Gridtype::dual || dst_gridtype[d] != Gridtype::dual || options.scale[d] != 1. ||
+        options.translate[d] != 0.)
+      _is_plain_dual = false;
     if (rd.filter->is_preprocess()) npreprocess++;
     if (rd.filter->name() == "bspline3") nbspline3++;
     rd.identity = nx == cx && rd.filter->is_interpolating() && options.scale[d] == 1. && options.translate[d] == 0. &&
@@ -1004,9 +1010,9 @@ inline void resize_Matrix_Pixel(CMatrixView<Pixel> matrixp, const Resizer<2>& re
                                 MatrixView<Pixel> nmatrixp) {
   assertx(matrixp.data() != nmatrixp.data());
   assertx(matrixp.dims() == resizer.dims() && nmatrixp.dims() == resizer.ndims());
-  // The integer fast paths apply only when no transfer function alters the values.
-  const bool identity_gamma = resizer.gamma().is_identity();
-  if (identity_gamma && resizer.filter(0).is_trivial_magnify() && resizer.filter(1).is_trivial_magnify() &&
+  // The integer fast paths apply only when no transfer function alters the values and the samples align in blocks.
+  const bool allow_fast_path = resizer.gamma().is_identity() && resizer.is_plain_dual();
+  if (allow_fast_path && resizer.filter(0).is_trivial_magnify() && resizer.filter(1).is_trivial_magnify() &&
       nmatrixp.dims() == matrixp.dims() * 2) {
     const int cx = matrixp.xsize();
     parallel_for(range(nmatrixp.ysize()), [&](const int y) {
@@ -1020,7 +1026,7 @@ inline void resize_Matrix_Pixel(CMatrixView<Pixel> matrixp, const Resizer<2>& re
     });
     return;
   }
-  if (identity_gamma && resizer.filter(0).is_trivial_minify() && resizer.filter(1).is_trivial_minify() &&
+  if (allow_fast_path && resizer.filter(0).is_trivial_minify() && resizer.filter(1).is_trivial_minify() &&
       nmatrixp.size()) {
     if (nmatrixp.dims() * 2 == matrixp.dims()) {
       constexpr int DS = 2, DS2 = square(DS);

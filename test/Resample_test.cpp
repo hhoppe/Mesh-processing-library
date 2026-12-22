@@ -4,6 +4,7 @@
 #include "libHh/Boundary.h"
 #include "libHh/Filter.h"
 #include "libHh/Gamma.h"
+#include "libHh/GridOp.h"  // convert()
 #include "libHh/MathOp.h"
 #include "libHh/Matrix.h"
 #include "libHh/Pixel.h"
@@ -12,6 +13,7 @@
 #include "libHh/ResampleOptions.h"
 #include "libHh/Stat.h"
 #include "libHh/Vec.h"
+#include "libHh/Vector4.h"
 
 #include "Resample_parity.inc"  // Defines k_parity_cases.
 using namespace hh;
@@ -488,6 +490,34 @@ void test_pixels() {
       int sum = 0;
       for_int(dy, 3) for_int(dx, 2) sum += matrix2[y * 3 + dy, x * 2 + dx][0];
       assertx(nmatrix[y, x][0] == (sum + 3) / 6);
+    }
+  }
+  {
+    // The integer fast paths agree with floating-point resizing, also for the options that must bypass them.
+    Random random(23);
+    Matrix<Pixel> matrix2(V(24, 24));
+    for (Pixel& pixel : matrix2) for_int(z, 4) pixel[z] = uint8_t(random.get_uint64() % 256);
+    Matrix<Vector4> matrix2f(matrix2.dims());
+    convert(matrix2, matrix2f);
+    const Pixel cval(10, 20, 30, 255);
+    const Vector4 fcval(cval);
+    for (const char* filter_name : {"box", "impulse"}) {
+      using Options = ResizeOptions<2>;
+      for (const Options& options : {
+               Options{.filter = filter_name},
+               Options{.gridtype = Gridtype::primal, .filter = filter_name},
+               Options{.filter = filter_name, .dst_gridtype = PerDim<Gridtype, 2>(Gridtype::primal)},
+               Options{.filter = filter_name, .boundary = "border", .scale = .5},
+               Options{.filter = filter_name, .boundary = "border", .translate = .25},
+           }) {
+        for (const auto& dims : {V(48, 48), V(24, 24), V(12, 12), V(8, 8), V(6, 6), V(4, 12)}) {
+          Matrix<Pixel> nmatrix(dims), expected(dims);
+          resize_Matrix_Pixel(matrix2, options, &cval, nmatrix);
+          convert(resize(matrix2f, dims, options, &fcval), expected);
+          for (const size_t i : range(nmatrix.size()))  // The integer rounding may differ by one.
+            for_int(z, 4) assertx(abs(int{nmatrix.flat(i)[z]} - int{expected.flat(i)[z]}) <= 1);
+        }
+      }
     }
   }
   {

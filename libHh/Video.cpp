@@ -1,7 +1,7 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "libHh/Video.h"
 
-#include "libHh/Resample.h"  // resize_slices()
+#include "libHh/Resample.h"  // resize_slices_to()
 #include "libHh/StringOp.h"  // get_path_extension(), to_lower()
 
 namespace hh {
@@ -33,10 +33,6 @@ string Video::diagnostic_string(const Vec3<int>& dims, const Attrib& attrib) {
           : brate > 1000    ? sform(" (%.2f kbps)", brate / 1000.f)
                             : sform(" (%d bps)", brate));
   return s;
-}
-
-void Video::scale(const Vec2<float>& syx, const ResizeOptions<2>& options, const Pixel* cval) {
-  *this = hh::scale(*this, syx, options, cval, std::move(*this));
 }
 
 //----------------------------------------------------------------------------
@@ -82,42 +78,49 @@ void convert_Video_to_VideoNv12(CGridView<3, Pixel> video, VideoNv12View vnv12) 
 
 //----------------------------------------------------------------------------
 
-Video scale(const Video& video, const Vec2<float>& syx, const ResizeOptions<2>& options, const Pixel* cval,
-            Video&& pnewvideo) {
-  // With Grid<3, Pixel> rather than Array<Matrix<Pixel>>, we cannot directly overwrite video in-place.
-  Video newvideo = &pnewvideo == &video ? Video() : std::move(pnewvideo);
-  assertx(min(syx) >= 0.f);
-  Vec2<int> newdims = convert<int>(convert<float>(video.spatial_dims()) * syx + .5f);
-  if (video.attrib().suffix != "avi") newdims = (newdims + 1) / 2 * 2;  // Make the sizes be even integers.
-  if (!product(newdims)) {
-    Warning("scaling to zero-sized frame");
-    if (0) fill(newdims, 0);
-  }
-  newvideo.init(video.nframes(), newdims);
+Video resize_slices(const Video& video, const Vec2<int>& sdims, const ResizeOptions<2>& options, const Pixel* cval) {
+  Video newvideo(video.nframes(), sdims);
   newvideo.attrib() = video.attrib();
-  if (!product(newdims)) return newvideo;
-  resize_slices(video, options, cval, newvideo);
+  if (product(sdims))
+    resize_slices_to(video, options, cval, newvideo);
+  else
+    Warning("resizing to empty frames");
   return newvideo;
 }
 
-VideoNv12 scale(const VideoNv12& video_nv12, const Vec2<float>& syx, const ResizeOptions<2>& options,
-                const Pixel* cval, VideoNv12&& pnewvideo_nv12) {
-  VideoNv12 newvideo_nv12 = &pnewvideo_nv12 == &video_nv12 ? VideoNv12() : std::move(pnewvideo_nv12);
-  assertx(min(syx) >= 0.f);
-  const Vec2<int> sdims = video_nv12.get_Y().dims().tail<2>();
-  Vec2<int> newdims = convert<int>(convert<float>(sdims) * syx + .5f);
-  if (1) newdims = (newdims + 1) / 2 * 2;  // Make the sizes be even integers.
-  if (!product(newdims)) {
-    Warning("scaling to zero-sized frame");
-    if (0) fill(newdims, 0);
-  }
-  newvideo_nv12.init(concat(V(video_nv12.nframes()), newdims));
-  if (product(newdims)) {
-    parallel_for(range(newvideo_nv12.nframes()), [&](const int f) {  //
-      resize(video_nv12[f], options, cval, newvideo_nv12[f]);
-    });
+VideoNv12 resize_slices(const VideoNv12& video_nv12, const Vec2<int>& sdims, const ResizeOptions<2>& options,
+                        const Pixel* cval) {
+  VideoNv12 newvideo_nv12(concat(V(video_nv12.nframes()), sdims));  // (Asserts that sdims are even.)
+  if (product(sdims)) {
+    // As in resize_to(CNv12View, ...), but resizing all the frames of each plane together.
+    const uint8_t cval_Y = cval ? Y_from_RGB(*cval) : uint8_t{0};
+    const Vec2<uint8_t> cval_UV = cval ? V(U_from_RGB(*cval), V_from_RGB(*cval)) : twice(uint8_t{0});
+    resize_slices_to(video_nv12.get_Y(), options, cval ? &cval_Y : nullptr, newvideo_nv12.get_Y());
+    ResizeOptions<2> options_UV = options;
+    options_UV.gamma = "identity";  // The chroma planes are not gamma-encoded intensities.
+    resize_slices_to(video_nv12.get_UV(), options_UV, cval ? &cval_UV : nullptr, newvideo_nv12.get_UV());
+  } else {
+    Warning("resizing to empty frames");
   }
   return newvideo_nv12;
+}
+
+namespace {
+
+Vec2<int> scaled_spatial_dims(const Vec2<int>& sdims, const Vec2<float>& syx, bool round_to_even) {
+  assertx(min(syx) >= 0.f);
+  const Vec2<int> newdims = convert<int>(convert<float>(sdims) * syx + .5f);
+  return round_to_even ? (newdims + 1) / 2 * 2 : newdims;
+}
+
+}  // namespace
+
+Vec2<int> scaled_dims(const Video& video, const Vec2<float>& syx) {
+  return scaled_spatial_dims(video.spatial_dims(), syx, video.attrib().suffix != "avi");
+}
+
+Vec2<int> scaled_dims(const VideoNv12& video_nv12, const Vec2<float>& syx) {
+  return scaled_spatial_dims(video_nv12.get_Y().dims().tail<2>(), syx, true);
 }
 
 }  // namespace hh

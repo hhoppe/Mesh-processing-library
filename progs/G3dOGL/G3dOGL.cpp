@@ -1079,8 +1079,8 @@ void load_texturemaps() {
       glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
       if (max(itexture.dims()) > max_texture_size) {
         showf("texture too large (maxsize=%d), so downsampling\n", max_texture_size);
-        itexture.scale(twice(min(twice(float(max_texture_size)) / convert<float>(itexture.dims()))),
-                       ResizeOptions<2>{.filter = "triangle", .boundary = "reflect"});
+        const float s = min(twice(float(max_texture_size)) / convert<float>(itexture.dims()));
+        itexture = resize(itexture, scaled_dims(itexture, twice(s)), {.filter = "triangle", .boundary = "reflect"});
       }
     }
     // Use modern approach with glGenerateMipmap().

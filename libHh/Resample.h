@@ -2,8 +2,12 @@
 #ifndef MESH_PROCESSING_LIBHH_RESAMPLE_H_
 #define MESH_PROCESSING_LIBHH_RESAMPLE_H_
 
-// Resize and resample grids, matrices, and images: resize(), uniform_resize(), Resizer, Sampler, sample_domain(),
-// resample(), transform(), etc.  The options are defined in ResampleOptions.h.
+// Resize and resample grids, matrices, and images: resize(), resize_slices(), uniform_resize(), Resizer, Sampler,
+// sample_domain(), resample(), transform(), etc.  The options are defined in ResampleOptions.h.
+//
+// The resize functions take the new dimensions and return the resized grid; those named *_to() instead write into an
+// existing grid, whose dimensions determine the resizing.  Image.h and Video.h add overloads that preserve the image
+// and video attributes, and scaled_dims() to obtain the new dimensions from a scaling factor.
 
 #include "libHh/Array.h"
 #include "libHh/DigitalFilter.h"
@@ -45,6 +49,23 @@ void apply_digital_filter(GridView<D, T> grid, const SamplingOptions<D>& options
 template <int D, typename T>
 [[nodiscard]] Grid<D, T> resize(CGridView<D, T> grid, const Vec<int, D>& ndims, const ResizeOptions<D>& options = {},
                                 const T* cval = nullptr, Grid<D, T>&& gr = Grid<D, T>());
+
+// Resize a grid into the existing grid out.  (To resize several grids of the same dimensions, use a Resizer.)
+template <int D, typename T>
+void resize_to(CGridView<D, T> grid, const ResizeOptions<D>& options, const std::type_identity_t<T>* cval,
+               GridView<D, T> out);
+
+// Resize each slice grid[i] (e.g., each frame of a video) to dimensions ndims, computing the kernel weights only once.
+template <int D, typename T>
+[[nodiscard]] Grid<D, T> resize_slices(CGridView<D, T> grid, const Vec<int, D - 1>& ndims,
+                                       const ResizeOptions<D - 1>& options = {},
+                                       const std::type_identity_t<T>* cval = nullptr);
+
+// Resize each slice grid[i] into the existing slice out[i].  The computation is parallelized either over the slices or
+// within each slice, depending on their number and size.
+template <int D, typename T>
+void resize_slices_to(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
+                      GridView<D, T> out);
 
 // Evaluate the reconstruction at point p of grid g, where samples lie at integers ([0, dim(0) - 1], ...).
 template <int D, typename T>
@@ -186,11 +207,6 @@ template <typename T>
 void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& options, MatrixView<T> nm,
                const T* cval = nullptr);
 
-// Resize each slice grid[i] (e.g., each frame of a video) into out[i], computing the kernel weights only once.
-template <int D, typename T>
-void resize_slices(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
-                   GridView<D, T> out);
-
 //----------------------------------------------------------------------------
 
 namespace details {
@@ -226,7 +242,7 @@ inline float expand_value_range() {
 // The "preprocess" kernels: apply the digital filter of the cubic B-spline to the grid, shrink the value range, and
 // optimize the coefficients so that the reconstruction stays within [0, 1].
 template <int D, typename T>
-Grid<D, T> scale_preprocess(CGridView<D, T> grid, const SamplingOptions<D>& options, Grid<D, T>&& gr) {
+Grid<D, T> resize_preprocess(CGridView<D, T> grid, const SamplingOptions<D>& options, Grid<D, T>&& gr) {
   const Vec<int, D>& dims = grid.dims();
   const float expand_value_range = 1.f / details::expand_value_range();
   const bool no_constrained_optimization = getenv_bool("IMAGE_NO_CONSTRAINED_OPTIMIZATION");
@@ -644,7 +660,7 @@ Grid<D, T> Resizer<D>::gather_rows(CGridView<D, T> grid, int d, const Dim& rd, c
 template <int D>
 template <typename T>
 Grid<D, T> Resizer<D>::apply(CGridView<D, T> grid, const T* cval, Grid<D, T>&& gr) const {
-  HH_RESAMPLE_TIMER("__scale");
+  HH_RESAMPLE_TIMER("__resize");
   assertx(grid.dims() == _dims);
   for_int(d, D) {
     if (_plan[d].boundary->uses_cval()) assertx(cval);
@@ -720,7 +736,7 @@ Grid<D, F> Resizer<D>::apply_linear(CGridView<D, F> grid, const F* cval, Grid<D,
   assertx(grid.dims() == _dims && !_all_impulse);
   if (_all_preprocess) {
     if constexpr (details::has_value_range<T>)
-      return details::scale_preprocess(grid, sampling_options(), std::move(gr));
+      return details::resize_preprocess(grid, sampling_options(), std::move(gr));
     else
       assertnever("The preprocess kernel applies to scalar or Vector4 grids");
   }
@@ -761,6 +777,40 @@ Grid<D, T> resize(CGridView<D, T> grid, const Vec<int, D>& ndims, const ResizeOp
                   Grid<D, T>&& gr) {
   const Resizer<D> resizer(grid.dims(), ndims, options);
   return resizer.apply(grid, cval, std::move(gr));
+}
+
+template <int D, typename T>
+void resize_to(CGridView<D, T> grid, const ResizeOptions<D>& options, const std::type_identity_t<T>* cval,
+               GridView<D, T> out) {
+  Resizer<D>(grid.dims(), out.dims(), options).apply_to(grid, cval, out);
+}
+
+template <int D, typename T>
+Grid<D, T> resize_slices(CGridView<D, T> grid, const Vec<int, D - 1>& ndims, const ResizeOptions<D - 1>& options,
+                         const std::type_identity_t<T>* cval) {
+  Grid<D, T> out(concat(V(grid.dim(0)), ndims));
+  resize_slices_to(grid, options, cval, GridView<D, T>(out));
+  return out;
+}
+
+template <int D, typename T>
+void resize_slices_to(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
+                      GridView<D, T> out) {
+  assertx(grid.dim(0) == out.dim(0));
+  const int nslices = grid.dim(0);
+  if (!nslices) return;
+  const Resizer<D - 1> resizer(grid[0].dims(), out[0].dims(), options);
+  // Parallelizing over the slices is much faster if the slices are small, but it requires enough slices to occupy the
+  // threads, and each thread allocates temporary floating-point grids, which are large for high-resolution slices.
+  // Otherwise, a zero cost makes this loop sequential, which defers any parallelism to the intra-slice processing.
+  const int num_threads = get_max_threads();
+  const size_t slice_size = max(grid[0].size(), out[0].size());
+  const size_t max_temporary_bytes = size_t{512} << 20;
+  const bool parallelize_slices =
+      nslices >= num_threads && slice_size * sizeof(sample_float_t<T>) * num_threads <= max_temporary_bytes;
+  const uint64_t cycles_per_sample = 100;  // Approximate; measured as 60-180 for kernels from "box" to "cardinal3".
+  parallel_for({.cycles_per_elem = parallelize_slices ? slice_size * cycles_per_sample : 0}, range(nslices),
+               [&](const int i) { resizer.apply_to(grid[i], cval, out[i]); });
 }
 
 template <int D, typename T>
@@ -1081,15 +1131,6 @@ void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& o
     const Vec2<float> tp = transform_about_center(p, frame);
     nm[yx] = sampler(tp);
   });
-}
-
-template <int D, typename T>
-void resize_slices(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
-                   GridView<D, T> out) {
-  assertx(grid.dim(0) == out.dim(0));
-  if (!grid.dim(0)) return;
-  const Resizer<D - 1> resizer(grid[0].dims(), out[0].dims(), options);
-  for_int(i, grid.dim(0)) resizer.apply_to(grid[i], cval, out[i]);
 }
 
 }  // namespace hh

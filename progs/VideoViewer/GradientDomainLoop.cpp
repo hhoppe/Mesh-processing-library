@@ -9,7 +9,7 @@
 #include "libHh/Multigrid.h"
 #include "libHh/Parallel.h"
 #include "libHh/Queue.h"
-#include "libHh/Resample.h"  // resize(), resize_nearest(), resize_slices()
+#include "libHh/Resample.h"  // resize(), resize_nearest(), resize_slices_to()
 #include "libHh/Timer.h"
 using namespace hh;
 
@@ -704,7 +704,7 @@ void solve_using_offsets(const Vec3<int>& odims, const string& video_filename, C
     HH_TIMER("__scale_down");
     assertx(DT == 1);
     if (video.size()) {
-      resize_slices(video, options, nullptr, hvideo);
+      resize_slices_to(video, options, nullptr, hvideo);
     } else if (video_nv12.size()) {
       for_int(f, onf) integrally_downscale_Nv12_to_Image(video_nv12[f], hvideo[f]);
     } else {
@@ -1367,7 +1367,7 @@ void compute_gdloop(const Vec3<int>& videodims, const string& video_filename, CG
                               ((video.dim(2) + 3) / 4) * 2);  // Half-resolution.
         {
           HH_TIMER("__scale_down");
-          resize_slices(video, options, nullptr, hvideo);
+          resize_slices_to(video, options, nullptr, hvideo);
         }
         if (debug) write_video(hvideo, "hvideo.mp4");
         const Vec2<int> hdims = hvideo.dims().tail<2>();
@@ -1384,7 +1384,7 @@ void compute_gdloop(const Vec3<int>& videodims, const string& video_filename, CG
         HH_TIMER("_gdloop3");
         {
           HH_TIMER("__scale_up");
-          resize_slices(hvideoloop, options, nullptr, videoloop);
+          resize_slices_to(hvideoloop, options, nullptr, videoloop);
         }
         if (debug) write_video(videoloop, "videoloop.mp4");
         if (1) {  // Visually excellent, but actual rms numbers are poor.

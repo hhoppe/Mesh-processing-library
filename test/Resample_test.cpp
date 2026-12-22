@@ -535,9 +535,18 @@ void test_pixels() {
     Grid<3, Pixel> grid(V(2, 4, 4));
     grid[0].assign(matrix);
     for_int(y, 4) for_int(x, 4) grid[1][y, x] = Pixel::gray(narrow_cast<uint8_t>(x * 60));
-    Grid<3, Pixel> ngrid(V(2, 2, 8));
-    resize_slices(grid, reflect_options("triangle"), nullptr, ngrid);
+    const Grid<3, Pixel> ngrid = resize_slices(grid, V(2, 8), reflect_options("triangle"));
+    assertx(ngrid.dims() == V(2, 2, 8));
     for_int(f, 2) assertx(equal_grids(ngrid[f], scaled(grid[f], V(2, 8), "triangle")));
+    Matrix<Pixel> frame(V(2, 8));
+    resize_to(grid[1], reflect_options("triangle"), nullptr, frame);
+    assertx(equal_grids(frame, ngrid[1]));
+    // Many small slices are processed in parallel.
+    Random random(29);
+    Grid<3, Pixel> slices(V(200, 9, 7));
+    for (Pixel& pixel : slices) for_int(z, 4) pixel[z] = uint8_t(random.get_uint64() % 256);
+    const Grid<3, Pixel> nslices = resize_slices(slices, V(5, 12), reflect_options("cardinal3"));
+    for_int(i, slices.dim(0)) assertx(equal_grids(nslices[i], scaled(slices[i], V(5, 12), "cardinal3")));
     show_pixels("frame 1", ngrid[1]);
   }
 }

@@ -209,9 +209,7 @@ void apply_assemble_operations(Grid<3, Pixel>& vid, const Vec2<int>& yx, const V
     {
       const float vscale = min(convert<float>(as_fit_dims) / convert<float>(vid.dims().tail<2>()));
       const Vec2<int> newdims = convert<int>(convert<float>(vid.dims().tail<2>()) * vscale + .5f);
-      Grid<3, Pixel> newvid(concat(V(vid.dim(0)), newdims));
-      resize_slices(vid, g_options, &gcolor, newvid);
-      vid = std::move(newvid);
+      vid = resize_slices(vid, newdims, g_options, &gcolor);
     }
     const Vec2<int> side0 = (as_fit_dims - vid.dims().tail<2>()) / 2;
     const Vec2<int> side1 = as_fit_dims - vid.dims().tail<2>() - side0;
@@ -952,10 +950,11 @@ void do_dst_gridtype(Args& args) { g_options.dst_gridtype = PerDim<Gridtype, 2>(
 
 void do_gamma(Args& args) { g_options.gamma = GammaRef(args.get_string()); }
 
-void apply_scale(const Vec2<float>& v) {
-  video.scale(v, g_options, &gcolor);
-  if (max(v) < 1.f) {
-    video.attrib().bitrate = int(video.attrib().bitrate * pow(float(product(v)), .8f) + .5f);
+void apply_resize(const Vec2<int>& sdims) {
+  const Vec2<float> syx = convert<float>(sdims) / convert<float>(video.spatial_dims());
+  video = resize_slices(video, sdims, g_options, &gcolor);
+  if (max(syx) < 1.f) {
+    video.attrib().bitrate = int(video.attrib().bitrate * pow(product(syx), .8f) + .5f);
     showf("Reducing bitrate after scaling: %s\n", Video::diagnostic_string(video.dims(), video.attrib()).c_str());
   }
 }
@@ -963,13 +962,13 @@ void apply_scale(const Vec2<float>& v) {
 void do_scaleunif(Args& args) {
   HH_TIMER("_scale");
   const float s = args.get_float();
-  apply_scale(twice(s));
+  apply_resize(scaled_dims(video, twice(s)));
 }
 
 void do_scalenonunif(Args& args) {
   HH_TIMER("_scale");
   float sx = args.get_float(), sy = args.get_float();
-  apply_scale(V(sy, sx));
+  apply_resize(scaled_dims(video, V(sy, sx)));
 }
 
 void do_scaletox(Args& args) {
@@ -977,7 +976,7 @@ void do_scaletox(Args& args) {
   const int nx = parse_size(args.get_string(), video.xsize(), false);
   assertx(nx > 0);
   const float s = float(nx) / assertx(video.xsize());
-  apply_scale(twice(s));
+  apply_resize(scaled_dims(video, twice(s)));
 }
 
 void do_scaletoy(Args& args) {
@@ -985,7 +984,7 @@ void do_scaletoy(Args& args) {
   const int ny = parse_size(args.get_string(), video.ysize(), false);
   assertx(ny > 0);
   const float s = float(ny) / assertx(video.ysize());
-  apply_scale(twice(s));
+  apply_resize(scaled_dims(video, twice(s)));
 }
 
 void do_scaleifgtmax(Args& args) {
@@ -994,15 +993,14 @@ void do_scaleifgtmax(Args& args) {
   assertx(n > 0);
   const int cn = max(video.spatial_dims());
   if (cn <= n) return;
-  apply_scale(twice(float(n) / assertx(cn)));
+  apply_resize(scaled_dims(video, twice(float(n) / assertx(cn))));
 }
 
 void do_scaletodims(Args& args) {
   HH_TIMER("_scale");
   int nx = args.get_int(), ny = args.get_int();
   assertx(nx > 0 && ny > 0);
-  auto syx = convert<float>(V(ny, nx)) / convert<float>(video.spatial_dims());
-  apply_scale(syx);
+  apply_resize(V(ny, nx));
 }
 
 // Scale each frame uniformly to the dimensions ndims: either fit the frame within them (object-fit "contain"; the
@@ -1036,7 +1034,7 @@ void do_scaleinside(Args& args) {
   HH_TIMER("_scale");
   int nx = args.get_int(), ny = args.get_int();
   assertx(nx > 0 && ny > 0);
-  apply_scale(twice(min(convert<float>(V(ny, nx)) / convert<float>(video.spatial_dims()))));
+  apply_resize(scaled_dims(video, twice(min(convert<float>(V(ny, nx)) / convert<float>(video.spatial_dims())))));
 }
 
 // *** misc

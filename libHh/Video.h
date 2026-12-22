@@ -49,8 +49,6 @@ class Video : public Grid<3, Pixel> {
   void read_file(const string& filename);         // The name may be "-" for std::cin; may throw std::runtime_error.
   void write_file(const string& filename) const;  // The name may be "-" for std::cout; may throw std::runtime_error.
 
-  // Misc:
-  void scale(const Vec2<float>& syx, const ResizeOptions<2>& options = {}, const Pixel* cval = nullptr);
   struct Attrib {
     string suffix;         // E.g. "mp4"; "" if unknown; to identify format of read_file("-") and write_file("-").
     double framerate{0.};  // Frames per second.
@@ -149,12 +147,17 @@ class CVideoNv12View {
 void convert_VideoNv12_to_Video(CVideoNv12View vnv12, GridView<3, Pixel> video);
 void convert_Video_to_VideoNv12(CGridView<3, Pixel> video, VideoNv12View vnv12);
 
-// &video == &newvideo is OK.
-[[nodiscard]] Video scale(const Video& video, const Vec2<float>& syx, const ResizeOptions<2>& options = {},
-                          const Pixel* cval = nullptr, Video&& newvideo = Video());
-[[nodiscard]] VideoNv12 scale(const VideoNv12& video_nv12, const Vec2<float>& syx,
-                              const ResizeOptions<2>& options = {}, const Pixel* cval = nullptr,
-                              VideoNv12&& pnewvideo_nv12 = VideoNv12());
+// Resize each frame to spatial dimensions sdims, preserving the video attributes.  The dimensions must be even for
+// VideoNv12, and also to write a Video in some file formats.  See also Resample.h.
+[[nodiscard]] Video resize_slices(const Video& video, const Vec2<int>& sdims, const ResizeOptions<2>& options = {},
+                                  const Pixel* cval = nullptr);
+[[nodiscard]] VideoNv12 resize_slices(const VideoNv12& video_nv12, const Vec2<int>& sdims,
+                                      const ResizeOptions<2>& options = {}, const Pixel* cval = nullptr);
+
+// Spatial dimensions, for use in resize_slices(), of a video scaled by the factors syx along y and x.  They are
+// rounded up to even integers, except for a Video whose attribute suffix is "avi" (written without chroma subsampling).
+[[nodiscard]] Vec2<int> scaled_dims(const Video& video, const Vec2<float>& syx);
+[[nodiscard]] Vec2<int> scaled_dims(const VideoNv12& video_nv12, const Vec2<float>& syx);
 
 // Read a video stream one image frame at a time.  getenv_string("VIDEO_IMPLEMENTATION") may equal "ffmpeg" or "mf".
 class RVideo {

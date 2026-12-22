@@ -3,7 +3,7 @@
 
 #include "libHh/Parallel.h"
 #include "libHh/RangeOp.h"
-#include "libHh/Resample.h"  // Resizer, resize()
+#include "libHh/Resample.h"  // resize_to()
 #include "libHh/Stat.h"      // for testing; HH_SSTAT()
 #include "libHh/StringOp.h"
 #include "libHh/Vector4.h"
@@ -109,26 +109,21 @@ std::string_view image_suffix_for_magic_byte(uchar c) {
 }
 
 //----------------------------------------------------------------------------
-// *** Scaling
+// *** Resizing
 
-void Image::scale(const Vec2<float>& syx, const ResizeOptions<2>& options, const Pixel* cval) {
-  *this = hh::scale(*this, syx, options, cval, std::move(*this));
+Image resize(const Image& image, const Vec2<int>& ndims, const ResizeOptions<2>& options, const Pixel* cval) {
+  Image newimage(ndims);
+  newimage.attrib() = image.attrib();
+  if (product(ndims))
+    resize_to(image, options, cval, newimage);
+  else
+    Warning("resizing to empty image");
+  return newimage;
 }
 
-Image scale(const Image& image, const Vec2<float>& syx, const ResizeOptions<2>& options, const Pixel* cval,
-            Image&& pnewimage) {
-  Image newimage = &pnewimage == &image ? Image() : std::move(pnewimage);
+Vec2<int> scaled_dims(const Image& image, const Vec2<float>& syx) {
   assertx(min(syx) >= 0.f);
-  Vec2<int> newdims = convert<int>(convert<float>(image.dims()) * syx + .5f);
-  if (!product(newdims)) {
-    Warning("scaling to zero image");
-    if (0) fill(newdims, 0);
-  }
-  newimage.init(newdims);
-  newimage.attrib() = image.attrib();
-  if (newdims[0] == 0) return newimage;
-  Resizer<2>(image.dims(), newdims, options).apply_to(image, cval, newimage);
-  return newimage;
+  return convert<int>(convert<float>(image.dims()) * syx + .5f);
 }
 
 // *** Conversions between YUV and RGB
@@ -384,10 +379,9 @@ void convert_Image_to_Nv12(CMatrixView<Pixel> frame, Nv12View nv12v) {
   }
 }
 
-void resize(CNv12View nv12, const ResizeOptions<2>& options, const Pixel* cval, Nv12View new_nv12) {
+void resize_to(CNv12View nv12, const ResizeOptions<2>& options, const Pixel* cval, Nv12View new_nv12) {
   assertx(nv12.get_Y().data() != new_nv12.get_Y().data());
   assertx(nv12.get_UV().data() != new_nv12.get_UV().data());
-  if (nv12.get_Y().dims() == new_nv12.get_Y().dims()) return;
   if (!product(new_nv12.get_Y().dims())) return;
   uint8_t borderY = 0;
   Vec2<uint8_t> borderUV{};
@@ -396,10 +390,10 @@ void resize(CNv12View nv12, const ResizeOptions<2>& options, const Pixel* cval, 
     borderUV = V(U_from_RGB(*cval), V_from_RGB(*cval));
   }
   // The planes are resized as integer samples (decoded, filtered, and encoded with rounding and clamping).
-  new_nv12.get_Y().assign(resize(nv12.get_Y(), new_nv12.get_Y().dims(), options, cval ? &borderY : nullptr));
+  resize_to(nv12.get_Y(), options, cval ? &borderY : nullptr, new_nv12.get_Y());
   ResizeOptions<2> options_uv = options;
   options_uv.gamma = "identity";  // The chroma planes are not gamma-encoded intensities.
-  new_nv12.get_UV().assign(resize(nv12.get_UV(), new_nv12.get_UV().dims(), options_uv, cval ? &borderUV : nullptr));
+  resize_to(nv12.get_UV(), options_uv, cval ? &borderUV : nullptr, new_nv12.get_UV());
 }
 
 }  // namespace hh

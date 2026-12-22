@@ -540,13 +540,13 @@ void do_gamma(Args& args) { g_options.gamma = GammaRef(args.get_string()); }
 void do_scaleunif(Args& args) {
   HH_TIMER("_scale");
   const float s = args.get_float();
-  image.scale(twice(s), g_options, &gcolor);
+  image = resize(image, scaled_dims(image, twice(s)), g_options, &gcolor);
 }
 
 void do_scalenonunif(Args& args) {
   HH_TIMER("_scale");
   float sx = args.get_float(), sy = args.get_float();
-  image.scale(V(sy, sx), g_options, &gcolor);
+  image = resize(image, scaled_dims(image, V(sy, sx)), g_options, &gcolor);
 }
 
 void do_scaletox(Args& args) {
@@ -554,7 +554,7 @@ void do_scaletox(Args& args) {
   const int nx = parse_size(args.get_string(), image.xsize(), false);
   assertx(nx > 0);
   const float s = float(nx) / assertx(image.xsize());
-  image.scale(twice(s), g_options, &gcolor);
+  image = resize(image, scaled_dims(image, twice(s)), g_options, &gcolor);
 }
 
 void do_scaletoy(Args& args) {
@@ -562,22 +562,22 @@ void do_scaletoy(Args& args) {
   const int ny = parse_size(args.get_string(), image.ysize(), false);
   assertx(ny > 0);
   const float s = float(ny) / assertx(image.ysize());
-  image.scale(twice(s), g_options, &gcolor);
+  image = resize(image, scaled_dims(image, twice(s)), g_options, &gcolor);
 }
 
 void do_scaletodims(Args& args) {
   HH_TIMER("_scale");
   int nx = args.get_int(), ny = args.get_int();
   assertx(nx > 0 && ny > 0);
-  auto syx = convert<float>(V(ny, nx)) / convert<float>(image.dims());
-  image.scale(syx, g_options, &gcolor);
+  image = resize(image, V(ny, nx), g_options, &gcolor);
 }
 
 void do_scaleinside(Args& args) {
   HH_TIMER("_scale");
   int nx = args.get_int(), ny = args.get_int();
   assertx(nx > 0 && ny > 0);
-  image.scale(twice(min(convert<float>(V(ny, nx)) / convert<float>(image.dims()))), g_options, &gcolor);
+  const float s = min(convert<float>(V(ny, nx)) / convert<float>(image.dims()));
+  image = resize(image, scaled_dims(image, twice(s)), g_options, &gcolor);
 }
 
 // Scale uniformly to the dimensions ndims: either fit the image within them (object-fit "contain"; the set color
@@ -1850,7 +1850,7 @@ void do_superresolution(Args& args) {
   lum_sampler.emplace(mlum, bilinear);
   // Apply ordinary magnification (using any chosen scaling filter).
   Image oimage = std::move(image);
-  image = scale(oimage, twice(fac), g_options, &gcolor);
+  image = resize(oimage, scaled_dims(oimage, twice(fac)), g_options, &gcolor);
   // Now add super-res adaptive sharpening.
   parallel_for_coords({.cycles_per_elem = 1000}, image.dims(), [&](const Vec2<int>& yx) {
     auto fyx = (convert<float>(yx) + .5f) * convert<float>(oimage.dims()) / convert<float>(image.dims()) - .5f;
@@ -2428,7 +2428,7 @@ void do_procedure(Args& args) {
     const float s = 1.01f;
     for_int(i, 10) {
       // HH_TIMER("__scale");
-      image.scale(twice(s), g_options, &gcolor);
+      image = resize(image, scaled_dims(image, twice(s)), g_options, &gcolor);
     }
 
   } else if (name == "mark_dark") {
@@ -2664,7 +2664,8 @@ void do_procedure(Args& args) {
         limage.set_silent_io_progress(true);
         limage.read_file(image_names[i]);
         // Downscale to maximum size.
-        limage.scale(twice(float(size) / assertx(max(limage.dims()))), g_options, &gcolor);
+        const float s = float(size) / assertx(max(limage.dims()));
+        limage = resize(limage, scaled_dims(limage, twice(s)), g_options, &gcolor);
         // Fill to square.
         Grid<2, Pixel>& grid = limage;
         const int vt = -(size - limage.ysize()) / 2, vb = -(size - limage.ysize() + vt);

@@ -217,27 +217,32 @@ int main() {
     assertx(nv12v.get_Y().data() == nv12b.get_Y().data());
     const CNv12View cnv12v(nv12v);
     assertx(cnv12v.get_UV().data() == nv12b.get_UV().data());
-    // Scaling an Nv12 image.
+    // Resizing an Nv12 image.
     Nv12 nv12c(V(8, 6));
-    resize(nv12b, ResizeOptions<2>{.filter = "triangle", .boundary = "reflect"}, nullptr, nv12c);
+    resize_to(nv12b, ResizeOptions<2>{.filter = "triangle", .boundary = "reflect"}, nullptr, nv12c);
     for (const uint8_t y : nv12c.get_Y()) assertx(abs(y - nv12b.get_Y()[0][0]) <= 1);
     for (const Vec2<uint8_t>& uv : nv12c.get_UV()) assertx(abs(uv[0] - nv12b.get_UV()[0][0][0]) <= 1);
+    Nv12 nv12d(nv12b.get_Y().dims());  // Resizing to the same dimensions copies.
+    fill(nv12d.get_Y(), uint8_t{0});
+    fill(nv12d.get_UV(), twice(uint8_t{0}));
+    resize_to(nv12b, {}, nullptr, nv12d);
+    assertx(ranges::equal(nv12d.get_Y(), nv12b.get_Y()) && ranges::equal(nv12d.get_UV(), nv12b.get_UV()));
   }
   {
-    // Scaling of an image preserves a uniform color and the attributes.
+    // Resizing an image preserves a uniform color and the attributes.
     Image image(V(4, 6), Pixel(200, 100, 50, 255));
     image.set_zsize(4);
-    const Image image2 = scale(image, V(2.f, .5f), ResizeOptions<2>{.filter = "triangle", .boundary = "reflect"});
+    const Image image2 = resize(image, scaled_dims(image, V(2.f, .5f)), {.filter = "triangle", .boundary = "reflect"});
     SHOW(image2.dims(), image2.zsize());
     for (const Pixel& pixel : image2) assertx(pixel == image[0, 0]);
-    image.scale(V(.5f, 1.5f), ResizeOptions<2>{.filter = "box", .boundary = "clamp"});
+    image = resize(image, scaled_dims(image, V(.5f, 1.5f)), {.filter = "box", .boundary = "clamp"});
     SHOW(image.dims());
+    assertx(image.zsize() == 4);
     for (const Pixel& pixel : image) assertx(pixel == Pixel(200, 100, 50, 255));
-    // Scaling with a border value.
+    // Resizing with a border value.
     const Image image3(V(2, 2), Pixel::black());
     const Pixel cval = Pixel::white();
-    const Image image4 =
-        scale(image3, V(2.f, 2.f), ResizeOptions<2>{.filter = "triangle", .boundary = "border"}, &cval);
+    const Image image4 = resize(image3, V(4, 4), {.filter = "triangle", .boundary = "border"}, &cval);
     SHOW(image4);
   }
 #if defined(HH_IMAGE_HAVE_WIC) || defined(HH_IMAGE_HAVE_LIBS)  // Without these, the image IO would require ffmpeg.

@@ -54,6 +54,10 @@ using namespace hh;
 namespace {
 
 const bool k_no_dos_eol_warnings = false;  // Ignore end-of-line warnings when reading.
+// Edited videos have dimensions that are multiples of 4, as documented for the Windows Media formats (e.g. *.wmv) in
+// https://learn.microsoft.com/en-us/windows/win32/wmformat/configuring-video-streams .  (The formats *.mp4 and *.mov
+// need only even dimensions, and Media Foundation now appears to write *.wmv correctly with those too.)
+constexpr int k_video_dims_multiple = 4;
 const bool k_prefer_nv12 = 1;  // Read videos using NV12 format (if even dimensions) to save memory and improve speed.
 const bool k_use_bgra = 1;     // Read images using BGRA (rather than RGBA) channel order to improve speed.
 const Pixel k_background_color = Pixel::black();
@@ -1743,7 +1747,7 @@ bool DerivedHw::key_press(string skey) {
             assertx(var(get_zooms()) < 1e-10f);  // Zoom must be isotropic if rotation is present.
             const Vec2<int> osdims = ob.spatial_dims();
             Vec2<int> nsdims = convert<int>(convert<float>(g_win_dims) / get_zooms()[0] + .5f);
-            if (!ob.is_image()) nsdims = nsdims / 4 * 4;  // Video should have dims that are multiples of 4.
+            if (!ob.is_image()) nsdims = nsdims / k_video_dims_multiple * k_video_dims_multiple;
             // Frame maps from/to [-0.5, +0.5] ^ 2 whereas g_view maps from/to pixel/texel coordinates.
             Frame frame = translate_2d(twice(.5f)) * scale_2d(convert<float>(g_win_dims)) * ~g_view *
                           ~scale_2d(convert<float>(g_frame_dims)) * ~translate_2d(twice(.5f));
@@ -1787,10 +1791,10 @@ bool DerivedHw::key_press(string skey) {
             Vec2<int> yxL, yxU;
             fully_visible_image_rectangle(yxL, yxU);
             if (!ob.is_image()) {
-              // Video should have dims that are multiples of 4.
-              // Also, crop offsets should be multiples of 2 for VideoNV12 UV access.
-              yxL = (yxL + 0) / 4 * 4;
-              yxU = (yxU + 3) / 4 * 4;
+              // The crop offsets are thereby also multiples of 2, as required for VideoNV12 UV access.
+              const int k = k_video_dims_multiple;
+              yxL = yxL / k * k;
+              yxU = (yxU + k - 1) / k * k;
             }
             const Vec2<int> nsdims = yxU - yxL;
             if (0) SHOW("crop", ob.spatial_dims(), yxL, yxU, nsdims);
@@ -1841,19 +1845,18 @@ bool DerivedHw::key_press(string skey) {
             ndims = convert<int>(convert<float>(g_frame_dims) * twice(fac));
           }
           if (!ob.is_image() && ob._video.attrib().suffix != "avi") {
-            ndims = (ndims + 2) / 4 * 4;  // Video should have dims that are multiples of 4.
-          } else {
-            if (0) ndims = (ndims + 1) / 2 * 2;  // No need to round images to even sizes.
+            ndims = (ndims + k_video_dims_multiple / 2) / k_video_dims_multiple * k_video_dims_multiple;
+          } else if (ob._video_nv12.size()) {
+            ndims = (ndims + 1) / 2 * 2;  // The chroma has half the spatial resolution.
           }
-          const Vec2<float> syx = convert<float>(ndims) / convert<float>(g_frame_dims);
           const ResizeOptions<2> filterbs{.filter = get_resampling_filter(), .boundary = "reflect"};
           immediate_message("Spatially rescaling object...");
           Video nvideo;
           VideoNv12 nvideo_nv12;
           if (ob._video.size()) {  // Includes the case of ob.is_image().
-            nvideo = scale(ob._video, syx, filterbs);
+            nvideo = resize_slices(ob._video, ndims, filterbs);
           } else {
-            nvideo_nv12 = scale(ob._video_nv12, syx, filterbs);
+            nvideo_nv12 = resize_slices(ob._video_nv12, ndims, filterbs);
           }
           add_object(make_unique<Object>(ob, std::move(nvideo), std::move(nvideo_nv12),
                                          append_to_filename(ob._filename, "_scaled")));
@@ -2984,7 +2987,7 @@ void upload_image_to_texture() {
         Nv12 nv12_tmp;
         if (g_frame_dims != g_tex_active_dims) {
           nv12_tmp.init(g_tex_active_dims);
-          resize(view, filterbs, nullptr, nv12_tmp);
+          resize_to(view, filterbs, nullptr, nv12_tmp);
           view.reinit(nv12_tmp);
         }
         if (supports_BGRA)

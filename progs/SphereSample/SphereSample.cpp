@@ -1476,7 +1476,7 @@ void do_write_texture(Args& args) {
 
   handle_zero_alpha_pixels_for_filled_faces(image);
   if (anisotropic_filtering) apply_anisotropic_filtering(image, image_surface_points);
-  if (supersample > 1) image.scale(twice(1.f / supersample), k_downsampling_options);
+  if (supersample > 1) image = resize(image, image.dims() / supersample, k_downsampling_options);
   if (feather_texture) feather_sphere_image(image, domain);
   image.write_file(image_name);
   nooutput = true;
@@ -1586,7 +1586,7 @@ void do_write_lonlat_texture(Args& args) {
   });
 
   handle_zero_alpha_pixels_for_filled_faces(image);
-  if (supersample > 1) image.scale(twice(1.f / supersample), k_downsampling_options);
+  if (supersample > 1) image = resize(image, image.dims() / supersample, k_downsampling_options);
   image.write_file(image_name);
   nooutput = true;
 }

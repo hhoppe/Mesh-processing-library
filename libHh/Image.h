@@ -13,7 +13,7 @@
 #include "libHh/Vector4.h"
 #include "libHh/Vector4i.h"
 
-// To resize an image, see Image::scale() and scale(), and more generally Resample.h.
+// To resize an image, use resize() below; see Resample.h for more general resampling.
 
 #if 0
 {
@@ -72,7 +72,6 @@ class Image : public Matrix<Pixel> {
   // Misc:
   void to_bw();
   void to_color();
-  void scale(const Vec2<float>& syx, const ResizeOptions<2>& options = {}, const Pixel* cval = nullptr);
   struct Attrib {
     int zsize{3};            // Number of components per pixel; must be either 1, 3, or 4.
     string suffix;           // E.g. "rgb"; "" if unknown; to identify format of read_file("-") and write_file("-").
@@ -105,9 +104,12 @@ class Image : public Matrix<Pixel> {
 // Returns the predicted image suffix given the first byte of a file, or "" if unrecognized.
 [[nodiscard]] std::string_view image_suffix_for_magic_byte(uchar c);
 
-// &image == &newimage is OK.
-[[nodiscard]] Image scale(const Image& image, const Vec2<float>& syx, const ResizeOptions<2>& options = {},
-                          const Pixel* cval = nullptr, Image&& newimage = Image());
+// Resize an image to dimensions ndims, preserving its attributes.  See also Resample.h.
+[[nodiscard]] Image resize(const Image& image, const Vec2<int>& ndims, const ResizeOptions<2>& options = {},
+                           const Pixel* cval = nullptr);
+
+// Dimensions, for use in resize(), of an image scaled by the factors syx along y and x.
+[[nodiscard]] Vec2<int> scaled_dims(const Image& image, const Vec2<float>& syx);
 
 [[nodiscard]] inline bool rgb_equal(const Pixel& pix1, const Pixel& pix2) {
   return pix1[0] == pix2[0] && pix1[1] == pix2[1] && pix1[2] == pix2[2];
@@ -273,8 +275,8 @@ void convert_Nv12_to_Image_BGRA(CNv12View nv12v, MatrixView<Pixel> frame);
 // Convert RGBA image to 8-bit luminance plus half-spatial resolution UV chroma.
 void convert_Image_to_Nv12(CMatrixView<Pixel> frame, Nv12View nv12v);
 
-// Resize the Nv12 image to the dimensions of new_nv12.
-void resize(CNv12View nv12, const ResizeOptions<2>& options, const Pixel* cval, Nv12View new_nv12);
+// Resize the Nv12 image into the existing image new_nv12.
+void resize_to(CNv12View nv12, const ResizeOptions<2>& options, const Pixel* cval, Nv12View new_nv12);
 
 // *** Image IO
 

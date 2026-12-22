@@ -114,6 +114,8 @@ The functions are in [`Resample.h`](Resample.h), and their options in [`Resample
   domain, following the Python package [resampler](https://github.com/hhoppe/resampler).
 - `Resizer`: the precomputed kernel weights of a resize, reusable across grids (e.g., the frames of a video).
 - `resize_slices()`: resizes each slice of a grid (e.g., each frame of a video) with the same options.
+- `resize_to()`, `resize_slices_to()`: same, but write into an existing grid, whose dimensions determine the resizing.
+- `scaled_dims()`: the new dimensions for an `Image` or `Video` scaled by a factor.
 - `Sampler`, `sample_domain()`, `resample()`: reconstruct a grid at arbitrary points, applying the digital filter of a
   generalized kernel once.
 - `transform()`: resamples a matrix through an affine map of its domain.

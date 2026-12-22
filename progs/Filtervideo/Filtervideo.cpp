@@ -1724,6 +1724,7 @@ void do_gdloopfile(Args& args) {
   VideoNv12 dummy_vnv12;
   compute_gdloop(dims, "", video, video_nv12, g_lp.mat_start, g_lp.mat_period, GdLoopScheme::fast, nnf, &wvideo,
                  Grid<3, Pixel>{}, dummy_vnv12, 1);
+  wvideo.close();
   nooutput = true;
 }
 
@@ -1755,6 +1756,7 @@ void do_gdloopstream(Args& args) {
   VideoNv12 dummy_vnv12;
   compute_gdloop(odims, video_filename, Grid<3, Pixel>{}, VideoNv12{}, g_lp.mat_start, g_lp.mat_period, scheme, nnf,
                  &wvideo, Grid<3, Pixel>{}, dummy_vnv12, 1);
+  wvideo.close();
   nooutput = true;
 }
 

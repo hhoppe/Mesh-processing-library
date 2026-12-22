@@ -218,6 +218,14 @@ int main() {
     };
     assertx(throws([] { RFile fi("FileIO_test.nonexistent"); }));
     assertx(throws([] { WFile fo("FileIO_test.nonexistent_dir/file.txt"); }));
+    // So does close() if an output pipe command fails, but not if it succeeds.
+    const auto write_to_command = [](const string& command) {
+      WFile fo("| " + command);
+      fo() << "text\n";
+      fo.close();
+    };
+    assertx(throws([&] { write_to_command("sh -c 'cat >/dev/null; exit 3'"); }));
+    assertx(!throws([&] { write_to_command("sh -c 'cat >/dev/null'"); }));
   }
   {
     // A temporary file is deleted when going out of scope.

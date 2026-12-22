@@ -197,6 +197,7 @@ class WVideo {
   [[nodiscard]] int xsize() const { return _sdims[1]; }
   void write(CMatrixView<Pixel> frame);
   void write(CNv12View frame);
+  void close();  // Finish writing the video; throws std::runtime_error on failure, whereas the destructor only warns.
   class Implementation;
 
  private:

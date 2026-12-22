@@ -40,17 +40,23 @@ class RFile : noncopyable {
 
 // Create a write stream (FILE and ostream) to a file, compressed file, or output pipe command.
 // Supports "-" (std::cout), ".Z", ".gz", and "| command args...".
+// The destructor closes the stream but only warns about a failure; call close() to detect it.
 class WFile : noncopyable {
  public:
   explicit WFile(string filename);
   ~WFile();
   [[nodiscard]] std::ostream& operator()() const { return *_os; }
   [[nodiscard]] FILE* cfile() { return _file; }
+  // Close the stream, which must not be used afterward.  If writing or the pipe command failed, throw
+  //  std::runtime_error.
+  void close();
 
  private:
   bool _file_isstd{false};
   bool _file_ispipe{false};
+  string _command;  // The filename or pipe command, for error messages.
   FILE* _file{nullptr};
+  [[nodiscard]] string close_internal();
   class Implementation;
   unique_ptr<Implementation> _impl;
   std::ostream* _os{nullptr};

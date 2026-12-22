@@ -49,7 +49,9 @@ HH_REFERENCE_LIB("ole32.lib");        // PropVariantClear()
 //----------------------------------------------------------------------------
 
 #include <atomic>
-#include <cstring>  // memcpy()
+#include <csignal>    // std::signal(), SIGPIPE.
+#include <cstring>    // memcpy()
+#include <exception>  // uncaught_exceptions()
 #include <regex>
 
 #include "libHh/ConsoleProgress.h"
@@ -134,6 +136,7 @@ void Video::write_file(const string& filename) const {
     cprogress.update(float(f) / nframes());
     wvideo.write((*this)[f]);
   }
+  wvideo.close();
 }
 
 //----------------------------------------------------------------------------
@@ -182,6 +185,7 @@ void VideoNv12::write_file(const string& filename, const Video::Attrib& pattrib)
     cprogress.update(float(f) / nf);
     wvideo.write((*this)[f]);
   }
+  wvideo.close();
 }
 
 //----------------------------------------------------------------------------
@@ -229,6 +233,7 @@ class WVideo::Implementation {
     convert_Nv12_to_Image(frame, tframe);
     write(tframe);
   }
+  virtual void close() {}  // May throw std::runtime_error.
   static unique_ptr<Implementation> make(WVideo& wvideo);
 
  protected:
@@ -297,8 +302,32 @@ WVideo::WVideo(string filename, const Vec2<int>& spatial_dims, Video::Attrib att
 }
 
 WVideo::~WVideo() {
-  _impl = nullptr;
-  if (_tmpfile) _tmpfile->write_to(WFile{_pfilename}());
+  try {
+    close();
+  } catch (const std::runtime_error& ex) {
+    if (!std::uncaught_exceptions()) {  // Otherwise, the failure is already being reported.
+      Warning("WVideo failed upon closing");
+      showf("%s\n", ex.what());
+    }
+  }
+}
+
+void WVideo::close() {
+  if (!_impl) return;
+  {
+    const unique_ptr<Implementation> impl = std::move(_impl);  // So that a failure is reported only once.
+    try {
+      impl->close();
+    } catch (const std::runtime_error&) {
+      _tmpfile = nullptr;  // Delete the file even if the exception is never caught.
+      throw;
+    }
+  }
+  if (_tmpfile) {
+    WFile fo(_pfilename);
+    _tmpfile->write_to(fo());
+    fo.close();
+  }
 }
 
 void WVideo::write(CMatrixView<Pixel> frame) {
@@ -1019,6 +1048,19 @@ class Ffmpeg_RVideo_Implementation : public RVideo::Implementation {
   Matrix<Pixel> _frame_rgb_tmp;
 };
 
+// While this object exists, writing to a pipe whose command has exited is an error rather than a fatal signal.
+class IgnoreSigpipe : noncopyable {
+#if defined(SIGPIPE)
+ public:
+  IgnoreSigpipe() : _old_handler(std::signal(SIGPIPE, SIG_IGN)) {}
+  ~IgnoreSigpipe() { std::signal(SIGPIPE, _old_handler); }
+
+ private:
+  using Handler = void (*)(int);
+  Handler _old_handler;
+#endif
+};
+
 class Ffmpeg_WVideo_Implementation : public WVideo::Implementation {
  public:
   explicit Ffmpeg_WVideo_Implementation(WVideo& wvideo) : WVideo::Implementation(wvideo) {
@@ -1080,6 +1122,7 @@ class Ffmpeg_WVideo_Implementation : public WVideo::Implementation {
          ocodec + " -pix_fmt " + opixfmt + sform(" -vb %d", attrib.bitrate) + " -y " + quote_arg_for_shell(filename));
     if (ldebug) SHOW(command);
     _pfi.emplace(command);
+    _ignore_sigpipe.emplace();  // (After launching the command, which would inherit it.)
   }
   ~Ffmpeg_WVideo_Implementation() override = default;
   [[nodiscard]] string name() const override { return "ffmpeg"; }
@@ -1089,7 +1132,7 @@ class Ffmpeg_WVideo_Implementation : public WVideo::Implementation {
     assertx(frame.dims() == sdims);
     if (!_wvideo._use_nv12) {
       if (!write_binary_raw((*_pfi)(), frame.array_view()))
-        throw std::runtime_error("Ffmpeg_WVideo write frame failed");
+        throw std::runtime_error("ffmpeg stopped while writing video '" + _wvideo._pfilename + "'");
     } else {
       _frame_nv12_tmp.init(sdims);
       convert_Image_to_Nv12(frame, _frame_nv12_tmp);
@@ -1101,18 +1144,21 @@ class Ffmpeg_WVideo_Implementation : public WVideo::Implementation {
     assertx(product(sdims));
     assertx(nv12v.get_Y().dims() == sdims);
     if (_wvideo._use_nv12) {
-      assertx(write_binary_raw((*_pfi)(), nv12v.get_Y().array_view()));
-      assertx(write_binary_raw((*_pfi)(), nv12v.get_UV().array_view()));
+      if (!write_binary_raw((*_pfi)(), nv12v.get_Y().array_view()) ||
+          !write_binary_raw((*_pfi)(), nv12v.get_UV().array_view()))
+        throw std::runtime_error("ffmpeg stopped while writing video '" + _wvideo._pfilename + "'");
     } else {
       _frame_rgb_tmp.init(sdims);
       convert_Nv12_to_Image(nv12v, _frame_rgb_tmp);
       write(_frame_rgb_tmp);
     }
   }
+  void close() override { _pfi->close(); }
   static bool supported() { return ffmpeg_command_exists(); }
 
  private:
-  std::optional<TmpFile> _tmpfile_audio;  // Lifespan should be longer than _pfi.
+  std::optional<TmpFile> _tmpfile_audio;         // Lifespan should be longer than _pfi.
+  std::optional<IgnoreSigpipe> _ignore_sigpipe;  // Destroyed after _pfi, which flushes the pipe.
   std::optional<WFile> _pfi;
   Nv12 _frame_nv12_tmp;
   Matrix<Pixel> _frame_rgb_tmp;

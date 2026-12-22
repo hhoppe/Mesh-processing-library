@@ -169,6 +169,7 @@ void Image::write_file_ffmpeg(const string& pfilename, bool bgra) const {
     WFile fi(command);
     if (!write_binary_raw(fi(), array_view()))
       throw std::runtime_error("Error writing pixels to image '" + filename + "'");
+    fi.close();
   }
   if (tmpfile) tmpfile->write_to(WFile{pfilename}());
 }

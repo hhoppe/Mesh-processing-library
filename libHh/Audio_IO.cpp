@@ -300,6 +300,7 @@ void Audio::write_file(const string& pfilename) const {
       WFile fi(command);
       if (!write_binary_std(fi(), transpose(*this).array_view()))
         throw std::runtime_error("Failed to write audio data");
+      fi.close();
     }
 #else  // defined(HH_AUDIO_HAVE_FFMPEG)
     throw std::runtime_error("Audio write is not implemented");

@@ -890,6 +890,7 @@ void do_invideo(Args& args) {
     if (!wvideo) wvideo.emplace("-", image.dims(), rvideo.attrib());
     wvideo->write(image);
   }
+  if (wvideo) wvideo->close();
   while (args.num()) args.get_string();  // Discard already parsed arguments.
   nooutput = true;
 }

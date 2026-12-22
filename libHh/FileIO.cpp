@@ -431,6 +431,7 @@ WFile::WFile(string filename) {
   std::scoped_lock lock(s_mutex);  // For popen(), and just to be safe, for fopen() as well.
   assertx(filename != "");
   const string original_filename = filename;
+  _command = original_filename.substr(min(original_filename.find_first_not_of("| "), original_filename.size()));
   filename = get_canonical_path(filename);
   const string mode = "w";
   if (filename.starts_with('|')) {
@@ -461,18 +462,36 @@ WFile::WFile(string filename) {
 }
 
 WFile::~WFile() {
-  std::scoped_lock lock(s_mutex);  // For pclose(), and just to be safe, for fclose() as well.
-  if (_os) _os->flush();
-  _impl = nullptr;
-  if (_file) {
-    fflush(_file);
-    if (_file_ispipe) {
-      const int ret = my_pclose(_file);
-      assertw(!ret);
-    } else {
-      if (!_file_isstd) assertw(!fclose(_file));
-    }
+  const string error = close_internal();
+  if (error != "") {
+    Warning("WFile failed upon closing");
+    showf("%s\n", error.c_str());
   }
+}
+
+void WFile::close() {
+  const string error = close_internal();
+  if (error != "") throw std::runtime_error(error);
+}
+
+// Close the stream, and return a description of any failure, else "".
+string WFile::close_internal() {
+  if (!_file) return "";
+  std::scoped_lock lock(s_mutex);  // For pclose(), and just to be safe, for fclose() as well.
+  bool ok = !_os || _os->flush();
+  _impl = nullptr;
+  _os = nullptr;
+  if (fflush(_file)) ok = false;
+  int exit_code = 0;
+  if (_file_ispipe) {
+    exit_code = exit_code_of_status(my_pclose(_file));
+  } else if (!_file_isstd) {
+    if (fclose(_file)) ok = false;
+  }
+  _file = nullptr;
+  if (exit_code) return sform("Command '%s' failed (exit status %d)", _command.c_str(), exit_code);
+  if (!ok) return "Error writing to '" + _command + "'";
+  return "";
 }
 
 // *** ReversedLinesReader

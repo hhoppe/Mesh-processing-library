@@ -204,13 +204,13 @@ template <int D, typename T> class [[HH_NO_DANGLING]] GridView : public CGridVie
   [[nodiscard]] const T* data() const noexcept { return _a; }
   void reverse_y() requires(D == 2) {
     const int ny = this->ysize();
-    parallel_for({.cycles_per_elem = uint64_t(this->xsize()) * 2}, range(ny / 2), [&](const int y) {  //
+    parallel_for({.cycles_per_elem = uint64_t(this->xsize())}, range(ny / 2), [&](const int y) {  //
       swap_elements((*this)[y], (*this)[ny - 1 - y]);
     });
   }
   void reverse_x() requires(D == 2) {
     const int ny = this->ysize();
-    parallel_for({.cycles_per_elem = uint64_t(this->xsize()) * 2}, range(ny), [&](const int y) {  //
+    parallel_for({.cycles_per_elem = uint64_t(this->xsize())}, range(ny), [&](const int y) {  //
       reverse((*this)[y]);
     });
   }

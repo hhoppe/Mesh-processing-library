@@ -139,7 +139,7 @@ template <typename T> [[nodiscard]] Image as_image(CMatrixView<T> matrix) {
   Image image(grid.dims());
   // Copy the rows in parallel chunks, reducing within each chunk whether any pixel is transparent.
   std::atomic<bool> has_transparency{false};
-  const ParallelOptions options{.cycles_per_elem = 10 * uint64_t(image.xsize())};
+  const ParallelOptions options{.cycles_per_elem = 5 * uint64_t(image.xsize())};
   parallel_for_chunk(options, range(image.ysize()), get_max_threads(), [&](int, auto subrange) {
     bool transparent = false;
     for (const int y : subrange) {
@@ -158,7 +158,7 @@ template <typename T> [[nodiscard]] Image as_image(CMatrixView<T> matrix) {
 // Specialize as_image() to grid of Vec3<float>.
 [[nodiscard]] inline Image as_image(CMatrixView<Vec3<float>> grid) {
   Image image(grid.dims());
-  parallel_for_coords({.cycles_per_elem = 10}, image.dims(), [&](const Vec2<int>& yx) {  //
+  parallel_for_coords({.cycles_per_elem = 5}, image.dims(), [&](const Vec2<int>& yx) {  //
     image[yx] = Vector4(concat(grid[yx], V(1.f))).pixel();
   });
   return image;

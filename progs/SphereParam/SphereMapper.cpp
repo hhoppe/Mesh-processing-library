@@ -638,9 +638,7 @@ class SphereMapper::Implementation {
         const int num_active = active_vertices.num();
         for (const int v : active_vertices) for_int(c, 2) ar_random[v, c] = Random::G.unif();
 
-        // The cost estimate (measured as the fastest of 500 to 10'000) enables parallelism only for >= ~30 active
-        // vertices; for fewer, the overhead of waking the thread pool in each update iteration exceeds the benefit.
-        parallel_for({.cycles_per_elem = 3'000}, range(num_active), [&](int i) {
+        parallel_for({.cycles_per_elem = 30'000}, range(num_active), [&](int i) {
           const int v = active_vertices[i];
           ar_sph[v] = optimize_vertex_rand(v, someface[v], ar_random[v, 0], ar_random[v, 1], _scaling);
           ar_displacement[v] += dist(ar_sph[v], _sphmap[v]);

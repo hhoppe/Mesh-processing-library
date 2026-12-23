@@ -402,12 +402,12 @@ Grid<D, T> resize_nearest(CGridView<D, T> grid, const Vec<int, D>& ndims, Grid<D
       ngrid[i] = grid[ii];
     });
   } else if constexpr (D == 2) {
-    parallel_for({.cycles_per_elem = uint64_t(ndims[1]) * 3}, range(ndims[0]), [&](const int y) {
+    parallel_for({.cycles_per_elem = uint64_t(ndims[1]) * 5}, range(ndims[0]), [&](const int y) {
       const int yy = maps[0][y];
       for_int(x, ndims[1]) ngrid[y, x] = grid[yy, maps[1][x]];
     });
   } else if constexpr (D == 3) {
-    parallel_for({.cycles_per_elem = uint64_t(ndims[1] * ndims[2]) * 3}, range(ndims[0]), [&](const int z) {
+    parallel_for({.cycles_per_elem = uint64_t(ndims[1] * ndims[2]) * 8}, range(ndims[0]), [&](const int z) {
       const int zz = maps[0][z];
       for_int(y, ndims[1]) {
         const int yy = maps[1][y];
@@ -420,7 +420,7 @@ Grid<D, T> resize_nearest(CGridView<D, T> grid, const Vec<int, D>& ndims, Grid<D
       for_int(d, D) uu[d] = maps[d][u[d]];
       ngrid[u] = grid[uu];
     };
-    parallel_for_coords({.cycles_per_elem = 20}, ndims, func);
+    parallel_for_coords({.cycles_per_elem = 7}, ndims, func);
   }
   return ngrid;
 }
@@ -648,7 +648,7 @@ template <typename T>
 Grid<D, T> Resizer<D>::gather_rows(CGridView<D, T> grid, int d, const Dim& rd, const T* cval) {
   const Vec<int, D> ndims = grid.dims().with(d, rd.index0.num());
   Grid<D, T> ngrid(ndims);
-  parallel_for_coords({.cycles_per_elem = 10}, ndims, [&](const Vec<int, D>& u) {
+  parallel_for_coords({.cycles_per_elem = 30}, ndims, [&](const Vec<int, D>& u) {
     const int x = u[d];
     assertx(rd.row_begin[x + 1] - rd.row_begin[x] == 1);
     const int i = rd.col[rd.row_begin[x]];
@@ -1052,7 +1052,7 @@ void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& o
         }
         // SHOW(src_kernel_radii);
       }
-      parallel_for({.cycles_per_elem = uint64_t(nm.xsize()) * 10'000}, range(nm.ysize()), [&](const int y) {
+      parallel_for({.cycles_per_elem = uint64_t(nm.xsize()) * 30'000}, range(nm.ysize()), [&](const int y) {
         for_int(x, nm.xsize()) {
           const Vec2<float> p = (convert<float>(V(y, x)) + .5f) / convert<float>(nm.dims());  // In [0, 1]^2.
           const Vec2<float> tp = transform_about_center(p, frame);
@@ -1092,7 +1092,7 @@ void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& o
       const Sampler<2, T> sampler(m, reconstruction, cval);
       // for (const Vec2<int>& yx : range(nm.dims())) {
       // { const int y = 500, x = 400;
-      parallel_for({.cycles_per_elem = uint64_t(nm.xsize()) * 10'000}, range(nm.ysize()), [&](const int y) {
+      parallel_for({.cycles_per_elem = uint64_t(nm.xsize()) * 500'000}, range(nm.ysize()), [&](const int y) {
         for_int(x, nm.xsize()) {
           const Vec2<int> yx = V(y, x);
           int num = 0;

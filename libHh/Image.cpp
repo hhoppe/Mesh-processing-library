@@ -37,7 +37,7 @@ void Image::set_zsize(int n) {
 void Image::to_bw() {
   if (zsize() == 1) return;
   assertx(zsize() >= 3);
-  parallel_for_coords({.cycles_per_elem = 10}, dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 100}, dims(), [&](const Vec2<int>& yx) {
     Pixel& pixel = (*this)[yx];
     uint8_t value;
     if (0) {
@@ -65,7 +65,7 @@ void Image::to_bw() {
 void Image::to_color() {
   if (zsize() >= 3) return;
   assertx(zsize() == 1);
-  parallel_for_coords({.cycles_per_elem = 1}, dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 4}, dims(), [&](const Vec2<int>& yx) {
     Pixel& pixel = (*this)[yx];
     fill(pixel.head<3>(), pixel[0]);
   });

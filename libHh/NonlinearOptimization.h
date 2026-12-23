@@ -215,7 +215,7 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
     }
     const double magg2 = dot_blocks(_g, _g);
     // The initial search direction.
-    for_blocks(1, [&](int i0, int i1) { for_intL(i, i0, i1) _p[i] = -_g[i]; });
+    for_blocks(8, [&](int i0, int i1) { for_intL(i, i0, i1) _p[i] = -_g[i]; });
     double gp = -magg2;               // The dot product of _g and _p.
     double alpha = 1. / sqrt(magg2);  // The initial step size.
     // Scale of the initial inverse Hessian; then set from the latest stored pair.

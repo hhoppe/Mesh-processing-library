@@ -74,10 +74,10 @@ class TriangleBvh : noncopyable {
       int index;
     };
     Array<Entry> entries(n);
-    parallel_for({.cycles_per_elem = 10}, range(n),
+    parallel_for({.cycles_per_elem = 5}, range(n),
                  [&](const int i) { entries[i] = {interp(ref_boxes[i][0], ref_boxes[i][1]), i}; });
     for_int(level, _depth) {
-      const uint64_t cycles_per_elem = uint64_t(n >> level) * 20;
+      const uint64_t cycles_per_elem = uint64_t(n >> level) * 30;
       parallel_for({.cycles_per_elem = cycles_per_elem}, range(1 << level), [&](const int j) {
         ArrayView<Entry> subentries = entries.slice(node_begin(level, j), node_begin(level, j + 1));
         const Bbox bbox{subentries | views::transform([](const Entry& entry) { return entry.center; })};
@@ -88,10 +88,10 @@ class TriangleBvh : noncopyable {
       });
     }
     _triangles.init(n);  // A copy of the triangle of each reference, in the order of the leaves.
-    parallel_for({.cycles_per_elem = 20}, range(n),
+    parallel_for({.cycles_per_elem = 60}, range(n),
                  [&](const int i) { _triangles[i] = triangles[ref_triangle[entries[i].index]]; });
     _nodes.init(2 << _depth);
-    parallel_for({.cycles_per_elem = 40}, range(1 << _depth), [&](const int j) {
+    parallel_for({.cycles_per_elem = 130}, range(1 << _depth), [&](const int j) {
       Bbox<float, 3> bbox;
       for_intL(i, node_begin(_depth, j), node_begin(_depth, j + 1)) bbox.union_with(ref_boxes[entries[i].index]);
       _nodes[(1 << _depth) + j] = {to_vector4(bbox[0]), to_vector4(bbox[1])};

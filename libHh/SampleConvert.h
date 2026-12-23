@@ -133,7 +133,7 @@ template <int D, typename T>
 [[nodiscard]] Grid<D, sample_float_t<T>> decode(const Gamma& gamma, CGridView<D, T> grid) {
   Grid<D, sample_float_t<T>> result(grid.dims());
   const Decoder<T> decoder(gamma);
-  parallel_for({.cycles_per_elem = 8}, range(grid.size()),
+  parallel_for({.cycles_per_elem = 16}, range(grid.size()),
                [&](const size_t i) { result.flat(i) = decoder(grid.flat(i)); });
   return result;
 }

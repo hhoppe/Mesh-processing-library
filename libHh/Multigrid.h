@@ -244,7 +244,7 @@ class Multigrid : noncopyable {
       }
       T cval{};
       // Easy inside part [0, dims / 2 - 1]:
-      parallel_for_coords({.cycles_per_elem = uint64_t(product(vrange)) * 2}, dims / 2, [&](const Vec<int, D>& u) {
+      parallel_for_coords({.cycles_per_elem = uint64_t(product(vrange)) * 4}, dims / 2, [&](const Vec<int, D>& u) {
         T v{};
         for (const auto& ut : range(u * 2, u * 2 + vrange)) v += grid[ut];
         ngrid[u] = v * fac;
@@ -277,7 +277,7 @@ class Multigrid : noncopyable {
     if constexpr (k_enable_specializations && D == 2) {
       HH_MULTIGRID_TIMER("_upsample2");
       // Transpose of the box filter: tensor({(1 0), (0 1)}).
-      parallel_for({.cycles_per_elem = uint64_t(ndims[1]) * 1}, range(ndims[0]), [&](const int y) {  //
+      parallel_for({.cycles_per_elem = uint64_t(ndims[1]) * 4}, range(ndims[0]), [&](const int y) {  //
         for_int(x, ndims[1]) ngrid[y, x] = grid[y / 2, x / 2];
       });
     } else {
@@ -379,7 +379,7 @@ class Multigrid : noncopyable {
             // mingw 4096 4096: for_intL: 0.58 sec* for_2dL_interior: 0.64 sec  for_2dL: 0.83 sec
             // win   4096 4096: for_intL: 1.84 sec  for_2dL_interior: 1.19 sec* for_2dL: 1.83 sec
           });
-          const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(nx * size_t{sync_rows} * 10 / nthreads)};
+          const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(nx * size_t{sync_rows} * 20 / nthreads)};
           parallel_for(parallel_options, range(nthreads), [&](const int thread) {
             const int overlap = 0;  // = {1, 2} does not seem to help much over = 0.
             const int y0 = min((thread + 1) * ychunk, ny) - sync_rows, yn = min((thread + 1) * ychunk + overlap, ny);

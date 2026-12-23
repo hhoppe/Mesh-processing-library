@@ -142,13 +142,13 @@ Grid<D, T> crop(CGridView<D, T> grid, const Vec<int, D>& dL, const Vec<int, D>& 
         });
       }
     } else {
-      parallel_for_coords({.cycles_per_elem = 20}, newdims, [&](const Vec<int, D>& u) {
+      parallel_for_coords({.cycles_per_elem = 6}, newdims, [&](const Vec<int, D>& u) {
         newgrid[u] = grid[u + dL];  // OPT:crop; almost as fast as above
       });
     }
   } else {
     // Slower path.
-    parallel_for_coords({.cycles_per_elem = 20}, newdims, [&](const Vec<int, D>& u) {  //
+    parallel_for_coords({.cycles_per_elem = 10}, newdims, [&](const Vec<int, D>& u) {  //
       newgrid[u] = grid.inside(u + dL, extensions, cval);
     });
   }
@@ -230,7 +230,7 @@ template <int D> void convert(CGridView<D, uint8_t> gridu, GridView<D, float> gr
 
 template <int D> void convert(CGridView<D, float> gridf, GridView<D, uint8_t> gridu) {
   assertx(same_size(gridf, gridu));
-  parallel_for({.cycles_per_elem = 1}, range(gridf.size()),
+  parallel_for({.cycles_per_elem = 3}, range(gridf.size()),
                [&](const size_t i) { gridu.flat(i) = clamp_to_uint8(int(gridf.flat(i))); });
 }
 

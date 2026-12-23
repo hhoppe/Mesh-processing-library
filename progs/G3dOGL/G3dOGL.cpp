@@ -1723,7 +1723,7 @@ void mesh_init(GMesh& mesh) {
   if (lsmooth && have_vnors.add(&mesh)) {
     // The vertices are independent (each writes only its own corners and flags), so evaluate them in parallel;
     //  on a mesh of 1.4M faces, this reduced the time from 0.87 s to 0.10 s (Windows, 24 threads).
-    parallel_for({.cycles_per_elem = 2000}, mesh.vertices(), [&](Vertex v) {
+    parallel_for({.cycles_per_elem = 4000}, mesh.vertices(), [&](Vertex v) {
       const Vnors vnors(mesh, v);
       bool uniquenors = true;
       int num = 0;
@@ -3484,7 +3484,7 @@ int fill_flat_vertex_buffer(unsigned vertex_buffer, ArrayView<Vec3<int>> triangl
   const bool has_uvs = uvs.num() > 0;
   const int stride = int(sizeof(Point) + sizeof(Vector) + (has_uvs ? sizeof(Uv) : 0));
   Array<uint8_t> vertices(old_index.num() * stride);
-  parallel_for({.cycles_per_elem = 10}, range(old_index.num()), [&](int i) {
+  parallel_for({.cycles_per_elem = 60}, range(old_index.num()), [&](int i) {
     const int vi = old_index[i];
     uint8_t* const p = vertices.data() + int64_t{i} * stride;
     std::memcpy(p, positions[vi].data(), sizeof(Point));
@@ -3694,7 +3694,7 @@ void PmState::fill_buffers(bool reorder) {
   for (const int f : order) triangles[next[matid_of(f)]++] = wmesh._faces[f].wedges;
   if (flat) {
     Array<Vector> triangle_normals(nf);
-    parallel_for({.cycles_per_elem = 100}, range(nf), [&](int t) {
+    parallel_for({.cycles_per_elem = 30}, range(nf), [&](int t) {
       const Vec3<int>& w = triangles[t];
       triangle_normals[t] = ok_normalized(cross(positions[w[0]], positions[w[1]], positions[w[2]]));
     });
@@ -5343,7 +5343,7 @@ void PlyState::compute_edges() {
   Array<int> edge_start(nv + 1, 0);
   for_int(vi, nv) edge_start[vi + 1] = edge_start[vi] + count[vi];
   edges.init(edge_start[nv]);
-  parallel_for({.cycles_per_elem = 20}, range(nv),
+  parallel_for({.cycles_per_elem = 70}, range(nv),
                [&](int vi) { for_int(k, count[vi]) edges[edge_start[vi] + k] = V(vi, others[start[vi] + k]); });
 }
 

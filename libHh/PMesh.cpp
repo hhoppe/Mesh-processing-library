@@ -1474,7 +1474,7 @@ void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> fa
   constexpr int k_bad_edge = -3;  // Temporary value of _fnei for a non-manifold or inconsistently oriented edge.
   static_assert(k_bad_edge != k_undefined);
   _fnei.init(nf);
-  parallel_for({.cycles_per_elem = 100}, range(nf), [&](const int f) {
+  parallel_for({.cycles_per_elem = 300}, range(nf), [&](const int f) {
     for_int(j, 3) {
       const int c = 3 * f + j, a = hedge_start(c), b = hedge_end(c);
       int nsame = 0;

@@ -1063,7 +1063,7 @@ void do_disassemble(Args& args) {
   string suffix = video.attrib().suffix;
   assertx(suffix != "");
   if (video.attrib().audio.size()) Warning("Duplicating audio");
-  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(video.nframes()) * product(tiledims) * 4};
+  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(video.nframes()) * product(tiledims) * 1000};
   parallel_for_coords(parallel_options, atiles, [&](const Vec2<int>& tyx) {
     Video nvideo(video.nframes(), tiledims);
     nvideo.attrib() = video.attrib();
@@ -1083,7 +1083,7 @@ void do_gridcrop(Args& args) {
   int sx = args.get_int(), sy = args.get_int();
   assertx(sx >= 0 && sx <= video.xsize() && sy >= 0 && sy <= video.ysize());
   Matrix<Video> videos(ny, nx);
-  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(video.nframes()) * sy * sx * 4};
+  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(video.nframes()) * sy * sx * 15};
   parallel_for_coords(parallel_options, videos.dims(), [&](const Vec2<int>& yx) {
     int vl = int((video.xsize() - sx) * float(yx[1]) / (nx - 1) + .5f);
     int vt = int((video.ysize() - sy) * float(yx[0]) / (ny - 1) + .5f);
@@ -1118,7 +1118,7 @@ void do_replace(Args& args) {
 void do_apply_gamma(Args& args) {
   const float gamma = args.get_float();
   const auto transf = Vec<uint8_t, 256>::create([gamma](int uc) { return uint8_from_unit(pow(uc / 255.f, gamma)); });
-  parallel_for({.cycles_per_elem = 10}, range(video.size()), [&](const size_t i) {
+  parallel_for({.cycles_per_elem = 5}, range(video.size()), [&](const size_t i) {
     Pixel& pixel = video.flat(i);
     for_int(z, nz) pixel[z] = transf[pixel[z]];
   });
@@ -1179,7 +1179,7 @@ void verify_loop_parameters() {
     }
   }
   if (1) {
-    parallel_for_coords({.cycles_per_elem = 20}, g_lp.mat_static.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 8}, g_lp.mat_static.dims(), [&](const Vec2<int>& yx) {
       const int staticf = g_lp.mat_static[yx], start = g_lp.mat_start[yx], period = g_lp.mat_period[yx];
       if (video.nframes() && !(period > 0 && start + period <= video.nframes()))
         assertnever(SSHOW(staticf, start, period));
@@ -1323,7 +1323,7 @@ void do_pjcompression() {
   assertx(g_lp.mat_activation.ysize() > 0);
   Image image(g_lp.mat_start.dims());
   image.set_zsize(4);
-  parallel_for_coords({.cycles_per_elem = 30}, g_lp.mat_start.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 15}, g_lp.mat_start.dims(), [&](const Vec2<int>& yx) {
     const int start = g_lp.mat_start[yx], period = g_lp.mat_period[yx], staticf = g_lp.mat_static[yx];
     const float activation = g_lp.mat_activation[yx];
     assertx(start <= 255);
@@ -1505,7 +1505,7 @@ void internal_render_loops(int nnf, bool is_remap, Func func_dtime = NormalDelta
   constexpr bool have_func_dtime = !std::is_same_v<Func, NormalDeltaTime>;
   if (!have_func_dtime && pixel_adapted_trad) {
     compute_temporal_costs();
-    parallel_for_coords({.cycles_per_elem = 20}, video.spatial_dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 2}, video.spatial_dims(), [&](const Vec2<int>& yx) {
       const int period = g_lp.mat_period[yx];
       const bool big_temporal_cost = g_lp.mat_tcost[yx] > 2.f * 3.f * square(10.f);
       int pixtradius = big_temporal_cost ? tradius : 0;  // Temporal crossfading radius.
@@ -1519,7 +1519,7 @@ void internal_render_loops(int nnf, bool is_remap, Func func_dtime = NormalDelta
   Matrix<float> mat_time;
   if (have_func_dtime) mat_time.init(video.spatial_dims(), 0.f);
   for_int(f, nnf) {
-    parallel_for_coords({.cycles_per_elem = 100}, nvideo.spatial_dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 30}, nvideo.spatial_dims(), [&](const Vec2<int>& yx) {
       const int start = g_lp.mat_start[yx], period = g_lp.mat_period[yx];
       if (is_remap && f >= period) {
         nvideo[f][yx] = false ? Pixel::pink() : nvideo[period - 1][yx];
@@ -1635,7 +1635,7 @@ void do_render_harmonize(Args& args) {
   compute_looping_regions();
   do_remap();  // For temporal crossfading.
   Matrix<float> mat_avgdyn(video.spatial_dims(), 0.f);
-  parallel_for_coords({.cycles_per_elem = 30}, video.spatial_dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 90}, video.spatial_dims(), [&](const Vec2<int>& yx) {
     const int start = g_lp.mat_start[yx], period = g_lp.mat_period[yx];
     for_int(ii, period == 1 ? 0 : period) {
       const int fi0 = start + ii + 0;
@@ -2032,7 +2032,7 @@ void do_procedure(Args& args) {
         frame = (Frame::translation(V(-video.xsize() / 2.f, -video.ysize() / 2.f, 0.f)) * Frame::rotation(2, -ang) *
                  Frame::scaling(V(1.f / pixels_per_grid, 1.f / pixels_per_grid, 1.f)));
       }
-      parallel_for_coords({.cycles_per_elem = 50}, video.spatial_dims(), [&](const Vec2<int>& yx) {
+      parallel_for_coords({.cycles_per_elem = 15}, video.spatial_dims(), [&](const Vec2<int>& yx) {
         Point p = Point(float(yx[1]), float(yx[0]), 0.f) * frame;
         // Rather inexact: box-filtering against a non-rotated pixel square.
         const float flx = floor(p[0]);

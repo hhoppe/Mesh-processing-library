@@ -605,7 +605,7 @@ void reproject_from_cmf() {
     return;
   }
   Array<Face> ar_face(pt.co.num());
-  parallel_for({.cycles_per_elem = 1'000}, range(pt.co.num()), [&](const int i) {
+  parallel_for({.cycles_per_elem = 200}, range(pt.co.num()), [&](const int i) {
     Face cf = assertx(pt.cmf[i]);
     Bary bary;
     if (restrictfproject) {
@@ -744,7 +744,7 @@ void remove_layer_outliers(float thickness_factor) {
   const Array<Point> pts_cube{pt.co | views::transform([](const Point& p) { return p * xform; })};
   const PointSpatial spatial(pts_cube, {});
   Array<bool> remove(npts, false);
-  parallel_for({.cycles_per_elem = 30'000}, range(npts), [&](const int i) {
+  parallel_for({.cycles_per_elem = 12'000}, range(npts), [&](const int i) {
     InlinedArray<Vertex, 4> va;
     for (Vertex v : mesh.vertices(assertx(pt.cmf[i]))) va.push(v);
     Vector fnor = cross(mesh.point(va[0]), mesh.point(va[1]), mesh.point(va[2]));
@@ -1045,7 +1045,7 @@ FlatFgfit::FlatFgfit(int niter) : _niter(niter) {
     for_int(i, np) _point_index[next[fi(pt.cmf[i])]++] = i;
   }
   _co.init(np), _cf.init(np), _bary.init(np), _clp.init(np);
-  parallel_for({.cycles_per_elem = 300}, range(np), [&](const int i) {
+  parallel_for({.cycles_per_elem = 150}, range(np), [&](const int i) {
     const int pi = _point_index[i];
     _co[i] = pt.co[pi];
     _cf[i] = fi(pt.cmf[pi]);
@@ -1096,14 +1096,14 @@ void FlatFgfit::project(const Point& p, int& fi, Bary& ret_bary, Point& ret_clp)
 void FlatFgfit::reproject() {
   const int np = _co.num();
   if (restrictfproject) {
-    parallel_for({.cycles_per_elem = 300}, range(np), [&](const int i) {
+    parallel_for({.cycles_per_elem = 50}, range(np), [&](const int i) {
       const auto proj = project_point_triangle(_co[i], triangle(_cf[i]));
       _bary[i] = proj.bary, _clp[i] = proj.clp;
     });
     return;
   }
   _fbox.init(_fv.num());
-  for_blocks(_fv.num(), k_block_size, 30, [&](int f0, int f1) {
+  for_blocks(_fv.num(), k_block_size, 10, [&](int f0, int f1) {
     for_intL(fi, f0, f1) {
       const Vec3<Point> points = triangle(fi);
       Vec3<Vector4> p4;
@@ -1111,8 +1111,7 @@ void FlatFgfit::reproject() {
       _fbox[fi] = {min(min(p4[0], p4[1]), p4[2]), max(max(p4[0], p4[1]), p4[2])};
     }
   });
-  parallel_for({.cycles_per_elem = 1'000}, range(np),
-               [&](const int i) { project(_co[i], _cf[i], _bary[i], _clp[i]); });
+  parallel_for({.cycles_per_elem = 500}, range(np), [&](const int i) { project(_co[i], _cf[i], _bary[i], _clp[i]); });
 }
 
 double FlatFgfit::eval(ArrayView<double> ret_grad) {
@@ -1159,7 +1158,7 @@ double FlatFgfit::eval(ArrayView<double> ret_grad) {
   // The energies of the vertex springs and split vertex springs, and their gradients _vgrad with respect to h.
   double evspr = 0.;
   if (_have_vsprings) {
-    evspr = sum_blocks(nv, k_block_size, 50, [&](int v0, int v1) {
+    evspr = sum_blocks(nv, k_block_size, 25, [&](int v0, int v1) {
       double sum = 0.;
       for_intL(v, v0, v1) {
         Vector s(0.f, 0.f, 0.f);
@@ -1182,7 +1181,7 @@ double FlatFgfit::eval(ArrayView<double> ret_grad) {
   // The energies of the normal springs, and their gradients with respect to the face vertices.
   double enspr = 0.;
   if (nspring) {
-    enspr = sum_blocks(_fv.num(), k_block_size, 50, [&](int f0, int f1) {
+    enspr = sum_blocks(_fv.num(), k_block_size, 25, [&](int f0, int f1) {
       double sum = 0.;
       for_intL(fi, f0, f1) {
         Vec3<Vector>& fgrad = _fgrad[fi];

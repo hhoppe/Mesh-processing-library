@@ -696,7 +696,7 @@ void do_permutecolors() {
 }
 
 void do_randomizeRGB() {
-  parallel_for_coords({.cycles_per_elem = 20}, image.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 4}, image.dims(), [&](const Vec2<int>& yx) {
     const unsigned v =
         unsigned(image[yx][0] * (53 + 113 * 256 + 43 * 65536) + image[yx][1] * (97 + 89 * 256 + 107 * 65536) +
                  image[yx][2] * (11 + 61 * 256 + 47 * 65536)) %
@@ -743,7 +743,7 @@ void do_blur(Args& args) {
     parallel_for_coords({.cycles_per_elem = 6}, image.dims(), [&](const Vec2<int>& yx) {  //
       grid[yx] = Vector4(image[yx]);
     });
-    parallel_for_coords({.cycles_per_elem = 1000}, image.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 400}, image.dims(), [&](const Vec2<int>& yx) {
       Vector4 vec{};
       for_coordsL(twice(-r), twice(r + 1), [&](const Vec2<int>& dyx) {
         vec += ar_gauss[dyx[0] + r] * ar_gauss[dyx[1] + r] * grid.inside(yx + dyx, g_extensions);
@@ -902,7 +902,7 @@ void do_gridcrop(Args& args) {
   int sx = args.get_int(), sy = args.get_int();
   assertx(sx >= 0 && sx <= image.xsize() && sy >= 0 && sy <= image.ysize());
   Matrix<Image> images(V(ny, nx));
-  parallel_for_coords({.cycles_per_elem = uint64_t(sy * sx) * 4}, images.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = uint64_t(sy * sx) * 10}, images.dims(), [&](const Vec2<int>& yx) {
     int vl = int((image.xsize() - sx) * float(yx[1]) / (images.dims()[1] - 1) + .5f);
     const int vt = int((image.ysize() - sy) * float(yx[0]) / (images.dims()[0] - 1) + .5f);
     int vr = image.xsize() - vl - sx;
@@ -943,7 +943,7 @@ void do_tile(Args& args) {
   const Vec2<int> atiles(ny, nx);
   Image timage(image);
   image.init(timage.dims() * atiles);
-  parallel_for_coords({.cycles_per_elem = uint64_t(product(timage.dims())) * 4}, atiles, [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = uint64_t(product(timage.dims())) * 12}, atiles, [&](const Vec2<int>& yx) {
     for (const auto& yxd : range(timage.dims())) image[yx * timage.dims() + yxd] = timage[yxd];
   });
 }
@@ -989,7 +989,7 @@ void do_hue() {
   // choice of the RGB primaries, but are typical). The formula (11*R + 16*G + 5*B) /32 is also popular since it
   // can be efficiently implemented using only integer operations.
   const float gamma = 2.2f;
-  parallel_for_coords({.cycles_per_elem = 50}, image.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 150}, image.dims(), [&](const Vec2<int>& yx) {
     Vec3<float> af;
     for_int(z, 3) af[z] = pow(image[yx][z] + 0.5f, gamma);
     const float gray = dot(af, V(.30f, .59f, .11f));
@@ -1001,7 +1001,7 @@ void do_hue() {
 void do_noalpha() {
   if (image.zsize() == 4) {
     // Assume alpha is an independent channel; RGB not premultiplied by alpha.
-    parallel_for_coords({.cycles_per_elem = 30}, image.dims(), [&](const Vec2<int>& yx) { image[yx][3] = 255; });
+    parallel_for_coords({.cycles_per_elem = 2}, image.dims(), [&](const Vec2<int>& yx) { image[yx][3] = 255; });
   } else if (image.zsize() == 1) {
     parallel_for_coords({.cycles_per_elem = 3}, image.dims(), [&](const Vec2<int>& yx) {
       image[yx][1] = image[yx][0];
@@ -1015,7 +1015,7 @@ void do_noalpha() {
 void do_undoalpha() {
   if (image.zsize() == 4) {
     // Composite any transparent color above current gcolor.  Assume premultiplied alpha.
-    parallel_for_coords({.cycles_per_elem = 30}, image.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 15}, image.dims(), [&](const Vec2<int>& yx) {
       for_int(z, 3) {
         // C_new = C_f * alpha_f + C_b * alpha_b * (1 - alpha_f).
         image[yx][z] = clamp_to_uint8(int(image[yx][z] + (1.f - image[yx][3] / 255.f) * gcolor[z]));
@@ -1046,7 +1046,7 @@ void do_setalpha(Args& args) {
     assertx(image.zsize() == 3);
     image.set_zsize(4);
   }
-  parallel_for_coords({.cycles_per_elem = 1}, image.dims(), [&](const Vec2<int>& yx) { image[yx][3] = uint8_t(av); });
+  parallel_for_coords({.cycles_per_elem = 2}, image.dims(), [&](const Vec2<int>& yx) { image[yx][3] = uint8_t(av); });
 }
 
 void do_getalpha() {
@@ -1853,7 +1853,7 @@ void do_superresolution(Args& args) {
   Image oimage = std::move(image);
   image = resize(oimage, scaled_dims(oimage, twice(fac)), g_options, &gcolor);
   // Now add super-res adaptive sharpening.
-  parallel_for_coords({.cycles_per_elem = 1000}, image.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 3000}, image.dims(), [&](const Vec2<int>& yx) {
     auto fyx = (convert<float>(yx) + .5f) * convert<float>(oimage.dims()) / convert<float>(image.dims()) - .5f;
     // Get regularly magnified pixel.
     Vector4 pixel = to_Vector4_raw(image[yx]);
@@ -1998,7 +1998,7 @@ void do_gdtoroidal() {
     // To create a toroidal image, we compute the sparse change in Laplacian across the periodic boundaries.
     const Vec2<Extension> extensions = twice(Extension::wrap);
     fill(multigrid.rhs(), Vector4(0.f));
-    parallel_for_coords({.cycles_per_elem = 50}, image.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 10}, image.dims(), [&](const Vec2<int>& yx) {
       // (Highly inefficient implementation.)
       Vector4 vrhs{};
       for (auto yxd : {V(-1, 0), V(+1, 0), V(0, -1), V(0, +1)}) {
@@ -2104,7 +2104,7 @@ void do_gdfill() {
   } else {  // Instead solve for color offsets; rhs and residual are sparse.  TODO: Perhaps avoid storing residual.
     fill(multigrid.initial_estimate(), Vector4(0.f));
     multigrid.set_desired_mean(Vector4(0.f));
-    parallel_for_coords({.cycles_per_elem = 100}, image.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 30}, image.dims(), [&](const Vec2<int>& yx) {
       Vector4 vrhs{};
       for (auto yxd : {V(-1, 0), V(+1, 0), V(0, -1), V(0, +1)}) {
         const auto yxn = yx + yxd;
@@ -2375,7 +2375,7 @@ void do_procedure(Args& args) {
     assertx(image.size() && image.xsize() == 4 * image.ysize());
     Image timage(image);
     image.init(twice(timage.ysize()));
-    parallel_for_coords({.cycles_per_elem = 2}, image.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = 8}, image.dims(), [&](const Vec2<int>& yx) {
       image[yx] = timage[yx[0] < timage.ysize() ? yx : image.dims() - 1 - yx + V(0, timage.xsize() / 2)];
     });
 
@@ -2580,7 +2580,7 @@ void do_procedure(Args& args) {
     Matrix<Vec2<int>> mvec(image.dims());
     {  // Compute vectors to the closest pixel in the mask.
       const auto& undefined_dist = mvec.dims();
-      parallel_for_coords({.cycles_per_elem = 8}, image.dims(), [&](const Vec2<int>& yx) {
+      parallel_for_coords({.cycles_per_elem = 16}, image.dims(), [&](const Vec2<int>& yx) {
         mvec[yx] = image[yx][0] >= cost_threshold ? V(0, 0) : undefined_dist;
       });
       euclidean_distance_map(mvec);
@@ -2994,7 +2994,7 @@ inline Vector4 RGB_from_LAB(const Vector4& pv) {
 // Color-space conversion of an image.
 auto LAB_from_RGB(CMatrixView<Vector4> mat_RGB) {
   Matrix<Vector4> mat_LAB(mat_RGB.dims());
-  parallel_for_coords({.cycles_per_elem = 50}, mat_RGB.dims(), [&](const Vec2<int>& yx) {  //
+  parallel_for_coords({.cycles_per_elem = 150}, mat_RGB.dims(), [&](const Vec2<int>& yx) {  //
     mat_LAB[yx] = LAB_from_RGB(mat_RGB[yx]);
   });
   return mat_LAB;
@@ -3003,7 +3003,7 @@ auto LAB_from_RGB(CMatrixView<Vector4> mat_RGB) {
 // Color-space conversion of an image.
 auto RGB_from_LAB(CMatrixView<Vector4> mat_LAB) {
   Matrix<Vector4> mat_RGB(mat_LAB.dims());
-  parallel_for_coords({.cycles_per_elem = 50}, mat_LAB.dims(), [&](const Vec2<int>& yx) {  //
+  parallel_for_coords({.cycles_per_elem = 150}, mat_LAB.dims(), [&](const Vec2<int>& yx) {  //
     mat_RGB[yx] = RGB_from_LAB(mat_LAB[yx]);
   });
   return mat_RGB;
@@ -3011,7 +3011,7 @@ auto RGB_from_LAB(CMatrixView<Vector4> mat_LAB) {
 
 auto convert_image_mat(CMatrixView<Pixel> im) {
   Matrix<Vector4> mat(im.dims());
-  parallel_for_coords({.cycles_per_elem = 5}, im.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = 10}, im.dims(), [&](const Vec2<int>& yx) {
     mat[yx] = to_Vector4_raw(im[yx]);  // Range [0.f, 255.f].
   });
   return mat;
@@ -3042,7 +3042,7 @@ auto downsample_image(CMatrixView<Vector4> mat_F) {
   }
 
   if (0) {  // A slow implementation.
-    parallel_for_coords({.cycles_per_elem = uint64_t(kn * kn) * 10}, mat_C.dims(), [&](const Vec2<int>& yx) {
+    parallel_for_coords({.cycles_per_elem = uint64_t(kn * kn) * 4}, mat_C.dims(), [&](const Vec2<int>& yx) {
       const Vec2<int> yxf0 = yx * 2 - kn / 2 + 1;
       Vector4 sum{};
       for_int(iy, kn) for_int(ix, kn) {
@@ -3085,7 +3085,7 @@ auto upsample_image(CMatrixView<Vector4> mat_C) {
   }
   const auto fkernels = V(Array(fkernel), Array(fkernel | views::reverse));
   // Possible optimization: lift boundary testing outside of loops.
-  parallel_for_coords({.cycles_per_elem = uint64_t(kn * kn) * 10}, mat_F.dims(), [&](const Vec2<int>& yx) {
+  parallel_for_coords({.cycles_per_elem = uint64_t(kn * kn) * 5}, mat_F.dims(), [&](const Vec2<int>& yx) {
     const Vec2<int> yxc = (yx + 1) / 2, yxodd = (yx + 1) - (yxc * 2), yxc0 = yxc - kn / 2;
     Vector4 sum{};
     for_int(iy, kn) for_int(ix, kn) {
@@ -3139,7 +3139,7 @@ TransferResult structure_transfer_zscore(CMatrixView<Vector4> mat_s0, CMatrixVie
     if (use_lab) minsvar = Vector4(square(200.f), square(40.f), square(40.f), square(40.f));
   }
   const bool optimized = true;
-  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(mat_s.xsize() * 2 * window_radius * 20)};
+  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(mat_s.xsize() * 2 * window_radius * 8)};
   parallel_for(parallel_options, range(mat_s.ysize()), [&](const int y) {
     Array<Vector4> fscolsum(mat_s.xsize()), fscolsum2(mat_s.xsize());
     Array<Vector4> fccolsum(mat_c.xsize()), fccolsum2(mat_c.xsize());
@@ -3229,7 +3229,7 @@ TransferResult structure_transfer_rank(CMatrixView<Vector4> mat_s0, CMatrixView<
   if (save_zscore) mat_zscore.init(mat_s.dims());
   assertw(use_lab);
   const int k_num_channels = 3;
-  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(mat_s.xsize()) * square(window_diam) * 10};
+  const ParallelOptions parallel_options{.cycles_per_elem = uint64_t(mat_s.xsize()) * square(window_diam) * 300};
   parallel_for_chunk(parallel_options, range(mat_s.ysize()), get_max_threads(), [&](int, auto subrange) {
     Array<ValueWeight> ar(square(window_diam));
     for_int(ch, k_num_channels) {
@@ -3332,7 +3332,7 @@ void do_pyramid(Args& args) {
     for_intL(l, lc + 1, lf - iskipfinest + 1) {
       Matrix<Vector4> mat_tmp = upsample_image(mat_xfer);
       float alpha = (float(lf) - float(l)) / (float(lf) - float(lc));
-      parallel_for_coords({.cycles_per_elem = 4}, mat_tmp.dims(), [&](const Vec2<int>& yx) {
+      parallel_for_coords({.cycles_per_elem = 8}, mat_tmp.dims(), [&](const Vec2<int>& yx) {
         mat_gaussianf[l][yx] += (mat_tmp[yx] - mat_gaussianf[l][yx]) * alpha;
       });
       if (l < lf - iskipfinest) mat_xfer = mat_tmp;
@@ -3340,14 +3340,14 @@ void do_pyramid(Args& args) {
   } else {  // Clipped Laplacian blending is best
     // Compute the coarse-scale difference image.
     Matrix<Vector4> mat_diff(imagec.dims());
-    parallel_for_coords({.cycles_per_elem = 2}, imagec.dims(), [&](const Vec2<int>& yx) {  //
+    parallel_for_coords({.cycles_per_elem = 4}, imagec.dims(), [&](const Vec2<int>& yx) {  //
       mat_diff[yx] = mat_xfer[yx] - mat_gaussianf[lc][yx];
     });
     HH_TIMER("__upsample_blend");
     for_intL(l, lc + 1, lf - iskipfinest + 1) {
       Matrix<Vector4> mat_tmp = upsample_image(mat_diff);
       float alpha = (float(lf) - float(l)) / (float(lf) - float(lc));
-      parallel_for_coords({.cycles_per_elem = 2}, mat_tmp.dims(), [&](const Vec2<int>& yx) {  //
+      parallel_for_coords({.cycles_per_elem = 8}, mat_tmp.dims(), [&](const Vec2<int>& yx) {  //
         mat_gaussianf[l][yx] += mat_tmp[yx] * alpha;
       });
       if (l < lf - iskipfinest) mat_diff = mat_tmp;

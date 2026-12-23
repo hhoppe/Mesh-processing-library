@@ -301,7 +301,7 @@ void global_neighb_project(const SubMesh& smesh) {
     Warning("Using FORCE_GLOBAL_PROJECT");
     global_all_project(smesh);
   } else {
-    parallel_for({.cycles_per_elem = 1'000}, range(co.num()), [&](const int i) {
+    parallel_for({.cycles_per_elem = 2'000}, range(co.num()), [&](const int i) {
       gdis2[i] = project_point_neighborhood(smesh.mesh(), co[i], gscmf[i], gbary[i], gclp[i], true);
     });
   }

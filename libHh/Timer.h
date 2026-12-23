@@ -36,9 +36,9 @@ namespace hh {
 // It reports effective multithreading factor as a percentage, if detected.
 // Timing data associated with multiple Timers with the same name are accumulated and reported at program end.
 // (This accumulation is not threadsafe; we assume that any timers are created outside multithreading sections.)
-// We find that the computation time of the main thread is not all that useful.  Although in OpenMP, the main
-// thread participates in task work, this is not the case with hh::ThreadPoolIndexedTask, so the ratio
-// process_cpu_time / main_thread_cpu_time is not meaningful.
+// We find that the computation time of the main thread is not all that useful.  Although it participates in the tasks
+// of hh::ThreadPoolIndexedTask, its share of the work varies, so the ratio process_cpu_time / main_thread_cpu_time is
+// not meaningful.
 class Timer : noncopyable {
  public:
   enum class EMode { normal, diagnostic, abbrev, summary, possibly, noprint, always };

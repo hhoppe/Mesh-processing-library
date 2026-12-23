@@ -1096,9 +1096,9 @@ void parse_mesh_material_identifiers() {
   {
     const int num_threads = get_max_threads();
     Array<Array<string>> chunk_unique_strings(num_threads);
-    parallel_for_chunk(ar_faces, num_threads, [&](const int thread_index, auto subrange) {
+    parallel_for_chunk(ar_faces, num_threads, [&](const int chunk_index, auto subrange) {
       Set<string> set_strings;
-      Array<string>& unique_strings2 = chunk_unique_strings[thread_index];
+      Array<string>& unique_strings2 = chunk_unique_strings[chunk_index];
       for (Face f : subrange) {
         assertx(mesh.is_triangle(f));
         if (!mesh.get_string(f)) mesh.set_string(f, "");
@@ -1143,11 +1143,11 @@ void parse_mesh_wedge_identifiers() {
   // This is useful if output of simplification is re-simplified.
   const int num_threads = get_max_threads();
   Array<int> chunk_max_vid(num_threads, 1), chunk_nwidfound(num_threads, 0), chunk_maxwidfound(num_threads, 0);
-  parallel_for_chunk(mesh.vertices(), num_threads, [&](const int thread_index, auto subrange) {
+  parallel_for_chunk(mesh.vertices(), num_threads, [&](const int chunk_index, auto subrange) {
     string str;
-    int& max_vid = chunk_max_vid[thread_index];
-    int& nwidfound = chunk_nwidfound[thread_index];
-    int& maxwidfound = chunk_maxwidfound[thread_index];
+    int& max_vid = chunk_max_vid[chunk_index];
+    int& nwidfound = chunk_nwidfound[chunk_index];
+    int& maxwidfound = chunk_maxwidfound[chunk_index];
     for (Vertex v : subrange) {
       max_vid = max(max_vid, mesh.vertex_id(v));
       for (Corner c : mesh.corners(v)) {
@@ -1170,9 +1170,9 @@ void parse_mesh_wedge_identifiers() {
   // placeholders, and the chunk arrays are then appended to gwinfo in order.  The resulting numbering is
   // deterministic and identical to that of a sequential traversal, for any number of threads.
   Array<Array<WedgeInfo>> chunk_new_wi(num_threads);
-  parallel_for_chunk(mesh.vertices(), num_threads, [&](const int thread_index, auto subrange) {
+  parallel_for_chunk(mesh.vertices(), num_threads, [&](const int chunk_index, auto subrange) {
     string str;
-    Array<WedgeInfo>& new_wi = chunk_new_wi[thread_index];
+    Array<WedgeInfo>& new_wi = chunk_new_wi[chunk_index];
     for (Vertex v : subrange) {
       // Vnors will get normals from vertex and corner strings if present.
       // Remove normals which are explicitly zero.
@@ -1248,9 +1248,9 @@ void parse_mesh_wedge_identifiers() {
   // same chunks as the first one (same range and num_threads), and its reads of gwinfo in c_winfo() must not
   // overlap with the resizing of gwinfo above.
   Array<int> chunk_nccolors(num_threads, 0);
-  parallel_for_chunk(mesh.vertices(), num_threads, [&](const int thread_index, auto subrange) {
-    const int first_new_wid = chunk_first_new_wid[thread_index];
-    int& nccolors = chunk_nccolors[thread_index];
+  parallel_for_chunk(mesh.vertices(), num_threads, [&](const int chunk_index, auto subrange) {
+    const int first_new_wid = chunk_first_new_wid[chunk_index];
+    int& nccolors = chunk_nccolors[chunk_index];
     for (Vertex v : subrange) {
       for (Corner c : mesh.corners(v)) {
         int& wid = c_wedge_id(c);

@@ -77,9 +77,9 @@ int main() {
       for (const int num_chunks : {1, 2, 3, 5, 16}) {
         const auto r = range(n);
         Array<Vec2<int>> chunks(num_chunks, V(-1, -1));
-        parallel_for_chunk(r, num_chunks, [&](const int thread_index, auto subrange) {
-          assertx(chunks[thread_index] == V(-1, -1));
-          chunks[thread_index] = V(int(subrange.begin() - r.begin()), int(subrange.end() - r.begin()));
+        parallel_for_chunk(r, num_chunks, [&](const int chunk_index, auto subrange) {
+          assertx(chunks[chunk_index] == V(-1, -1));
+          chunks[chunk_index] = V(int(subrange.begin() - r.begin()), int(subrange.end() - r.begin()));
         });
         if (n == 0) {
           // An empty range is processed sequentially as a single empty chunk.
@@ -101,9 +101,9 @@ int main() {
     // A loop estimated to be cheap is run sequentially as a single chunk in the calling thread.
     const std::thread::id main_id = std::this_thread::get_id();
     int num_calls = 0;
-    parallel_for_chunk({.cycles_per_elem = 1}, range(1000), 4, [&](const int thread_index, auto subrange) {
+    parallel_for_chunk({.cycles_per_elem = 1}, range(1000), 4, [&](const int chunk_index, auto subrange) {
       num_calls++;
-      assertx(thread_index == 0 && ranges::distance(subrange) == 1000);
+      assertx(chunk_index == 0 && ranges::distance(subrange) == 1000);
       assertx(std::this_thread::get_id() == main_id);
     });
     assertx(num_calls == 1);
@@ -116,10 +116,9 @@ int main() {
     parallel_for(list, [&](int& e) { e *= 2; });
     SHOW(sum(list));
     Array<int> sums(3, 0);
-    parallel_for_chunk(list, 3,
-                       [&](const int thread_index, auto subrange) { sums[thread_index] = sum<int>(subrange); });
+    parallel_for_chunk(list, 3, [&](const int chunk_index, auto subrange) { sums[chunk_index] = sum<int>(subrange); });
     SHOW(sums);
-    // The overload without thread_index uses get_max_threads() chunks.
+    // The overload without chunk_index uses get_max_threads() chunks.
     std::atomic<int> total{0};
     parallel_for_chunk(list, [&](auto subrange) { total += sum<int>(subrange); });
     assertx(total == 9900);
@@ -136,5 +135,28 @@ int main() {
       });
     });
     assertx(count == 64 * 64);
+  }
+  {
+    // Many short loops in succession, some with fewer tasks than threads; a worker that wakes up late must not execute
+    // a task of the next loop.
+    for_int(iter, 5000) {
+      const int num_chunks = 2 + iter % 30;
+      Array<int> visits(num_chunks, 0);  // Not atomic, so that ThreadSanitizer detects missing synchronization.
+      parallel_for_chunk(range(num_chunks), num_chunks, [&](const int chunk_index, auto) { visits[chunk_index]++; });
+      assertx(ranges::all_of(visits, [](int visit) { return visit == 1; }));
+    }
+  }
+  {
+    // Concurrent loops from two threads; at any time, at most one of them uses the thread pool.
+    const auto run_loops = [] {
+      for_int(iter, 2000) {
+        Array<int> visits(100, 0);
+        parallel_for(visits, [](int& visit) { visit++; });
+        assertx(ranges::all_of(visits, [](int visit) { return visit == 1; }));
+      }
+    };
+    std::thread thread(run_loops);
+    run_loops();
+    thread.join();
   }
 }

@@ -541,16 +541,13 @@ Grid<D, T> Resizer<D>::evaluate_rows(CGridView<D, T> grid, int d, const Dim& rd,
     ngrid[u] = v;
   };
   // TODO: Use 2D tiling approach so that both grid and mat_weights fit in cache for wide grids.
-  if (ngrid.size() * 20 < k_parallel_thresh) {
-    for_coords(ndims, func);
-  } else {
-    // Timing test using:
-    // Filterimage ~/data/image/lake.png -tile 10 10 -scaleu 2 | vv
-    // Filterimage ~/data/image/lake.png -tile 4 4 -info $(printf -- '-scaleu 2 -scaleu .5 %.0s' {1..10}) | vv
-    for_coordsL(ntimes<D>(0).with(d, 0), ndims.with(d, rd.ioutmin), func);
-    parallel_for_coordsL(ntimes<D>(0).with(d, rd.ioutmin), ndims.with(d, rd.ioutmax), func_interior);
-    for_coordsL(ntimes<D>(0).with(d, rd.ioutmax), ndims.with(d, nx), func);
-  }
+  // Timing test using:
+  // Filterimage ~/data/image/lake.png -tile 10 10 -scaleu 2 | vv
+  // Filterimage ~/data/image/lake.png -tile 4 4 -info $(printf -- '-scaleu 2 -scaleu .5 %.0s' {1..10}) | vv
+  for_coordsL(ntimes<D>(0), ndims.with(d, rd.ioutmin), func);
+  parallel_for_coordsL({.cycles_per_elem = 20}, ntimes<D>(0).with(d, rd.ioutmin), ndims.with(d, rd.ioutmax),
+                       func_interior);
+  for_coordsL(ntimes<D>(0).with(d, rd.ioutmax), ndims, func);
   return ngrid;
 }
 

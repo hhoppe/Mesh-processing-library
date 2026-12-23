@@ -301,12 +301,12 @@ Grid<D, Pixel> convolve_d(CGridView<D, Pixel> grid, int d, CArrayView<float> ker
     // Timing test using:
     // Filterimage ~/data/image/lake.png -tile 10 10 -info -blur 1 -info | vv
     // Filterimage ~/data/image/lake.png -tile 2 2 -info $(printf -- '-blur 1 %.0s' {1..10}) -info | vv
-    for_coordsL(ntimes<D>(0).with(d, 0), dims.with(d, ioutmin), func);
+    for_coordsL(ntimes<D>(0), dims.with(d, ioutmin), func);
     if (!parallel || ngrid.size() * nk * 5 < k_parallel_thresh)
       for_coordsL(ntimes<D>(0).with(d, ioutmin), dims.with(d, ioutmax), func_interior);
     else
       parallel_for_coordsL(ntimes<D>(0).with(d, ioutmin), dims.with(d, ioutmax), func_interior);
-    for_coordsL(ntimes<D>(0).with(d, ioutmax), dims.with(d, nx), func);
+    for_coordsL(ntimes<D>(0).with(d, ioutmax), dims, func);
   }
   return ngrid;
 }

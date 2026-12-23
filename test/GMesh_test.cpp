@@ -4,6 +4,7 @@
 #include <sstream>  // std::istringstream, std::ostringstream
 
 #include "libHh/FileIO.h"
+#include "libHh/Map.h"
 #include "libHh/StringOp.h"  // replace_all()
 using namespace hh;
 
@@ -236,6 +237,68 @@ void test_operations() {
   }
 }
 
+void test_collapse_saving_attribs() {
+  // A 4x3 grid of vertices, with a seam at x == 2: the faces to its right have uv coordinates in another chart.
+  const auto make_mesh = [] {
+    GMesh mesh;
+    string str;
+    const auto uv_string = [&](int x, int y, bool right) {
+      return csform_vec(str, Vec2<float>(float(x + right * 10), float(y)));
+    };
+    const auto id = [](int x, int y) { return 1 + x + y * 4; };
+    for_int(y, 3) for_int(x, 4) mesh.set_point(mesh.create_vertex_private(id(x, y)), Point(float(x), float(y), 0.f));
+    for_int(y, 2) for_int(x, 3) {
+      const auto v = [&](int dx, int dy) { return mesh.id_vertex(id(x + dx, y + dy)); };
+      mesh.create_face(V(v(0, 0), v(1, 0), v(1, 1)));
+      mesh.create_face(V(v(0, 0), v(1, 1), v(0, 1)));
+    }
+    for (Vertex v : mesh.ordered_vertices()) {
+      const Point p = mesh.point(v);
+      const int x = int(p[0]), y = int(p[1]);
+      if (x != 2) {
+        mesh.update_string(v, "uv", uv_string(x, y, x > 2));
+        continue;
+      }
+      for (Corner c : mesh.corners(v)) {
+        const Vec3<Point> triangle = mesh.triangle_points(mesh.corner_face(c));
+        mesh.update_string(c, "uv", uv_string(x, y, mean(triangle)[0] > 2.f));
+      }
+    }
+    return mesh;
+  };
+  const auto face_uvs = [](const GMesh& mesh) {
+    Map<int, Array<string>> result;
+    string str;
+    for (Face f : mesh.faces()) {
+      Array<string> uvs;
+      for (Corner c : mesh.corners(f)) uvs.push(assertx(mesh.corner_key(str, c, "uv")));
+      sort(uvs);
+      result.enter(mesh.face_id(f), std::move(uvs));
+    }
+    return result;
+  };
+  // Collapse the edge between vertex 6 (which has a unique uv) and vertex 7 (on the seam), keeping either one.
+  for (const int id_kept : {6, 7}) {
+    GMesh mesh = make_mesh();
+    const auto uvs0 = face_uvs(mesh);
+    const Edge e = mesh.edge(mesh.id_vertex(6), mesh.id_vertex(7));
+    mesh.collapse_edge_vertex_saving_attribs(e, mesh.id_vertex(id_kept));
+    mesh.ok();
+    const auto uvs1 = face_uvs(mesh);
+    int num_changed = 0;
+    for (const auto& [fid, uvs] : uvs1) num_changed += uvs != uvs0.get(fid);
+    SHOW(id_kept, uvs0.num(), uvs1.num(), num_changed);
+  }
+  {
+    // Away from the seam, the remaining vertex keeps its unique uv.
+    GMesh mesh = make_mesh();
+    mesh.collapse_edge_vertex_saving_attribs(mesh.edge(mesh.id_vertex(5), mesh.id_vertex(6)), mesh.id_vertex(5));
+    mesh.ok();
+    SHOW(mesh.get_string(mesh.id_vertex(5)));
+    for (Corner c : mesh.corners(mesh.id_vertex(5))) assertx(!mesh.get_string(c));
+  }
+}
+
 void test_more_operations() {
   {
     // Swapping an edge between faces with different strings drops those strings.
@@ -373,6 +436,7 @@ int main() {
   test_geometry();
   test_strings();
   test_operations();
+  test_collapse_saving_attribs();
   test_more_operations();
   test_obj();
 }

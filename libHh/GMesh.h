@@ -62,6 +62,8 @@ class GMesh : public Mesh {
   void destroy_face(Face f) override;
   // Do appropriate actions with geometry, eflag_sharp, and face strings.
   void collapse_edge_vertex(Edge e, Vertex vs) override;  // Vertex vs is kept.
+  // Also, if the "normal" (or "uv") varies among the corners of either vertex, each remaining face keeps its value,
+  // so that it does not get the value of another chart; else, the vertex keeps the value of vs.
   void collapse_edge_vertex_saving_attribs(Edge e, Vertex vs);
   void collapse_edge(Edge e) override;
   Vertex split_edge(Edge e, int id = 0) override;

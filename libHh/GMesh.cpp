@@ -1622,34 +1622,30 @@ void GMesh::collapse_edge_vertex(Edge e, Vertex vs) {
 
 void GMesh::collapse_edge_vertex_saving_attribs(Edge e, Vertex vs) {
   Vertex v2 = opp_vertex(vs, e);
-  string str;
-  const bool v_has_corner_normals =
-      ranges::any_of(corners(vs), [&](Corner c) { return GMesh::string_has_key(get_string(c), "normal"); });
-  const bool v_has_corner_uvs =
-      ranges::any_of(corners(vs), [&](Corner c) { return GMesh::string_has_key(get_string(c), "uv"); });
-  Map<Face, string> face_normal;
-  Map<Face, string> face_uv;
-  if (v_has_corner_normals)
-    for (Corner c : corners(v2))
-      if (Face f = corner_face(c); f != face1(e) && f != face2(e))
-        if (const char* s = corner_key(str, c, "normal")) face_normal.enter(f, s);
-  if (v_has_corner_uvs)
-    for (Corner c : corners(v2))
-      if (Face f = corner_face(c); f != face1(e) && f != face2(e))
-        if (const char* s = corner_key(str, c, "uv")) face_uv.enter(f, s);
+  const Face f1 = face1(e), f2 = face2(e);
+  // Returns the attribute value at the corner of each remaining face, or nothing if both vertices have unique values.
+  const auto gather_corner_values = [&](const char* key) {
+    Map<Face, string> values;
+    const auto has_key = [&](Corner c) { return GMesh::string_has_key(get_string(c), key); };
+    if (!ranges::any_of(corners(vs), has_key) && !ranges::any_of(corners(v2), has_key)) return values;
+    string str;
+    for (Vertex v : {vs, v2})
+      for (Corner c : corners(v))
+        if (Face f = corner_face(c); f != f1 && f != f2)
+          if (const char* s = corner_key(str, c, key)) values.enter(f, s);
+    return values;
+  };
+  const Map<Face, string> normals = gather_corner_values("normal"), uvs = gather_corner_values("uv");
   collapse_edge_vertex(e, vs);  // Vertex v2 is destroyed.
-  if (v_has_corner_normals) {
-    for (Corner c : corners(vs))
-      if (const string* s = face_normal.find_ptr(corner_face(c))) update_string(c, "normal", s->c_str());
-  } else {
-    for (Corner c : corners(vs)) update_string(c, "normal", nullptr);
-  }
-  if (v_has_corner_uvs) {
-    for (Corner c : corners(vs))
-      if (const string* s = face_uv.find_ptr(corner_face(c))) update_string(c, "uv", s->c_str());
-  } else {
-    for (Corner c : corners(vs)) update_string(c, "uv", nullptr);
-  }
+  const auto restore_corner_values = [&](const char* key, const Map<Face, string>& values) {
+    if (!values.empty()) update_string(vs, key, nullptr);
+    for (Corner c : corners(vs)) {
+      const string* s = values.find_ptr(corner_face(c));
+      update_string(c, key, s ? s->c_str() : nullptr);
+    }
+  };
+  restore_corner_values("normal", normals);
+  restore_corner_values("uv", uvs);
 }
 
 void GMesh::collapse_edge(Edge e) { collapse_edge_vertex(e, vertex1(e)); }

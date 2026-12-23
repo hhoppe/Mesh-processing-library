@@ -144,6 +144,9 @@ Face 11  5 2 7
 Face 12  2 3 7
 Face 13  3 5 7
 MVertex 7  1.3333334 0.6666667 0
+id_kept=6 uvs0.num()=12 uvs1.num()=10 num_changed=0
+id_kept=7 uvs0.num()=12 uvs1.num()=10 num_changed=0
+mesh.get_string(mesh.id_vertex(5)) = uv=(0 1)
 f=Face{6}=[5 2 4] mesh0.get_string(f)=<nullptr>
 f=Face{5}=[3 4 2] mesh0.get_string(f)=<nullptr>
 fn=Face{5}=[5 3 4 1] mesh.get_string(fn)=mat=2

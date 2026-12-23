@@ -2730,13 +2730,18 @@ int ii_for_attribute_safe_edge_collapse(Edge e) {
   return v1_is_movable && v2_is_movable ? 1 : v1_is_movable ? 0 : v2_is_movable ? 2 : -1;
 }
 
+// Returns where do_reduce() places the vertex resulting from the collapse of edge e: 2 to keep v1, 0 to keep v2, 1 for
+// the midpoint, or -1 if the collapse is not attribute-safe.
+int ii_for_reduce(Edge e) {
+  if (attribute_safe_reduce) return ii_for_attribute_safe_edge_collapse(e);
+  const bool isb1 = mesh.is_boundary(mesh.vertex1(e)), isb2 = mesh.is_boundary(mesh.vertex2(e));
+  return isb1 && !isb2 ? 2 : isb2 && !isb1 ? 0 : 1;
+}
+
 float reduce_criterion(Edge e) {
   if (!mesh.nice_edge_collapse(e)) return BIGFLOAT;
-  int ii = 1;
-  if (attribute_safe_reduce) {
-    ii = ii_for_attribute_safe_edge_collapse(e);
-    if (ii < 0) return BIGFLOAT;
-  }
+  const int ii = ii_for_reduce(e);
+  if (ii < 0) return BIGFLOAT;
   switch (reducecrit) {
     case EReduceCriterion::length: return mesh.length(e);
     case EReduceCriterion::inscribed: return collapse_edge_inscribed_criterion(mesh, e, ii);
@@ -2821,14 +2826,8 @@ void do_reduce() {
       if (mesh.num_faces() <= nfaces) break;
       // The criterion is unchanged since the evaluation, as no vertex of the neighborhood of e has changed.
       v1 = mesh.vertex1(e), v2 = mesh.vertex2(e);
-      int ii;  // {2: keep_v1, 0: keep_v2, 1: midpoint_is_ok, -1: collapse_is_not_attribute_safe}.
-      if (attribute_safe_reduce) {
-        ii = ii_for_attribute_safe_edge_collapse(e);
-        assertx(ii >= 0);
-      } else {
-        const bool isb1 = mesh.is_boundary(v1), isb2 = mesh.is_boundary(v2);
-        ii = isb1 && !isb2 ? 2 : isb2 && !isb1 ? 0 : 1;
-      }
+      const int ii = ii_for_reduce(e);  // As in reduce_criterion().
+      assertx(ii >= 0);
       // All edges with an endpoint adjacent to v1 or v2 are re-evaluated after the sweep.
       for (Vertex v : {v1, v2}) {
         mark_dirty(v);

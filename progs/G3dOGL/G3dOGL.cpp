@@ -5343,8 +5343,9 @@ void PlyState::compute_edges() {
   Array<int> edge_start(nv + 1, 0);
   for_int(vi, nv) edge_start[vi + 1] = edge_start[vi] + count[vi];
   edges.init(edge_start[nv]);
-  parallel_for({.cycles_per_elem = 70}, range(nv),
-               [&](int vi) { for_int(k, count[vi]) edges[edge_start[vi] + k] = V(vi, others[start[vi] + k]); });
+  parallel_for({.cycles_per_elem = 70}, range(nv), [&](int vi) {  //
+    for_int(k, count[vi]) edges[edge_start[vi] + k] = V(vi, others[start[vi] + k]);
+  });
 }
 
 // Find the edges with a single adjacent face (by the PLY vertices of that face).  The vertices are compared as mesh

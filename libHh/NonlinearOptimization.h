@@ -126,8 +126,9 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   [[nodiscard]] int num_blocks() const { return (_n + k_block_size - 1) / k_block_size; }
   // Evaluates func(i0, i1) over the blocks [i0, i1) in parallel, given the cycles per element.
   template <typename Func> void for_blocks(uint64_t cycles_per_elem, const Func& func) const {
-    parallel_for({.cycles_per_elem = cycles_per_elem * k_block_size}, range(num_blocks()),
-                 [&](const int b) { func(b * k_block_size, min(_n, (b + 1) * k_block_size)); });
+    parallel_for({.cycles_per_elem = cycles_per_elem * k_block_size}, range(num_blocks()), [&](const int b) {  //
+      func(b * k_block_size, min(_n, (b + 1) * k_block_size));
+    });
   }
   // Returns the sum over the blocks of func(i0, i1), accumulated in the order of the blocks.
   template <typename Func> [[nodiscard]] double sum_blocks(uint64_t cycles_per_elem, const Func& func) const {

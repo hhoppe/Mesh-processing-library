@@ -644,8 +644,9 @@ class Multigrid : noncopyable {
       // VS2012: does not inline lambda in any case; all similar; first choice is slightly better.
       // gcc4.8.1: always produces good code (even creating func_interior() automatically).
       if (1)
-        parallel_for({.cycles_per_elem = uint64_t(nx) * 10}, range(ny),
-                     [&](const int y) { for_int(x, nx) func(y, x); });
+        parallel_for({.cycles_per_elem = uint64_t(nx) * 10}, range(ny), [&](const int y) {  //
+          for_int(x, nx) func(y, x);
+        });
       if (0) parallel_for_2dL(0, ny, 0, nx, func);
       if (0) parallel_for_2dL_interior(0, ny, 0, nx, func, func_interior);
     } else {

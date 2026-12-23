@@ -806,8 +806,10 @@ void resize_slices_to(CGridView<D, T> grid, const ResizeOptions<D - 1>& options,
   const bool parallelize_slices =
       nslices >= num_threads && slice_size * sizeof(sample_float_t<T>) * num_threads <= max_temporary_bytes;
   const uint64_t cycles_per_sample = 100;  // Approximate; measured as 60-180 for kernels from "box" to "cardinal3".
-  parallel_for({.cycles_per_elem = parallelize_slices ? slice_size * cycles_per_sample : 0}, range(nslices),
-               [&](const int i) { resizer.apply_to(grid[i], cval, out[i]); });
+  const uint64_t cycles_per_elem = parallelize_slices ? slice_size * cycles_per_sample : 0;
+  parallel_for({.cycles_per_elem = cycles_per_elem}, range(nslices), [&](const int i) {  //
+    resizer.apply_to(grid[i], cval, out[i]);
+  });
 }
 
 template <int D, typename T>

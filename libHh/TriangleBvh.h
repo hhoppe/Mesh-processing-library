@@ -43,8 +43,9 @@ class TriangleBvh : noncopyable {
     // sliver oblique to the axes) is entered as several pieces, each with the box of its part within a slab, so that
     // its boxes do not overlap those of many other triangles ("early split clipping", Ernst and Greiner, 2007).
     Array<int> first_ref(triangles.num() + 1);
-    parallel_for({.cycles_per_elem = 60}, range(triangles.num()),
-                 [&](const int i) { first_ref[i + 1] = num_pieces(triangles[i].points); });
+    parallel_for({.cycles_per_elem = 60}, range(triangles.num()), [&](const int i) {  //
+      first_ref[i + 1] = num_pieces(triangles[i].points);
+    });
     first_ref[0] = 0;
     for_int(i, triangles.num()) first_ref[i + 1] += first_ref[i];
     _num = first_ref.last();
@@ -74,8 +75,9 @@ class TriangleBvh : noncopyable {
       int index;
     };
     Array<Entry> entries(n);
-    parallel_for({.cycles_per_elem = 5}, range(n),
-                 [&](const int i) { entries[i] = {interp(ref_boxes[i][0], ref_boxes[i][1]), i}; });
+    parallel_for({.cycles_per_elem = 5}, range(n), [&](const int i) {  //
+      entries[i] = {interp(ref_boxes[i][0], ref_boxes[i][1]), i};
+    });
     for_int(level, _depth) {
       const uint64_t cycles_per_elem = uint64_t(n >> level) * 30;
       parallel_for({.cycles_per_elem = cycles_per_elem}, range(1 << level), [&](const int j) {
@@ -88,8 +90,9 @@ class TriangleBvh : noncopyable {
       });
     }
     _triangles.init(n);  // A copy of the triangle of each reference, in the order of the leaves.
-    parallel_for({.cycles_per_elem = 60}, range(n),
-                 [&](const int i) { _triangles[i] = triangles[ref_triangle[entries[i].index]]; });
+    parallel_for({.cycles_per_elem = 60}, range(n), [&](const int i) {  //
+      _triangles[i] = triangles[ref_triangle[entries[i].index]];
+    });
     _nodes.init(2 << _depth);
     parallel_for({.cycles_per_elem = 130}, range(1 << _depth), [&](const int j) {
       Bbox<float, 3> bbox;
@@ -258,8 +261,9 @@ class TriangleBvh : noncopyable {
   [[nodiscard]] static Array<Triangle> triangles_of_mesh(const GMesh& mesh) {
     const Array<Face> faces(mesh.faces());
     Array<Triangle> triangles(faces.num());
-    parallel_for({.cycles_per_elem = 100}, range(faces.num()),
-                 [&](const int i) { triangles[i] = {mesh.triangle_points(faces[i]), faces[i]}; });
+    parallel_for({.cycles_per_elem = 100}, range(faces.num()), [&](const int i) {  //
+      triangles[i] = {mesh.triangle_points(faces[i]), faces[i]};
+    });
     return triangles;
   }
   [[nodiscard]] static Vector4 to_vector4(const Point& p) { return Vector4(p[0], p[1], p[2], 0.f); }

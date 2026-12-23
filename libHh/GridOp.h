@@ -211,27 +211,31 @@ template <int D, typename T> CGridView<D + 1, T> raise_grid_rank(CGridView<D, T>
 template <int D> void convert(CGridView<D, Pixel> gridu, GridView<D, Vector4> gridf) {
   HH_GRIDOP_TIMER("__convert1");
   assertx(same_size(gridu, gridf));
-  parallel_for({.cycles_per_elem = 4}, range(gridu.size()),
-               [&](const size_t i) { gridf.flat(i) = Vector4(gridu.flat(i)); });
+  parallel_for({.cycles_per_elem = 4}, range(gridu.size()), [&](const size_t i) {  //
+    gridf.flat(i) = Vector4(gridu.flat(i));
+  });
 }
 
 template <int D> void convert(CGridView<D, Vector4> gridf, GridView<D, Pixel> gridu) {
   HH_GRIDOP_TIMER("__convert2");
   assertx(same_size(gridf, gridu));
-  parallel_for({.cycles_per_elem = 4}, range(gridf.size()),
-               [&](const size_t i) { gridu.flat(i) = gridf.flat(i).pixel(); });
+  parallel_for({.cycles_per_elem = 4}, range(gridf.size()), [&](const size_t i) {  //
+    gridu.flat(i) = gridf.flat(i).pixel();
+  });
 }
 
 template <int D> void convert(CGridView<D, uint8_t> gridu, GridView<D, float> gridf) {
   assertx(same_size(gridu, gridf));
-  parallel_for({.cycles_per_elem = 1}, range(gridu.size()),
-               [&](const size_t i) { gridf.flat(i) = float(gridu.flat(i)); });
+  parallel_for({.cycles_per_elem = 1}, range(gridu.size()), [&](const size_t i) {  //
+    gridf.flat(i) = float(gridu.flat(i));
+  });
 }
 
 template <int D> void convert(CGridView<D, float> gridf, GridView<D, uint8_t> gridu) {
   assertx(same_size(gridf, gridu));
-  parallel_for({.cycles_per_elem = 3}, range(gridf.size()),
-               [&](const size_t i) { gridu.flat(i) = clamp_to_uint8(int(gridf.flat(i))); });
+  parallel_for({.cycles_per_elem = 3}, range(gridf.size()), [&](const size_t i) {  //
+    gridu.flat(i) = clamp_to_uint8(int(gridf.flat(i)));
+  });
 }
 
 template <int D> void convert(CGridView<D, Vec2<uint8_t>> gridu, GridView<D, Vector4> gridf) {

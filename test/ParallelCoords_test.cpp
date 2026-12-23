@@ -91,8 +91,9 @@ template <int D> void test_parallel_coords(const Vec<int, D>& uL, const Vec<int,
   const Vec<int, D> dims = uU;
   for (const uint64_t cycles_per_elem : {uint64_t{1}, uint64_t{200}, k_parallel_thresh}) {
     Counts counts(product(dims));
-    parallel_for_coordsL(ParallelOptions{.cycles_per_elem = cycles_per_elem}, uL, uU,
-                         [&](const Vec<int, D>& u) { counts.add(ravel_index(dims, u)); });
+    parallel_for_coordsL(ParallelOptions{.cycles_per_elem = cycles_per_elem}, uL, uU, [&](const Vec<int, D>& u) {  //
+      counts.add(ravel_index(dims, u));
+    });
     for (const Vec<int, D>& u : range(dims)) assertx(counts[ravel_index(dims, u)] == (u.in_range(uL, uU) ? 1 : 0));
   }
 }

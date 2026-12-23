@@ -894,8 +894,9 @@ void do_gfit(Args& args) {
 // Calls func(i0, i1) in parallel for the blocks [i0, i1) of size block_size that partition [0, n).
 template <typename Func> void for_blocks(int n, int block_size, uint64_t cycles_per_elem, const Func& func) {
   const int num_blocks = (n + block_size - 1) / block_size;
-  parallel_for({.cycles_per_elem = cycles_per_elem * block_size}, range(num_blocks),
-               [&](const int b) { func(b * block_size, min(n, (b + 1) * block_size)); });
+  parallel_for({.cycles_per_elem = cycles_per_elem * block_size}, range(num_blocks), [&](const int b) {  //
+    func(b * block_size, min(n, (b + 1) * block_size));
+  });
 }
 
 // Returns the sum over those blocks of func(i0, i1), accumulated in the order of the blocks, so that it does not

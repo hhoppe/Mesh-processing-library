@@ -8,7 +8,9 @@ name: Demos
 
 on:
   schedule:
-    - cron: '0 9 * * *'  # Daily at 09:00 UTC.
+    # GitHub often starts a scheduled run 5 to 11 hours late.  This early time avoids the US working day, during which
+    # the macOS job is more likely to be cancelled because GitHub has no macOS machine available.
+    - cron: '0 4 * * *'  # Daily at 04:00 UTC (8 PM PST).
   workflow_dispatch:
 
 permissions:

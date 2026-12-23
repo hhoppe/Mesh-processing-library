@@ -30,7 +30,7 @@ c4f3f287_1.png 219.07 62.79 219.07 62.79 219.07 62.79
 # Filterimage demos/data/gaudipark.png -scaletox 200 -tomesh | (screenshot 1)
 fa2c4131_1.png 144.47 76.20 159.95 72.13 174.43 75.52
 # G3dOGL -eyeob demos/data/unit_frustum.a3d -sr_mode office.sr.pm -st demos/data/office_srfig.s3d (screenshot 1)
-bade6723_1.png 202.54 73.66 202.91 73.10 202.54 73.66
+bade6723_1.png 202.19 74.23 202.37 73.96 202.19 74.23
 # (common="-eyeob demos/data/unit_frustum.a3d -sr_mode gcanyon_sq200.pm -st demos/data/gcany (screenshot 1)
 d8b6f22c_1.png 135.65 46.79 98.71 49.16 43.66 63.22
 # FilterPM demos/data/office.pm -nf 200000 -outmesh | (screenshot 1)

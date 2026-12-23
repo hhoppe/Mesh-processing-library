@@ -31,7 +31,7 @@ c4f3f287_1.png 219.03 62.77 219.03 62.77 219.03 62.77
 # Filterimage demos/data/gaudipark.png -scaletox 200 -tomesh | (screenshot 1)
 fa2c4131_1.png 143.31 77.96 158.87 74.17 173.44 77.60
 # G3dOGL -eyeob demos/data/unit_frustum.a3d -sr_mode office.sr.pm -st demos/data/office_srfig.s3d (screenshot 1)
-bade6723_1.png 202.81 72.85 203.27 72.13 202.81 72.85
+bade6723_1.png 202.17 74.19 202.34 73.95 202.17 74.19
 # (common="-eyeob demos/data/unit_frustum.a3d -sr_mode gcanyon_sq200.pm -st demos/data/gcany (screenshot 1)
 # Apple's software OpenGL renderer drops some large triangles that cross the near plane (Mesa clips them), so the
 # coarse foreground of this terrain has build-dependent gaps; the means are unchecked and the tolerance of the

@@ -526,7 +526,7 @@ Grid<D, T> Resizer<D>::evaluate_rows(CGridView<D, T> grid, int d, const Dim& rd,
     T v{};
     for_intL(j, rd.row_begin[x], rd.row_begin[x + 1]) {
       const int i = rd.col[j];
-      v += rd.val[j] * (i >= 0 ? grid[u.with(d, i)] : *cval);
+      v += rd.val[j] * (i >= 0 ? grid[u.with(d, i)] : *assertx(cval));
     }
     ngrid[u] = v;
   };

@@ -285,7 +285,7 @@ void normalize_faces(PlyMesh& ply) {
     } else {
       bool is_new;
       matid = matid_of_string.enter(s, matid_of_string.num(), is_new);
-      if (matid >= 65536) assertnever("Filterply: more than 65536 distinct face materials");
+      if (matid >= 65536) assertnever("ply: more than 65536 distinct face materials");
     }
     if (matid >= materials.num()) materials.resize(matid + 1);
     materials[matid] = s;

@@ -1,0 +1,102 @@
+tetrahedron: corners=12 boundary=0
+triangles: corners=9 boundary=5
+polygons: corners=12 boundary=6
+PlyAdjacency(polygons).release_opp() = Array<int>(12) {
+  -1
+  4
+  7
+  -1
+  1
+  -1
+  8
+  2
+  6
+  -1
+  -1
+  -1
+}
+seam: corners=6 boundary=4
+v=0 wedges[v]=Array<int>(2) {
+  1
+  3
+}
+ corners[v]=Array<int>(2) {
+  1
+  4
+}
+
+v=1 wedges[v]=Array<int>(1) {
+  0
+}
+ corners[v]=Array<int>(1) {
+  0
+}
+
+v=2 wedges[v]=Array<int>(1) {
+  2
+}
+ corners[v]=Array<int>(2) {
+  2
+  5
+}
+
+v=3 wedges[v]=Array<int>(1) {
+  4
+}
+ corners[v]=Array<int>(1) {
+  3
+}
+
+assertion warning: ply: skipping illegal faces in line N of file ...
+# (ply: skipped 4 illegal faces)
+assertion warning: ply: skipping edge strings of edges not in the mesh in line N of file ...
+# (ply: skipped the strings of 1 edges not in the mesh)
+ply._face_vertices=Array<int>(10) {
+  0
+  1
+  2
+  2
+  1
+  4
+  4
+  1
+  3
+  5
+}
+ ply._face_start=Array<int>(4) {
+  0
+  3
+  6
+  10
+}
+ ply._face_ids=Array<int>(3) {
+  1
+  4
+  7
+}
+ ply._edge_vertices=Array<hh::Vec<int,2>>(2) {
+  [1, 0]
+  [5, 3]
+}
+ ply._edge_keys[0].values=Array<float>(2) {
+  1
+  1
+}
+
+merged: keep_wedges=1 wedges=7->7 materials=0 face_keys=0
+merged: keep_wedges=0 wedges=7->5 materials=0 face_keys=0
+seam: keep_wedges=1 wedges=7->7 materials=0 face_keys=0
+seam: keep_wedges=0 wedges=7->7 materials=0 face_keys=0
+unused: keep_wedges=1 wedges=7->6 materials=0 face_keys=0
+unused: keep_wedges=0 wedges=7->5 materials=0 face_keys=0
+keys: keep_wedges=1 wedges=7->7 materials=2 face_keys=0
+keys: keep_wedges=0 wedges=7->5 materials=2 face_keys=0
+matids: keep_wedges=1 wedges=7->7 materials=3 face_keys=0
+matids: keep_wedges=0 wedges=7->5 materials=3 face_keys=0
+faces1000: keep_wedges=1 wedges=1002->1002 materials=1000 face_keys=0
+faces1000: keep_wedges=0 wedges=1002->1002 materials=1000 face_keys=0
+faces1001: keep_wedges=1 wedges=1003->1003 materials=0 face_keys=1
+faces1001: keep_wedges=0 wedges=1003->1003 materials=0 face_keys=1
+# Summary of warnings:
+#      1 'ply: skipping edge strings of edges not in the mesh in line N of file ...
+#      1 'ply: skipping illegal faces in line N of file ...

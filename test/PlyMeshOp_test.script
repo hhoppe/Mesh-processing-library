@@ -1,0 +1,5 @@
+#!/bin/bash
+
+# Mask the line numbers in the warnings from libHh/PlyMeshOp.cpp, so that edits to that file do not affect the output.
+PlyMeshOp_test 2>&1 |
+  perl -pe 'BEGIN { binmode(STDOUT); } s/(ply: skipping .* in line )[0-9]+ of file .*$/${1}N of file .../'

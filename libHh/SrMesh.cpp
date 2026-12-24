@@ -1972,7 +1972,7 @@ void SrMesh::construct_geomorph(SrGeomorphInfo& geoinfo) {
 }
 
 GMesh SrMesh::extract_gmesh(const SrGeomorphInfo& geoinfo) const {
-  GMesh gmesh;
+  GMesh gmesh = extract_gmesh();
   string str;
   for (const SrAVertex* va : HH_INTRUSIVE_LIST_RANGE(_active_vertices, SrAVertex, activev)) {
     SrVertex* v = va->vertex;

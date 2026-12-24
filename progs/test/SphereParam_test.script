@@ -1,0 +1,113 @@
+#!/bin/bash
+
+# Check the mesh written by "SphereParam -to original_mesh -split_meridian" for a small mesh with uv seams, a face
+# attribute, and sharp edges.  The optimization varies slightly among platforms, so only its invariants are printed.
+# The programs are found in the PATH, which progs/test/Makefile prefixes with bin/$CONFIG.  The scratch directory is
+# relative, so that native Windows programs can open its files.
+
+tmp=SphereParam_test.tmp
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+# A cube, each of whose sides has its own uv chart, with the top side marked "filled" and one sharp edge.
+cat >"$tmp/cube.ply" <<'END'
+ply
+format ascii 1.0
+comment material 0
+comment material 1 filled
+element vertex 8
+property float x
+property float y
+property float z
+element face 12
+property list uchar int vertex_indices
+property list uchar float texcoord
+element edge 1
+property int vertex1
+property int vertex2
+element face_material 12
+property ushort matid
+element edge_sharp 1
+property uchar flag
+end_header
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+0 0 1
+1 0 1
+1 1 1
+0 1 1
+3 0 2 1 6 0 0 .3 .3 .3 0
+3 0 3 2 6 0 0 0 .3 .3 .3
+3 4 5 6 6 .35 0 .65 0 .65 .3
+3 4 6 7 6 .35 0 .65 .3 .35 .3
+3 0 1 5 6 .7 0 1 0 1 .3
+3 0 5 4 6 .7 0 1 .3 .7 .3
+3 1 2 6 6 0 .35 .3 .35 .3 .65
+3 1 6 5 6 0 .35 .3 .65 0 .65
+3 2 3 7 6 .35 .35 .65 .35 .65 .65
+3 2 7 6 6 .35 .35 .65 .65 .35 .65
+3 3 0 4 6 .7 .35 1 .35 1 .65
+3 3 4 7 6 .7 .35 1 .65 .7 .65
+0 1
+0
+0
+1
+1
+0
+0
+0
+0
+0
+0
+0
+0
+1
+END
+
+run() {  # Run a command, showing its diagnostics only if it fails.
+  "$@" 2>"$tmp/stderr" || { echo "FAILED: $1"; tail -n 5 "$tmp/stderr"; }
+}
+body() { grep -avE '^comment ([^m]|$)' "$1"; }
+
+run Filtermesh "$tmp/cube.ply" -removekey wid -assign_normals -renumber -toply >"$tmp/orig.ply"
+run Filtermesh "$tmp/orig.ply" >"$tmp/orig.m"
+run Filterply "$tmp/orig.ply" -removekey normal -removekey uv -removekey filled -removekey sharp >"$tmp/geom.ply"
+run MeshToPm "$tmp/geom.ply" -norfac 0 -original_indices "$tmp/indices.txt" -simplify -dihallow >"$tmp/a.pm"
+
+param() {  # Usage: param original_mesh [options...]
+  local mesh=$1; shift
+  run SphereParam "$tmp/a.pm" -effort 0 -original_mesh "$mesh" -original_indices "$tmp/indices.txt" -split_meridian \
+    -to original_mesh "$@"
+}
+param "$tmp/orig.ply" -toply >"$tmp/ply_ply.ply"
+param "$tmp/orig.m" -toply >"$tmp/m_ply.ply"
+param "$tmp/orig.ply" >"$tmp/ply_m.m"
+run Filtermesh "$tmp/ply_m.m" -toply >"$tmp/ply_m.ply"
+for name in m_ply ply_m; do
+  if cmp <(body "$tmp/ply_ply.ply") <(body "$tmp/$name.ply"); then echo "same: ply_ply $name"; fi
+done
+
+# The splits along the meridian and at the poles must leave a closed mesh of genus zero.
+for name in orig ply_ply; do
+  run Filterply "$tmp/$name.ply" -nice -info -nooutput 2>&1 | tr -d '\r' | sed 's/^# *//' >"$tmp/$name.info"
+  echo "$name:"
+  sed -nE 's/^(Genus: c=[0-9]+ b=[0-9]+) .*(genus=[^ ]*).*/  \1 \2/p' "$tmp/$name.info"
+  # Whether each attribute is on all the wedges or faces.  (The sharp edge loses its attribute if it is split.)
+  sed -nE \
+    's/^(Attribute (wedge|face) [A-Za-z]+): ([^,(]*)(, on ([0-9]+) of ([0-9]+))?.*/\1 \3 \5 \6/p' "$tmp/$name.info" |
+    while read -r a b c d; do echo "  $a $b $c $d" | sed -E 's/ ([0-9]+) \1$/ (all)/; s/ [0-9]+ [0-9]+$/ (some)/'; done
+done
+
+# A mesh with a boundary is also accepted if it needs no splits: here, a spherical triangle whose vertices are fixed.
+cat >"$tmp/triangle.m" <<'END'
+Vertex 1  1 0 0
+Vertex 2  0 1 0
+Vertex 3  0 0 1
+Face 1  1 2 3
+END
+run MeshToPm "$tmp/triangle.m" >"$tmp/triangle.pm"
+run SphereParam "$tmp/triangle.pm" -base coord -fix_base -no_rot_align -toply >"$tmp/triangle.ply"
+echo "triangle:"
+run Filterply "$tmp/triangle.ply" -genus -nooutput 2>&1 | tr -d '\r' | sed -nE 's/^#? *(Genus: .*)/  \1/p'

@@ -1,0 +1,16 @@
+same: ply_ply m_ply
+same: ply_ply ply_m
+orig:
+  Genus: c=1 b=0 genus=0
+  Attribute wedge normal dim 3 (all)
+  Attribute wedge uv dim 2 (all)
+  Attribute face filled in the material strings
+ply_ply:
+  Genus: c=1 b=0 genus=0
+  Attribute wedge Ouv dim 2 (all)
+  Attribute wedge normal dim 3 (all)
+  Attribute wedge sph dim 3 (all)
+  Attribute wedge uv dim 2 (all)
+  Attribute face filled in the material strings
+triangle:
+  Genus: c=1 b=1  v=3 f=1 e=3  genus=0

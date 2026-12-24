@@ -1,4 +1,5 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
+#include "PlyEditor.h"
 #include "SphereMapper.h"
 #include "libHh/Args.h"
 #include "libHh/FileIO.h"
@@ -8,6 +9,7 @@
 #include "libHh/MeshSearch.h"
 #include "libHh/PMesh.h"
 #include "libHh/Ply.h"
+#include "libHh/PlyOp.h"
 #include "libHh/Set.h"
 #include "libHh/Timer.h"
 using namespace hh;
@@ -17,7 +19,7 @@ namespace {
 string original_mesh;
 string original_indices;
 bool keep_uv = false;
-bool toply = false;  // Write the GMesh output as a binary ply file rather than a mesh file.
+bool toply = false;  // Write the mesh output as a binary ply file rather than a mesh file.
 
 GMesh mesh_uv;
 Map<Corner, Uv> map_c_uv;  // From a sparse set of corners in mesh_uv to Uv coordinates.
@@ -129,79 +131,26 @@ constexpr bool k_repair_inverted_uv_faces = true;
 
 constexpr float k_uv_undefined = -1.f;
 
-HH_SAC_ALLOCATE_FUNC(Mesh::MVertex, Point, v_sph);
-HH_SAC_ALLOCATE_FUNC(Mesh::MVertex, Uv, v_uv);
+HH_SAC_ALLOCATE_FUNC(Mesh::MVertex, Uv, v_uv);  // For mesh_uv.
 
-template <int n, bool need_normalize> class SaveSplitEdgeAttrib {
-  using VecF = Vec<float, n>;
-
- public:
-  SaveSplitEdgeAttrib(GMesh& mesh_, Edge e, const char* key_) : _mesh(mesh_), _key(key_) {
-    _v1 = _mesh.vertex1(e), _v2 = _mesh.vertex2(e), _vs1 = _mesh.side_vertex1(e), _vs2 = _mesh.side_vertex2(e);
-    Face f1 = _mesh.face1(e), f2 = _mesh.face2(e);
-    assertx(_vs2 && f2);
-    const int num_defined = (int(_mesh.parse_corner_key_vec(_mesh.corner(_v1, f1), _key, _vec_v1f1)) +
-                             int(_mesh.parse_corner_key_vec(_mesh.corner(_v2, f1), _key, _vec_v2f1)) +
-                             int(_mesh.parse_corner_key_vec(_mesh.corner(_v1, f2), _key, _vec_v1f2)) +
-                             int(_mesh.parse_corner_key_vec(_mesh.corner(_v2, f2), _key, _vec_v2f2)) +
-                             int(_mesh.parse_corner_key_vec(_mesh.corner(_vs1, f1), _key, _vec_vs1f1)) +
-                             int(_mesh.parse_corner_key_vec(_mesh.corner(_vs2, f2), _key, _vec_vs2f2)));
-    if (!(num_defined == 0 || num_defined == 6)) assertnever(SSHOW(_key, num_defined));
-    _is_defined = num_defined > 0;
+// The mesh to output, with a point on the sphere for each vertex.
+struct SphMesh {
+  PlyEditor edit;
+  Array<Point> sph;
+  [[nodiscard]] Vec3<Point> triangle_sphs(int f) const {
+    return transformed(edit.triangle_vertices(f), [&](int v) { return sph[v]; });
   }
-  void reintroduce_after_split_edge(Vertex v, float frac1) {
-    if (!_is_defined) return;
-    const auto norm = [](const VecF& vec) { return need_normalize ? normalized(vec) : vec; };
-    string str;
-    if (_vec_v1f1 == _vec_v1f2 && _vec_v2f1 == _vec_v2f2) {
-      const char* s_vf = csform_vec(str, norm(interp(_vec_v1f1, _vec_v2f1, frac1)));
-      _mesh.update_string(v, _key, s_vf);
-    } else {
-      const char* s_vf1 = csform_vec(str, norm(interp(_vec_v1f1, _vec_v2f1, frac1)));
-      _mesh.update_string(_mesh.ccw_corner(v, _mesh.edge(v, _vs1)), _key, s_vf1);
-      _mesh.update_string(_mesh.clw_corner(v, _mesh.edge(v, _vs1)), _key, s_vf1);
-      const char* s_vf2 = csform_vec(str, norm(interp(_vec_v1f2, _vec_v2f2, frac1)));
-      _mesh.update_string(_mesh.ccw_corner(v, _mesh.edge(v, _vs2)), _key, s_vf2);
-      _mesh.update_string(_mesh.clw_corner(v, _mesh.edge(v, _vs2)), _key, s_vf2);
-    }
-    if (!GMesh::string_has_key(_mesh.get_string(_v1), _key)) {
-      _mesh.update_string(_mesh.ccw_corner(_v1, _mesh.edge(_v1, v)), _key, csform_vec(str, _vec_v1f1));
-      _mesh.update_string(_mesh.clw_corner(_v1, _mesh.edge(_v1, v)), _key, csform_vec(str, _vec_v1f2));
-    }
-    if (!GMesh::string_has_key(_mesh.get_string(_v2), _key)) {
-      _mesh.update_string(_mesh.clw_corner(_v2, _mesh.edge(_v2, v)), _key, csform_vec(str, _vec_v2f1));
-      _mesh.update_string(_mesh.ccw_corner(_v2, _mesh.edge(_v2, v)), _key, csform_vec(str, _vec_v2f2));
-    }
-    if (!GMesh::string_has_key(_mesh.get_string(_vs1), _key)) {
-      _mesh.update_string(_mesh.ccw_corner(_vs1, _mesh.edge(_vs1, v)), _key, csform_vec(str, _vec_vs1f1));
-      _mesh.update_string(_mesh.clw_corner(_vs1, _mesh.edge(_vs1, v)), _key, csform_vec(str, _vec_vs1f1));
-    }
-    if (!GMesh::string_has_key(_mesh.get_string(_vs2), _key)) {
-      _mesh.update_string(_mesh.ccw_corner(_vs2, _mesh.edge(_vs2, v)), _key, csform_vec(str, _vec_vs2f2));
-      _mesh.update_string(_mesh.clw_corner(_vs2, _mesh.edge(_vs2, v)), _key, csform_vec(str, _vec_vs2f2));
-    }
+  // Split the edge of half-edge k at the point sph_new of its arc; returns the new vertex.
+  int split_edge(int k, const Point& sph_new) {
+    const Point& sph1 = sph[edit.vertex(k)];
+    const Point& sph2 = sph[edit.dest_vertex(k)];
+    const float frac1 = angle_between_unit_vectors(sph_new, sph2) / angle_between_unit_vectors(sph1, sph2);
+    const int v = edit.split_edge(k, frac1);
+    assertx(v == sph.num());
+    sph.push(sph_new);
+    return v;
   }
-
- private:
-  GMesh& _mesh;
-  const char* _key;
-  Vertex _v1, _v2, _vs1, _vs2;
-  bool _is_defined;
-  VecF _vec_v1f1, _vec_v2f1, _vec_v1f2, _vec_v2f2, _vec_vs1f1, _vec_vs2f2;
 };
-
-Vertex split_mesh_edge(GMesh& mesh, Edge e, float frac1) {
-  SaveSplitEdgeAttrib<3, true> save_normal(mesh, e, "normal");
-  SaveSplitEdgeAttrib<2, false> save_uv(mesh, e, "uv");
-  SaveSplitEdgeAttrib<3, false> save_rgb(mesh, e, "rgb");
-  const Point newp = interp(mesh.point(mesh.vertex1(e)), mesh.point(mesh.vertex2(e)), frac1);
-  Vertex v = mesh.split_edge(e);
-  save_normal.reintroduce_after_split_edge(v, frac1);
-  save_uv.reintroduce_after_split_edge(v, frac1);
-  save_rgb.reintroduce_after_split_edge(v, frac1);
-  mesh.set_point(v, newp);
-  return v;
-}
 
 // Returns the normalized vector with its near-zero coordinates snapped to zero, e.g. to place a split point exactly
 // on a splitting plane.  Unlike snap_coordinates(), it does not snap each coordinate near +-1, because a unit vector
@@ -214,65 +163,55 @@ Point snap_normalized(const Vector& vec) {
   return transformed(vec / len, [](float e) { return abs(e) < 1e-6f ? 0.f : e; });
 }
 
-void collapse_zero_param_length_edges(GMesh& mesh, Set<Vertex>& new_vertices) {
-  while (!new_vertices.empty()) {
-    Vertex v = new_vertices.remove_one();
+// Collapse the edges of (nearly) zero length on the sphere that are adjacent to the new vertices, keeping these.
+void collapse_zero_param_length_edges(SphMesh& mesh, CArrayView<int> new_vertices) {
+  PlyEditor& edit = mesh.edit;
+  for (const int v : new_vertices) {
     for (;;) {
-      bool modified = false;
-      for (Edge e : mesh.edges(v)) {
-        Vertex v2 = mesh.opp_vertex(v, e);
-        if (dist(v_sph(v), v_sph(v2)) < 1e-5f) {
-          if (!mesh.legal_edge_collapse(e)) {
-            if (0) Warning("Skipping an illegal edge collapse of a zero-param-length edge");
-          } else {
-            if (0) Warning("Collapsing a zero-param-length edge adjacent to a newly introduced vertex");
-            new_vertices.remove(v2);  // (In most cases, it is not present.)
-            // The just-introduced vertex v is kept; vertex v2 is destroyed.
-            mesh.collapse_edge_vertex_saving_attribs(e, v);
-            modified = true;
-            break;
-          }
-        }
+      if (edit.is_removed_vertex(v)) break;  // Collapsed into another new vertex.
+      int best_k = -1;                       // The candidate whose other vertex has the smallest index.
+      for (const int k : edit.corners(v)) {
+        const int v2 = edit.dest_vertex(k);
+        if (dist(mesh.sph[v], mesh.sph[v2]) < 1e-5f && (best_k < 0 || v2 < edit.dest_vertex(best_k)) &&
+            edit.legal_edge_collapse(k))
+          best_k = k;
       }
-      if (!modified) break;
+      if (best_k < 0) break;
+      edit.collapse_edge(best_k);
     }
   }
 }
 
-// Split some `mesh` edges (by adding new vertices) such that no triangle face straddles the prime meridian.
-void split_mesh_along_prime_meridian(GMesh& mesh) {
-  Set<Vertex> new_vertices;
+// Returns the point where the arc of half-edge k crosses the plane in which the coordinate axis is zero.
+Point arc_crossing(const SphMesh& mesh, int k, int axis) {
+  const Point& sph1 = mesh.sph[mesh.edit.vertex(k)];
+  const Point& sph2 = mesh.sph[mesh.edit.dest_vertex(k)];
+  const float sph1_weight = sph2[axis] / (sph2[axis] - sph1[axis]);
+  return snap_normalized(interp(sph1, sph2, sph1_weight));
+}
 
-  const auto split_edge = [&](Edge e, int axis) -> Vertex {
-    Vertex v1 = mesh.vertex1(e), v2 = mesh.vertex2(e);
-    const Point sph1 = v_sph(v1), sph2 = v_sph(v2);
-    const float sph1_weight = sph2[axis] / (sph2[axis] - sph1[axis]);
-    const Point sph_new = snap_normalized(interp(sph1, sph2, sph1_weight));
-    const float frac1 = angle_between_unit_vectors(sph_new, sph2) / angle_between_unit_vectors(sph1, sph2);
-    Vertex v = split_mesh_edge(mesh, e, frac1);
-    new_vertices.enter(v);
-    v_sph(v) = sph_new;
-    return v;
-  };
+// Returns true if the two values lie strictly on opposite sides of zero.
+bool straddles_zero(float a, float b) {
+  constexpr float eps = 1e-5f;
+  return (a < -eps && b > eps) || (b < -eps && a > eps);
+}
+
+// Split some `mesh` edges (by adding new vertices) such that no triangle face straddles the prime meridian.
+void split_mesh_along_prime_meridian(SphMesh& mesh) {
+  PlyEditor& edit = mesh.edit;
+  Array<int> new_vertices;
 
   // Split the mesh edges on faces overlapping the zero meridian (along the plane x = 0, in halfspace y > 0).
   const float eps = 1e-5f;
-  Set<Face> to_visit;
-  for (Face f : mesh.faces()) to_visit.enter(f);
-  while (!to_visit.empty()) {
-    Face f = to_visit.remove_one();
-    const Vec3<Point> sphs = transformed(mesh.triangle_vertices(f), v_sph);
-    const Bbox bbox{sphs};
+  for (int f = 0; f < edit.num_faces(); f++) {  // Note that each split appends faces, which are visited later.
+    if (edit.is_removed_face(f)) continue;
+    const Bbox bbox{mesh.triangle_sphs(f)};
     const bool face_overlaps_meridian = bbox[0, k_axis0] < -eps && bbox[1, k_axis0] > eps && bbox[1, k_axis1] > eps;
     if (!face_overlaps_meridian) continue;
-    for (Edge e : mesh.edges(f)) {
-      const Vector sph1 = v_sph(mesh.vertex1(e)), sph2 = v_sph(mesh.vertex2(e));
-      const bool edge_crosses_meridian = ((sph1[k_axis0] < -eps && sph2[k_axis0] > eps) ||  //
-                                          (sph2[k_axis0] < -eps && sph1[k_axis0] > eps));
-      if (!edge_crosses_meridian) continue;
-      for (Face f2 : mesh.faces(e)) to_visit.remove(f2);
-      Vertex v = split_edge(e, k_axis0);
-      for (Face f2 : mesh.faces(v)) to_visit.enter(f2);
+    for_int(j, 3) {
+      const int k = edit.canonical_half_edge(3 * f + j);
+      if (!straddles_zero(mesh.sph[edit.vertex(k)][k_axis0], mesh.sph[edit.dest_vertex(k)][k_axis0])) continue;
+      new_vertices.push(mesh.split_edge(k, arc_crossing(mesh, k, k_axis0)));
       break;
     }
   }
@@ -280,68 +219,56 @@ void split_mesh_along_prime_meridian(GMesh& mesh) {
   if (k_split_at_poles) {
     // The splitting above usually leaves each pole in the interior of an edge whose two endpoints lie in the plane
     // x = 0 and straddle y = 0.  We split that edge to obtain a vertex exactly at the pole, so that
-    // write_parameterized_gmesh() can assign a separate longitude to each of its corners.
+    // write_parameterized_ply_mesh() can assign a separate longitude to each of its corners.
     for_int(i, 2) {
       const float pole_z = i == 0 ? 1.f : -1.f;
       const Point pole(0.f, 0.f, pole_z);
       // However, one of those splits may instead have landed a vertex on the pole itself, in which case no edge
       // straddles y = 0 there.  We just snap that vertex to the pole, as no further split is needed.
-      Vertex pole_vertex = nullptr;
-      for (Vertex v : mesh.vertices()) {
-        const Point sph = v_sph(v);
+      int pole_vertex = -1;
+      for_int(v, edit.num_vertices()) {
+        const Point& sph = mesh.sph[v];
         if (!(abs(sph[k_axis0]) < eps && abs(sph[k_axis1]) < eps && sph[k_axis2] * pole_z > 0.f)) continue;
-        if (!pole_vertex || dist2(sph, pole) < dist2(v_sph(pole_vertex), pole)) pole_vertex = v;
+        if (pole_vertex < 0 || dist2(sph, pole) < dist2(mesh.sph[pole_vertex], pole)) pole_vertex = v;
       }
-      if (pole_vertex) {
-        v_sph(pole_vertex) = pole;  // The vertex is at the pole, up to rounding.
+      if (pole_vertex >= 0) {
+        mesh.sph[pole_vertex] = pole;  // The vertex is at the pole, up to rounding.
         continue;
       }
-      Edge pole_edge = nullptr;
-      for (Edge e : mesh.edges()) {
-        const Point sph1 = v_sph(mesh.vertex1(e)), sph2 = v_sph(mesh.vertex2(e));
+      int pole_edge = -1;
+      for_int(k, edit.num_faces() * 3) {
+        if (edit.is_removed_face(PlyEditor::face(k)) || edit.canonical_half_edge(k) != k) continue;
+        const Point& sph1 = mesh.sph[edit.vertex(k)];
+        const Point& sph2 = mesh.sph[edit.dest_vertex(k)];
         const bool in_meridian_plane = abs(sph1[k_axis0]) < eps && abs(sph2[k_axis0]) < eps;
         const bool in_pole_hemisphere = sph1[k_axis2] * pole_z > 0.f && sph2[k_axis2] * pole_z > 0.f;
-        const bool straddles_pole = ((sph1[k_axis1] < -eps && sph2[k_axis1] > eps) ||  //
-                                     (sph2[k_axis1] < -eps && sph1[k_axis1] > eps));
-        if (in_meridian_plane && in_pole_hemisphere && straddles_pole) {
-          assertx(!pole_edge);  // Two edges could both pass through the pole only if they overlapped.
-          pole_edge = e;
+        if (in_meridian_plane && in_pole_hemisphere && straddles_zero(sph1[k_axis1], sph2[k_axis1])) {
+          assertx(pole_edge < 0);  // Two edges could both pass through the pole only if they overlapped.
+          pole_edge = k;
         }
       }
-      if (!assertw(pole_edge)) continue;  // The pole does not lie in the interior of any edge.
-      Vertex v = split_edge(pole_edge, k_axis1);
-      assertx(dist(v_sph(v), pole) < 1e-3f);
-      v_sph(v) = pole;  // The split point is the pole, up to rounding.
+      if (!assertw(pole_edge >= 0)) continue;  // The pole does not lie in the interior of any edge.
+      const int v = mesh.split_edge(pole_edge, arc_crossing(mesh, pole_edge, k_axis1));
+      new_vertices.push(v);
+      assertx(dist(mesh.sph[v], pole) < 1e-3f);
+      mesh.sph[v] = pole;  // The split point is the pole, up to rounding.
     }
   }
 
   collapse_zero_param_length_edges(mesh, new_vertices);
 }
 
-void split_mesh_along_octa(GMesh& mesh) {
-  Set<Vertex> new_vertices;
-
-  const auto split_edge = [&](Edge e, int axis) {
-    Vertex v1 = mesh.vertex1(e), v2 = mesh.vertex2(e);
-    const Point sph1 = v_sph(v1), sph2 = v_sph(v2);
-    const float sph1_weight = sph2[axis] / (sph2[axis] - sph1[axis]);
-    const Point sph_new = snap_normalized(interp(sph1, sph2, sph1_weight));
-    const float frac1 = angle_between_unit_vectors(sph_new, sph2) / angle_between_unit_vectors(sph1, sph2);
-    Vertex v = split_mesh_edge(mesh, e, frac1);
-    new_vertices.enter(v);
-    v_sph(v) = sph_new;
-  };
-
-  const float eps = 1e-5f;
+// Split the mesh edges that cross any of the three coordinate planes, i.e., the edges of the spherical octahedron.
+void split_mesh_along_octa(SphMesh& mesh) {
+  PlyEditor& edit = mesh.edit;
+  Array<int> new_vertices;
   for_int(axis, 3) {
-    Set<Edge> edges_to_split;
-    for (Edge e : mesh.edges()) {
-      const Bbox bbox{V(v_sph(mesh.vertex1(e)), v_sph(mesh.vertex2(e)))};
-      if (bbox[0, axis] < -eps && bbox[1, axis] > eps) edges_to_split.add(e);
+    for (int k = 0; k < edit.num_faces() * 3; k++) {  // Note that each split appends faces, which are visited later.
+      if (edit.is_removed_face(PlyEditor::face(k)) || edit.canonical_half_edge(k) != k) continue;
+      if (!straddles_zero(mesh.sph[edit.vertex(k)][axis], mesh.sph[edit.dest_vertex(k)][axis])) continue;
+      new_vertices.push(mesh.split_edge(k, arc_crossing(mesh, k, axis)));
     }
-    for (Edge e : edges_to_split) split_edge(e, axis);
   }
-
   collapse_zero_param_length_edges(mesh, new_vertices);
 }
 
@@ -354,29 +281,29 @@ bool near_prime_meridian(const Point& sph) { return abs(sph[k_axis0]) < 1e-5f &&
 bool needs_multiple_lonlat_uv(const Point& sph) { return at_a_pole(sph) || near_prime_meridian(sph); }
 
 // Returns the lon-lat uv of a corner, which differs from the uv of its vertex where needs_multiple_lonlat_uv().
-Uv corner_lonlat_uv(const GMesh& mesh, Corner c) {
-  Vertex v = mesh.corner_vertex(c);
-  const Point& sph = v_sph(v);
+Uv corner_lonlat_uv(const SphMesh& mesh, int k) {
+  const int v = mesh.edit.vertex(k);
+  const Point& sph = mesh.sph[v];
   const Uv lonlat = lonlat_from_sph(sph);
   const float lon = [&] {
     if (!needs_multiple_lonlat_uv(sph)) return lonlat[0];
-    Face f = mesh.corner_face(c);
+    const int f = PlyEditor::face(k);
     if (at_a_pole(sph)) {
       // The longitude is undefined at a pole, so we give each corner the longitude of the midpoint of its face's
       // opposite edge, and give the two corners adjacent to the prime meridian the extreme longitudes 0 and 1.
       // Consequently the fan of polar faces leaves undefined gaps in the uv domain near the pole.
       Vector sum{};
       bool adjacent_to_meridian = false;
-      for (Vertex vv : mesh.triangle_vertices(f)) {
+      for (const int vv : mesh.edit.triangle_vertices(f)) {
         if (vv == v) continue;
-        sum += v_sph(vv);
-        if (near_prime_meridian(v_sph(vv))) adjacent_to_meridian = true;
+        sum += mesh.sph[vv];
+        if (near_prime_meridian(mesh.sph[vv])) adjacent_to_meridian = true;
       }
       return adjacent_to_meridian ? (sum[k_axis0] < 0.f ? 0.f : 1.f) : lonlat_from_sph(normalized(sum))[0];
     }
     // The vertex lies on the prime meridian; tweak its texture coordinates for correct rendering, assuming that
     // split_mesh_along_prime_meridian() has been called, by giving each side of the cut an extreme longitude.
-    return mean(transformed(mesh.triangle_vertices(f), v_sph))[k_axis0] < 0.f ? 0.f : 1.f;
+    return mean(mesh.triangle_sphs(f))[k_axis0] < 0.f ? 0.f : 1.f;
   }();
   return Uv(lon, lonlat[1]);
 }
@@ -410,15 +337,13 @@ Uv domain_uv(const MeshSearch& mesh_search, const Point& sph, Face& hint_f) {
 // needs a separate uv on each of its corners.
 bool on_domain_cut(const Point& sph) { return (abs(sph[1]) < 1e-5f || abs(sph[2]) < 1e-5f) && sph[0] > -1e-5f; }
 
-// Returns the uv of a corner of gmesh whose vertex is on a cut of the domain map.
-Uv domain_corner_uv(const GMesh& gmesh, Corner c, const MeshSearch& mesh_search, Face& hint_f) {
+// Returns the uv of a corner of the mesh whose vertex is on a cut of the domain map.
+Uv domain_corner_uv(const SphMesh& mesh, int k, const MeshSearch& mesh_search, Face& hint_f) {
   // It is important that we identify the face of mesh_uv that is on the correct side of the cut.  To this end, we
-  // first search using the gmesh face centroid (which is guaranteed to not be on the cut), then we refine the search
+  // first search using the mesh face centroid (which is guaranteed to not be on the cut), then we refine the search
   // while avoiding crossing the parametric discontinuity.
-  Face gf = gmesh.corner_face(c);
-  const Vec3<Point> sphs = transformed(gmesh.triangle_vertices(gf), v_sph);
-  const Point sph_face_center = normalized_double(mean(sphs));
-  const auto [f, bary] = mesh_search.search_on_sphere(sph_face_center, hint_f, &v_sph(gmesh.corner_vertex(c)));
+  const Point sph_face_center = normalized_double(mean(mesh.triangle_sphs(PlyEditor::face(k))));
+  const auto [f, bary] = mesh_search.search_on_sphere(sph_face_center, hint_f, &mesh.sph[mesh.edit.vertex(k)]);
   hint_f = f;
   const Vec3<Uv> uvs = transformed(mesh_uv.triangle_corners(f), [&](Corner cc) {
     Vertex v = mesh_uv.corner_vertex(cc);
@@ -444,25 +369,21 @@ Uv domain_corner_uv(const GMesh& gmesh, Corner c, const MeshSearch& mesh_search,
 // A uv parameterization of the sphere, which assigns a uv to each point and, on its cuts, a separate uv to each
 // corner.
 struct UvMap {
-  std::function<Uv(const Point& sph)> point_uv;                  // The uv of a point that is not on a cut.
-  std::function<bool(const Point& sph)> on_cut;                  // Whether a point needs a uv for each corner.
-  std::function<Uv(const GMesh& mesh, Corner c)> cut_corner_uv;  // The uv of a corner whose vertex is on a cut.
+  std::function<Uv(const Point& sph)> point_uv;                 // The uv of a point that is not on a cut.
+  std::function<bool(const Point& sph)> on_cut;                 // Whether a point needs a uv for each corner.
+  std::function<Uv(const SphMesh& mesh, int k)> cut_corner_uv;  // The uv of a corner whose vertex is on a cut.
 };
-
-HH_SAC_ALLOCATE_FUNC(Mesh::MVertex, Uv, v_repair_uv);  // The uv of each vertex not on a cut, for UvFaceRepair.
 
 // Repair of the faces of a mesh that are inverted in a uv parameterization of its "sph" points.
 class UvFaceRepair {
  public:
-  UvFaceRepair(GMesh& mesh, UvMap uv_map) : _mesh(mesh), _uv_map(std::move(uv_map)) {}
+  UvFaceRepair(SphMesh& mesh, const UvMap& uv_map, Array<Uv>& vertex_uv)
+      : _mesh(mesh), _edit(mesh.edit), _uv_map(uv_map), _vertex_uv(vertex_uv) {}
 
   // Repair the faces that are inverted in the uv domain, first by relaxing vertices and then, for those that remain,
   // by splitting edges; a final relaxation addresses any face that the splitting itself left inverted.
   void repair() {
     HH_TIMER("_repair_inverted_uv");
-    parallel_for(_mesh.vertices(), [&](Vertex v) {
-      if (!_uv_map.on_cut(v_sph(v))) v_repair_uv(v) = _uv_map.point_uv(v_sph(v));
-    });
     const int num_inverted = count_inverted_faces();
     if (!num_inverted) return;
     relax_vertices();
@@ -472,8 +393,10 @@ class UvFaceRepair {
   }
 
  private:
-  GMesh& _mesh;
-  UvMap _uv_map;
+  SphMesh& _mesh;
+  PlyEditor& _edit;  // Same as _mesh.edit.
+  const UvMap& _uv_map;
+  Array<Uv>& _vertex_uv;  // The uv of each vertex not on a cut, updated with the vertices.
 
   // The extent to which some set of faces is inverted in the uv domain.
   struct Inversion {
@@ -485,32 +408,33 @@ class UvFaceRepair {
     }
   };
 
-  // Returns the uv of a corner; the uv of each vertex not on a cut is cached in v_repair_uv.
-  [[nodiscard]] Uv corner_uv(Corner c) const {
-    Vertex v = _mesh.corner_vertex(c);
-    return _uv_map.on_cut(v_sph(v)) ? _uv_map.cut_corner_uv(_mesh, c) : v_repair_uv(v);
+  // Returns the uv of a corner; the uv of each vertex not on a cut is cached in _vertex_uv.
+  [[nodiscard]] Uv corner_uv(int k) const {
+    const int v = _edit.vertex(k);
+    return _uv_map.on_cut(_mesh.sph[v]) ? _uv_map.cut_corner_uv(_mesh, k) : _vertex_uv[v];
   }
 
   // Returns the uv of the three corners of a face.
-  [[nodiscard]] Vec3<Uv> face_uvs(Face f) const {
-    return transformed(_mesh.triangle_corners(f), [&](Corner c) { return corner_uv(c); });
+  [[nodiscard]] Vec3<Uv> face_uvs(int f) const {
+    return V(corner_uv(3 * f + 0), corner_uv(3 * f + 1), corner_uv(3 * f + 2));
   }
 
   // Returns true if the face is inverted (or degenerate) in the uv domain.
-  [[nodiscard]] bool face_is_inverted(Face f) const {
+  [[nodiscard]] bool face_is_inverted(int f) const {
     const Vec3<Uv> uvs = face_uvs(f);
     return !(signed_area(uvs[0], uvs[1], uvs[2]) > 0.f);
   }
 
   // Returns the number of faces that are inverted in the uv domain.
   [[nodiscard]] int count_inverted_faces() const {
-    return narrow_cast<int>(ranges::count_if(_mesh.faces(), [&](Face f) { return face_is_inverted(f); }));
+    return narrow_cast<int>(ranges::count_if(range(_edit.num_faces()),
+                                             [&](int f) { return !_edit.is_removed_face(f) && face_is_inverted(f); }));
   }
 
   // Sets the sph point of a vertex, and updates its cached uv.
-  void set_sph(Vertex v, const Point& sph) const {
-    v_sph(v) = sph;
-    if (!_uv_map.on_cut(sph)) v_repair_uv(v) = _uv_map.point_uv(sph);
+  void set_sph(int v, const Point& sph) {
+    _mesh.sph[v] = sph;
+    if (!_uv_map.on_cut(sph)) _vertex_uv[v] = _uv_map.point_uv(sph);
   }
 
   // Returns true if `after` is an improvement over `before`.  We require a geometric decrease of the inverted area,
@@ -521,27 +445,27 @@ class UvFaceRepair {
   }
 
   // Returns the inversion, in the uv domain, of the faces incident to a vertex.
-  [[nodiscard]] Inversion inversion_around_vertex(Vertex v) const {
+  [[nodiscard]] Inversion inversion_around_vertex(int v) const {
     Inversion inversion;
-    for (Face f : _mesh.faces(v)) inversion.enter(face_uvs(f));
+    for (const int k : _edit.corners(v)) inversion.enter(face_uvs(PlyEditor::face(k)));
     return inversion;
   }
 
-  // Returns true if splitting edge e at the point sph_m (whose uv is uv_m) would lessen the inversion of its adjacent
-  // faces, without creating a face that is flipped or degenerate on the sphere.  The split modifies only the faces
-  // adjacent to e, so it cannot invert any other face, and the mesh inversion therefore never increases.
-  [[nodiscard]] bool split_is_an_improvement(Edge e, const Point& sph_m, const Uv& uv_m) const {
+  // Returns true if splitting the edge of k at the point sph_m (whose uv is uv_m) would lessen the inversion of its
+  // adjacent faces, without creating a face that is flipped or degenerate on the sphere.  The split modifies only the
+  // faces adjacent to that edge, so it cannot invert any other face, and the mesh inversion therefore never increases.
+  [[nodiscard]] bool split_is_an_improvement(int k, const Point& sph_m, const Uv& uv_m) const {
     Inversion before, after;
-    for (Face f : _mesh.faces(e)) {
-      const Vec3<Vertex> vertices = _mesh.triangle_vertices(f);
+    for (const int f : {PlyEditor::face(k), PlyEditor::face(_edit.opp(k))}) {
+      const Vec3<int> vertices = _edit.triangle_vertices(f);
       const Vec3<Uv> uvs = face_uvs(f);
       before.enter(uvs);
-      for_int(i, 3) {  // The two sub-faces replace, in turn, each endpoint of e by the new split vertex.
-        if (vertices[i] != _mesh.vertex1(e) && vertices[i] != _mesh.vertex2(e)) continue;
+      for_int(i, 3) {  // The two sub-faces replace, in turn, each endpoint of the edge by the new vertex.
+        if (vertices[i] != _edit.vertex(k) && vertices[i] != _edit.dest_vertex(k)) continue;
         Vec3<Uv> sub_uvs = uvs;
         sub_uvs[i] = uv_m;
         after.enter(sub_uvs);
-        Vec3<Point> sub_sphs = transformed(vertices, v_sph);
+        Vec3<Point> sub_sphs = _mesh.triangle_sphs(f);
         sub_sphs[i] = sph_m;
         if (!sph_triangle_is_positive(sub_sphs)) return false;
       }
@@ -552,14 +476,14 @@ class UvFaceRepair {
   // Move the sph coordinate of a vertex to lessen the inversion of its incident faces in the uv domain, keeping those
   // faces properly oriented on the sphere.  The move changes only the uv of the incident faces, so it cannot invert
   // any other face.  Returns true if the vertex was moved.
-  bool relax_vertex(Vertex v) {
-    const Point sph_old = v_sph(v);
+  bool relax_vertex(int v) {
+    const Point sph_old = _mesh.sph[v];
     if (_uv_map.on_cut(sph_old)) return false;  // Its uv is constrained by the cut (or by the pole).
-    const Uv uv_old = v_repair_uv(v);
+    const Uv uv_old = _vertex_uv[v];
     Inversion best = inversion_around_vertex(v);
     if (!best.num_faces) return false;
     float min_arc = BIGFLOAT;
-    for (Vertex vv : _mesh.vertices(v)) min_arc = min(min_arc, angle_between_unit_vectors(sph_old, v_sph(vv)));
+    for (const int vv : _edit.neighbors(v)) min_arc = min(min_arc, angle_between_unit_vectors(sph_old, _mesh.sph[vv]));
     // Two orthonormal tangent directions at the vertex: toward the pole, and eastward along the parallel.  (A vertex
     // at a pole is on a cut for both maps.)
     const Vector north = normalized(Vector(0.f, 0.f, 1.f) - sph_old[k_axis2] * sph_old);
@@ -575,11 +499,11 @@ class UvFaceRepair {
         const Point sph_new = normalized(sph_old + (min_arc * frac) * dir);
         if (_uv_map.on_cut(sph_new)) continue;  // Do not move a vertex onto a cut (or onto a pole).
         set_sph(v, sph_new);
-        const bool positive = ranges::all_of(_mesh.faces(v), [&](Face f) {
-          return sph_triangle_is_positive(transformed(_mesh.triangle_vertices(f), v_sph));
+        const bool positive = ranges::all_of(_edit.corners(v), [&](int k) {
+          return sph_triangle_is_positive(_mesh.triangle_sphs(PlyEditor::face(k)));
         });
         const Inversion after = positive ? inversion_around_vertex(v) : Inversion{};
-        v_sph(v) = sph_old, v_repair_uv(v) = uv_old;
+        _mesh.sph[v] = sph_old, _vertex_uv[v] = uv_old;
         if (positive && is_lessened(after, best)) best = after, best_sph = sph_new, found = true;
       }
     }
@@ -593,12 +517,15 @@ class UvFaceRepair {
   void relax_vertices() {
     constexpr int k_max_rounds = 20;
     for_int(round, k_max_rounds) {
-      Set<Vertex> candidates;
-      for (Face f : _mesh.faces())
-        if (face_is_inverted(f))
-          for (Vertex v : _mesh.triangle_vertices(f)) candidates.add(v);
+      Set<int> visited;
+      Array<int> candidates;  // In order of their first inverted face.
+      for_int(f, _edit.num_faces()) {
+        if (_edit.is_removed_face(f) || !face_is_inverted(f)) continue;
+        for (const int v : _edit.triangle_vertices(f))
+          if (visited.add(v)) candidates.push(v);
+      }
       bool any_moved = false;
-      for (Vertex v : candidates)
+      for (const int v : candidates)
         if (relax_vertex(v)) any_moved = true;
       if (!any_moved) break;
     }
@@ -609,24 +536,29 @@ class UvFaceRepair {
   // that is locally an improvement.
   void split_edges() {
     constexpr int k_max_rounds = 20;
-    Set<Vertex> new_vertices;
+    Array<int> new_vertices;
     for_int(round, k_max_rounds) {
-      Set<Face> modified;  // Faces already adjacent to a split in this round, whose uv is therefore not up to date.
-      Array<Edge> edges_to_split;
+      Set<int> modified;  // Faces already adjacent to a split in this round, whose uv is therefore not up to date.
+      Array<int> edges_to_split;  // As half-edges.
       Array<Point> sph_split_points;
-      for (Face f : _mesh.faces()) {
-        if (!face_is_inverted(f) || modified.contains(f)) continue;
+      for_int(f, _edit.num_faces()) {
+        if (_edit.is_removed_face(f) || !face_is_inverted(f) || modified.contains(f)) continue;
         bool found = false;
-        for (Edge e : _mesh.edges(f)) {
-          if (ranges::any_of(_mesh.faces(e), [&](Face f2) { return modified.contains(f2); })) continue;
+        for_int(j, 3) {
+          const int k = _edit.canonical_half_edge(3 * f + j);
+          if (_edit.opp(k) < 0) continue;  // At a boundary.
+          const Vec2<int> faces(PlyEditor::face(k), PlyEditor::face(_edit.opp(k)));
+          if (ranges::any_of(faces, [&](int f2) { return modified.contains(f2); })) continue;
+          const Point& sph1 = _mesh.sph[_edit.vertex(k)];
+          const Point& sph2 = _mesh.sph[_edit.dest_vertex(k)];
           // The arc midpoint is the natural split point; we then try points progressively nearer the two ends.
           for (const float t : {.5f, .25f, .75f, .125f, .375f, .625f, .875f}) {
-            const Point sph_m = normalized(interp(v_sph(_mesh.vertex1(e)), v_sph(_mesh.vertex2(e)), 1.f - t));
+            const Point sph_m = normalized(interp(sph1, sph2, 1.f - t));
             // A split point on a cut (or at a pole) would need a separate uv on each of its corners.
             if (_uv_map.on_cut(sph_m)) continue;
-            if (!split_is_an_improvement(e, sph_m, _uv_map.point_uv(sph_m))) continue;
-            for (Face f2 : _mesh.faces(e)) modified.add(f2);
-            edges_to_split.push(e);
+            if (!split_is_an_improvement(k, sph_m, _uv_map.point_uv(sph_m))) continue;
+            for (const int f2 : faces) modified.add(f2);
+            edges_to_split.push(k);
             sph_split_points.push(sph_m);
             found = true;
             break;
@@ -636,117 +568,117 @@ class UvFaceRepair {
       }
       if (edges_to_split.empty()) break;
       for_int(i, edges_to_split.num()) {
-        Edge e = edges_to_split[i];
-        const Point sph1 = v_sph(_mesh.vertex1(e)), sph2 = v_sph(_mesh.vertex2(e));
-        const float frac1 =
-            angle_between_unit_vectors(sph_split_points[i], sph2) / angle_between_unit_vectors(sph1, sph2);
-        Vertex v = split_mesh_edge(_mesh, e, frac1);
-        new_vertices.enter(v);
-        set_sph(v, sph_split_points[i]);
+        new_vertices.push(_mesh.split_edge(edges_to_split[i], sph_split_points[i]));
+        _vertex_uv.push(_uv_map.point_uv(sph_split_points[i]));
       }
     }
     collapse_zero_param_length_edges(_mesh, new_vertices);
   }
 };
 
-// Given a GMesh, add "sph" and "uv" strings, optionally split its domain discontinuities, and write it to std::cout.
-void write_parameterized_gmesh(GMesh& gmesh, bool split_meridian) {
-  assertx(!(split_meridian && !mesh_uv.empty()));  // (!mesh_uv.empty() uses split_mesh_along_octa() instead.)
-  if (split_meridian) split_mesh_along_prime_meridian(gmesh);
-  if (k_repair_inverted_uv_faces && split_meridian && !keep_uv) {
-    const auto point_uv = [](const Point& sph) { return lonlat_from_sph(sph); };
-    const UvMap lonlat_map{point_uv, needs_multiple_lonlat_uv, corner_lonlat_uv};
-    UvFaceRepair(gmesh, lonlat_map).repair();
-  }
-  const MeshSearch mesh_search(mesh_uv, {.allow_off_surface = true});
-  if (!mesh_uv.empty()) {
-    if (0)
-      for (Face f : mesh_uv.faces()) assertx(!spherical_triangle_is_flipped(mesh_uv.triangle_points(f)));
-    split_mesh_along_octa(gmesh);
-    // Ideally, we should use mesh_uv "uv" discontinuities to perform splitting; this would be required for
-    // cube and tetra domains; also it would result in fewer cuts for octa and octaflat.
-    if (k_repair_inverted_uv_faces && !keep_uv) {
-      const auto point_uv = [&](const Point& sph) {
-        Face hint_f = nullptr;
-        return domain_uv(mesh_search, sph, hint_f);
-      };
-      const auto cut_corner_uv = [&](const GMesh& mesh, Corner c) {
-        Face hint_f = nullptr;
-        return domain_corner_uv(mesh, c, mesh_search, hint_f);
-      };
-      const UvMap domain_map{point_uv, on_domain_cut, cut_corner_uv};
-      UvFaceRepair(gmesh, domain_map).repair();
-    }
-  }
+// Returns the uv parameterization by longitude and latitude.
+UvMap get_lonlat_uv_map() {
+  // Note the rendering challenges with lonlat parameterization: https://gamedev.stackexchange.com/a/197936.
+  return {[](const Point& sph) { return lonlat_from_sph(sph); }, needs_multiple_lonlat_uv, corner_lonlat_uv};
+}
 
-  parallel_for_chunk(gmesh.vertices(), [&](auto subrange) {
-    string str;
+// Returns the uv parameterization by the domain map mesh_uv.
+UvMap get_domain_uv_map(const MeshSearch& mesh_search) {
+  const auto point_uv = [&mesh_search](const Point& sph) {
     Face hint_f = nullptr;
-    for (Vertex v : subrange) {
-      const Point& sph = v_sph(v);
-      gmesh.update_string(v, "sph", csform_vec(str, sph));
-      if (keep_uv) continue;
-      gmesh.update_string(v, "Ouv", GMesh::string_key(str, gmesh.get_string(v), "uv"));
-      gmesh.update_string(v, "uv", nullptr);
-      for (Corner c : gmesh.corners(v)) {
-        gmesh.update_string(c, "Ouv", GMesh::string_key(str, gmesh.get_string(c), "uv"));
-        gmesh.update_string(c, "uv", nullptr);
-      }
-      if (!mesh_uv.empty()) {
-        if (!on_domain_cut(sph)) {
-          gmesh.update_string(v, "uv", csform_vec(str, domain_uv(mesh_search, sph, hint_f)));
-        } else {
-          // Near a parametric cut, we store the uv coordinates on corners rather than vertices.
-          gmesh.update_string(v, "uv", nullptr);
-          for (Corner c : gmesh.corners(v))
-            gmesh.update_string(c, "uv", csform_vec(str, domain_corner_uv(gmesh, c, mesh_search, hint_f)));
-        }
-      } else {  // Replace any "uv" with longitude-latitude.
-        // Note the rendering challenges with lonlat parameterization: https://gamedev.stackexchange.com/a/197936.
-        if (needs_multiple_lonlat_uv(sph)) {
-          gmesh.update_string(v, "uv", nullptr);
-          for (Corner c : gmesh.corners(v)) gmesh.update_string(c, "uv", csform_vec(str, corner_lonlat_uv(gmesh, c)));
-        } else {
-          gmesh.update_string(v, "uv", csform_vec(str, lonlat_from_sph(sph)));
-        }
-      }
-    }
-  });
+    return domain_uv(mesh_search, sph, hint_f);
+  };
+  const auto cut_corner_uv = [&mesh_search](const SphMesh& mesh, int k) {
+    Face hint_f = nullptr;
+    return domain_corner_uv(mesh, k, mesh_search, hint_f);
+  };
+  return {point_uv, on_domain_cut, cut_corner_uv};
+}
+
+// Set the wedge attribute "uv" from uv_map, given its values vertex_uv at the vertices that are not on a cut, and move
+// the original "uv" (if any) to "Ouv".
+void assign_uv(SphMesh& mesh, const UvMap& uv_map, CArrayView<Uv> vertex_uv) {
+  PlyEditor& edit = mesh.edit;
+  // Near a parametric cut, each corner gets its own uv, hence its own wedge.
+  Array<int> cut_corners;
+  for_int(k, edit.num_faces() * 3) {
+    if (edit.is_removed_face(PlyEditor::face(k)) || !uv_map.on_cut(mesh.sph[edit.vertex(k)])) continue;
+    cut_corners.push(k);
+  }
+  Array<Uv> cut_uvs(cut_corners.num());
+  parallel_for(range(cut_corners.num()),
+               [&](const int i) { cut_uvs[i] = uv_map.cut_corner_uv(mesh, cut_corners[i]); });
+  const Array<int> cut_wedges = transformed(cut_corners, [&](int k) { return edit.unshare_wedge(k); });
+  PlyMesh& ply = edit.ply();
+  ply.copy_attribute(PlyMesh::EElement::wedge, "uv", "Ouv");
+  ply.remove_attribute(PlyMesh::EElement::wedge, "uv");
+  ply.uvs = transformed(ply.wedge_vertex, [&](int v) { return vertex_uv[v]; });
+  for_int(i, cut_wedges.num()) ply.uvs[cut_wedges[i]] = cut_uvs[i];
+}
+
+// Given a mesh and a point on the sphere for each of its vertices, optionally split its domain discontinuities, add
+// the wedge attributes "sph" and "uv", and write it to std::cout.
+void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meridian) {
+  assertx(!(split_meridian && !mesh_uv.empty()));  // (!mesh_uv.empty() uses split_mesh_along_octa() instead.)
+  assertx(sph.num() == ply.num_mesh_vertices());
+  SphMesh mesh{PlyEditor(std::move(ply)), std::move(sph)};
+  const MeshSearch mesh_search(mesh_uv, {.allow_off_surface = true});
+  if (split_meridian) split_mesh_along_prime_meridian(mesh);
+  // Ideally, we should use mesh_uv "uv" discontinuities to perform splitting; this would be required for
+  // cube and tetra domains; also it would result in fewer cuts for octa and octaflat.
+  if (!mesh_uv.empty()) split_mesh_along_octa(mesh);
+  if (!keep_uv) {
+    const UvMap uv_map = mesh_uv.empty() ? get_lonlat_uv_map() : get_domain_uv_map(mesh_search);
+    Array<Uv> vertex_uv(mesh.sph.num());  // For each vertex not on a cut.
+    parallel_for(range(mesh.sph.num()), [&](const int v) {
+      vertex_uv[v] = uv_map.on_cut(mesh.sph[v]) ? twice(k_uv_undefined) : uv_map.point_uv(mesh.sph[v]);
+    });
+    if (k_repair_inverted_uv_faces && (split_meridian || !mesh_uv.empty()))
+      UvFaceRepair(mesh, uv_map, vertex_uv).repair();
+    assign_uv(mesh, uv_map, vertex_uv);
+  }
+  {
+    PlyMesh& ply2 = mesh.edit.ply();
+    PlyMesh::Key key{"sph", 3, Array<float>(ply2.points.num() * 3)};
+    for_int(w, ply2.points.num()) for_int(c, 3) key.values[w * 3 + c] = mesh.sph[ply2.wedge_vertex[w]][c];
+    ply2.set_attribute(PlyMesh::EElement::wedge, std::move(key));
+  }
+  ply = mesh.edit.finish();
   if (k_debug && mesh_uv.empty() && !keep_uv) {
     // The lon-lat map inverts the faces of the fan at a pole, because the pole is not a vertex and the fan
     // therefore shares a single longitude, and also inverts faces whose great-circle edge bows poleward by more
     // than the face extends in latitude.  (The "sph" parameterization itself remains a valid embedding.)
-    for (Face f : gmesh.faces()) {
-      const Vec3<Uv> uvs = transformed(gmesh.triangle_corners(f), [&](Corner c) {
-        Uv uv;
-        assertx(gmesh.parse_corner_key_vec(c, "uv", uv));
-        return uv;
-      });
-      if (!(signed_area(uvs[0], uvs[1], uvs[2]) > 0.f)) Warning("Face is inverted in the lon-lat uv parameterization");
+    for_int(f, ply.num_faces()) {
+      const CArrayView<int> wedges = ply.face(f);
+      if (!(signed_area(ply.uvs[wedges[0]], ply.uvs[wedges[1]], ply.uvs[wedges[2]]) > 0.f))
+        Warning("Face is inverted in the lon-lat uv parameterization");
     }
   }
+  canonicalize(ply, false);
   hh_clean_up();
   if (toply) {
-    HH_TIMER("_toply");
-    write_ply(std::cout, gmesh.to_ply());
+    HH_TIMER("_writeply");
+    ply.comments.init(0);
+    ply.add_comment_lines(diagnostics_transcript());
+    write_ply(std::cout, ply);
   } else {
+    GMesh gmesh = GMesh::from_ply(ply);
+    for (Vertex v : gmesh.vertices()) gmesh.update_string(v, "wid", nullptr);
+    for (Face f : gmesh.faces())
+      for (Corner c : gmesh.corners(f)) gmesh.update_string(c, "wid", nullptr);
     gmesh.write(std::cout);
+    if (k_fast_exit) exit_immediately(0);  // Skip ~GMesh().
   }
-  if (k_fast_exit) exit_immediately(0);  // Skip ~GMesh().
 }
 
-// Extract a GMesh from the progressive mesh iterator, add "sph" and "uv" strings, and write it to std::cout.
+// Extract the mesh of the progressive mesh iterator, add "sph" and "uv" attributes, and write it to std::cout.
 void write_parameterized_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_meridian) {
   dummy_mutate(pmi);  // This function's signature must match output_formatters.
-  GMesh gmesh = pmi.extract_gmesh();
-  for (Vertex v : gmesh.vertices()) {
-    gmesh.update_string(v, "wid", nullptr);
-    v_sph(v) = sphmap[gmesh.vertex_id(v) - 1];
-  }
-  write_parameterized_gmesh(gmesh, split_meridian);
+  write_parameterized_ply_mesh(pmi.extract_gmesh().to_ply(), Array<Point>(sphmap), split_meridian);
 }
 
-// Read the PM's original mesh and original_vertex_indices.txt, add "sph" and "uv" strings, and write it to std::cout.
+// Read the PM's original mesh and original_vertex_indices.txt, add "sph" and "uv" attributes, and write it to
+// std::cout.
 void write_original_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_meridian) {
   dummy_mutate(pmi);  // This function's signature must match output_formatters.
   assertx(original_mesh != "");
@@ -764,16 +696,31 @@ void write_original_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_mer
       original_vertex_indices.push(to_int(str));
     }
   }
-  GMesh gmesh;
+  PlyMesh ply;
   {
-    gmesh.read(RFile{original_mesh}());
-    for_int(vi, pmi._vertices.num()) {
-      const int original_vi = original_vertex_indices[vi];  // (Index starting at 1.)
-      Vertex v = gmesh.id_vertex(original_vi);
-      v_sph(v) = sphmap[vi];
+    HH_TIMER("_read_original_mesh");
+    RFile fi(original_mesh);
+    if (fi().peek() == 'p') {
+      ply = read_ply(fi());
+    } else {
+      GMesh gmesh;
+      gmesh.read(fi());
+      ply = gmesh.to_ply();
     }
   }
-  write_parameterized_gmesh(gmesh, split_meridian);
+  const int nv = ply.num_mesh_vertices();
+  if (nv != original_vertex_indices.num())
+    assertnever("The original mesh and the progressive mesh differ in vertices");
+  Array<int> vertex_of_id(ply.max_vertex_id() + 1, -1);
+  for_int(v, nv) vertex_of_id[ply.vertex_ids.num() ? ply.vertex_ids[v] : v + 1] = v;
+  Array<Point> sph(nv);
+  for_int(vi, nv) {
+    int& v = vertex_of_id[original_vertex_indices[vi]];  // (Index starting at 1.)
+    assertx(v >= 0);
+    sph[v] = sphmap[vi];
+    v = -1;  // Each vertex must appear only once.
+  }
+  write_parameterized_ply_mesh(std::move(ply), std::move(sph), split_meridian);
 }
 
 // *** PMesh output
@@ -929,7 +876,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(original_mesh, "file.m : file containing the original mesh");
   HH_ARGSP(original_indices, "file.txt : file containing the original vertex indices");
   HH_ARGSP(uv_map, "file.uv.sphparam.m : define uv from sph using inverse of a spherical map");
-  HH_ARGSP(keep_uv, "bool : do not overwrite GMesh uv with lonlat coordinates");
+  HH_ARGSP(keep_uv, "bool : do not overwrite mesh uv with lonlat coordinates");
   args.p("-to[", to, "format : set mesh output (mesh, pm, ply, original_mesh)");
   args.f("-toply[", toply, ": write the mesh or original_mesh output as ply");
   HH_ARGSF(nooutput, ": do not output parameterized mesh");

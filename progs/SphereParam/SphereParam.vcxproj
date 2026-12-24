@@ -30,6 +30,7 @@
   <ItemGroup>
     <ClCompile Include="SphereParam.cpp" />
     <ClCompile Include="SphereMapper.cpp" />
+    <ClCompile Include="PlyEditor.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="SphereMapper.h" />

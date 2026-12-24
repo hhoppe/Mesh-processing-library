@@ -4,6 +4,7 @@
 #include <cctype>   // isalnum()
 #include <cstring>  // strncmp(), strlen(), memmove(), etc.
 #include <sstream>  // std::istringstream
+#include <vector>
 
 #include "libHh/A3dStream.h"
 #include "libHh/Array.h"
@@ -635,28 +636,31 @@ PlyMesh GMesh::to_ply() const {
     return std::memcmp(record1.data(), record2.data(), record1.num() * sizeof(float)) == 0;
   };
   // The records of the vertices, concatenated in a single array (rather than one array each, whose many small
-  // allocations are slow, notably with the Windows heap).
-  Array<float> vertex_records(nv * wsize);
+  // allocations are slow, notably with the Windows heap).  This array and the similar ones below are of type
+  // std::vector because they may exceed the int size of an Array.
+  std::vector<float> vertex_records(size_t(nv) * wsize);
   parallel_for_chunk(parallel_options, range(nv), get_max_threads(), [&](int, auto subrange) {
     Array<float> values;
     for (const int i : subrange) {
-      ArrayView<float> record = vertex_records.segment(i * wsize, wsize);
+      ArrayView<float> record(vertex_records.data() + size_t(i) * wsize, wsize);
       record.assign(wedge_table.empty_record());
       wedge_table.add_to_record(get_string(va[i]), record, values);
     }
   });
-  const auto vertex_record = [&](int vi) { return CArrayView<float>(vertex_records.segment(vi * wsize, wsize)); };
+  const auto vertex_record = [&](int vi) {
+    return CArrayView<float>(vertex_records.data() + size_t(vi) * wsize, wsize);
+  };
   // The wedges: each one has a vertex and a record; each face corner refers to a wedge.
   struct Wedge {
     int vertex;
     int order;  // Its wid, or else its order of creation.
   };
   Array<Wedge> wedges;
-  Array<float> wedge_records;  // The records of the wedges, concatenated.
-  const auto wedge_record = [&](int w) { return CArrayView<float>(wedge_records.segment(w * wsize, wsize)); };
+  std::vector<float> wedge_records;  // The records of the wedges, concatenated.
+  const auto wedge_record = [&](int w) { return CArrayView<float>(wedge_records.data() + size_t(w) * wsize, wsize); };
   const auto add_wedge = [&](int vi, int order, CArrayView<float> record) {
     wedges.push(Wedge{vi, order});
-    wedge_records.push_array(record);
+    wedge_records.insert(wedge_records.end(), record.begin(), record.end());
   };
   Array<float> new_record(wsize);  // The record of a corner, for comparison with the existing wedges.
   // The start of the corners of each face in the concatenation over the faces in id order.
@@ -688,7 +692,7 @@ PlyMesh GMesh::to_ply() const {
     // usual), which is much faster than a map.
     int min_wid = std::numeric_limits<int>::max(), max_wid = 0;
     for (const int wid : corner_wids) min_wid = min(min_wid, wid), max_wid = max(max_wid, wid);
-    const bool dense = min_wid > 0 && max_wid <= 2 * corner_wids.num() + 1000;
+    const bool dense = min_wid > 0 && max_wid <= int64_t{corner_wids.num()} * 2 + 1000;
     Array<int> dense_wedge_of_wid(dense ? max_wid + 1 : 0, -1);
     Map<int, int> sparse_wedge_of_wid;
     const auto wedge_of_wid = [&](int wid, bool& is_new) {
@@ -728,7 +732,7 @@ PlyMesh GMesh::to_ply() const {
     }
     if (!use_wids) {
       wedges.init(0);
-      wedge_records.init(0);
+      wedge_records.clear();
       fill(corner_wedges, -1);
     }
   }
@@ -909,10 +913,13 @@ PlyMesh GMesh::to_ply() const {
         [](const string& key, int dim) { return dim >= 0 && key != "matid" && key != "material" && key != "id"; },
         unused_dropped_keys);
     const int stride = face_table.record_size();
-    Array<float> face_records(nf * stride);
+    std::vector<float> face_records(size_t(nf) * stride);
+    const auto face_record = [&](int fi) {
+      return ArrayView<float>(face_records.data() + size_t(fi) * stride, stride);
+    };
     remainders.init(nf);
     for_int(fi, nf) {
-      ArrayView<float> record = face_records.segment(fi * stride, stride);
+      ArrayView<float> record = face_record(fi);
       record.assign(face_table.empty_record());
       face_table.add_to_record(face_cstring(fi), record);
       remainders[fi] = face_table.remainder(face_cstring(fi));
@@ -921,11 +928,11 @@ PlyMesh GMesh::to_ply() const {
       const KeyTable::KeyInfo& info = face_table.infos().get(key);
       const int dim = max(info.dim, 1);
       if (key == "rgb" && info.dim == 3 &&
-          ranges::none_of(range(nf), [&](int fi) { return std::isnan(face_records[fi * stride + info.offset]); })) {
+          ranges::none_of(range(nf), [&](int fi) { return std::isnan(face_record(fi)[info.offset]); })) {
         ply._face_colors.init(nf);
         for_int(fi, nf) {
           for_int(c, 3) {
-            const float value = face_records[fi * stride + info.offset + c];
+            const float value = face_record(fi)[info.offset + c];
             ply._face_colors[fi][c] = uint8_t(clamp(value, 0.f, 1.f) * 255.f + .5f);
           }
           ply._face_colors[fi][3] = 255;
@@ -933,7 +940,7 @@ PlyMesh GMesh::to_ply() const {
         continue;
       }
       PlyMesh::Key face_key{key, info.dim, Array<float>(nf * dim)};
-      for_int(fi, nf) for_int(k, dim) face_key.values[fi * dim + k] = face_records[fi * stride + info.offset + k];
+      for_int(fi, nf) for_int(k, dim) face_key.values[fi * dim + k] = face_record(fi)[info.offset + k];
       ply._face_keys.push(std::move(face_key));
     }
   }

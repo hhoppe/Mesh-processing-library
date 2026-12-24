@@ -1458,6 +1458,7 @@ void AWMesh::split_edge(int f, int j, float frac1) {
 
 void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> face_ids) {
   const int nv = _vertices.num(), nf = _faces.num();
+  const int nc = assert_narrow_cast<int>(int64_t{nf} * 3);  // Number of corners; die if it overflows.
   const auto vertex = [&](int f, int j) { return _wedges[_faces[f].wedges[j]].vertex; };
   // The half-edge of corner c = 3 * f + j goes from the vertex of corner mod3(j + 1) to that of corner mod3(j + 2).
   const auto hedge_start = [&](int c) { return vertex(c / 3, mod3(c % 3 + 1)); };
@@ -1466,10 +1467,10 @@ void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> fa
   Array<int> hstart(nv + 1, 0);
   for_int(f, nf) for_int(j, 3) hstart[vertex(f, j) + 1]++;
   for_int(v, nv) hstart[v + 1] += hstart[v];
-  Array<int> hlist(3 * nf);
+  Array<int> hlist(nc);
   {
     Array<int> fill(hstart.head(nv));
-    for_int(c, 3 * nf) hlist[fill[hedge_start(c)]++] = c;
+    for_int(c, nc) hlist[fill[hedge_start(c)]++] = c;
   }
   constexpr int k_bad_edge = -3;  // Temporary value of _fnei for a non-manifold or inconsistently oriented edge.
   static_assert(k_bad_edge != k_undefined);

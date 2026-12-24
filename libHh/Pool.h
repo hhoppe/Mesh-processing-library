@@ -142,8 +142,8 @@ class Pool : noncopyable {
   void destroy() {
     assertx(_name);
     if (sdebug >= 2 || (sdebug && _nalloc) || _nused)
-      showf("Pool %-20s: (size %2u) %6d/%-6d elements outstanding%s\n",  //
-            _name, _esize, _nused, _nalloc, (_nused ? " **" : ""));
+      showf("Pool %-20s: (size %2u) %6lld/%-6lld elements outstanding%s\n",  //
+            _name, _esize, possible_cast<long long>(_nused), possible_cast<long long>(_nalloc), (_nused ? " **" : ""));
     if (_nused) return;
     for (Chunk* chunk = _chunkh; chunk;) {
       Chunk* next = chunk->next;
@@ -382,8 +382,8 @@ class Pool : noncopyable {
   uint8_t* _unused_end;  // End of those elements.
   Chunk* _chunkh;        // All chunks, most recently allocated first.
   Chunk* _reuse;         // After a reset(), the next chunk of _chunkh whose elements are handed out again.
-  int _nalloc;           // Number of elements in all chunks.
-  int _nused;            // Number of elements currently allocated.
+  int64_t _nalloc;       // Number of elements in all chunks.
+  int64_t _nused;        // Number of elements currently allocated.
   int _offset;           // Offset of the first element within a chunk, after the Chunk link.
 
   HH_ATTRIBUTE_NO_SANITIZE_ADDRESS void init() {

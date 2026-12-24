@@ -3,6 +3,7 @@
 #define MESH_PROCESSING_LIBHH_IDTABLE_H_
 
 #include <bit>  // std::bit_ceil(), std::countr_zero()
+#include <vector>
 
 #include "libHh/Array.h"
 #include "libHh/Random.h"
@@ -33,6 +34,8 @@ namespace hh {
 // ids (e.g., the vertices of the faces read from a mesh file) share cache lines, and the blocks are scattered by a
 // multiplicative (Fibonacci) hash of the group: an identity hash would map runs of consecutive ids to runs of
 // consecutive slots, whose clusters make linear probing degenerate.
+// The entries (including holes) are limited to the largest int, as in any Array; entering one more dies.  The slots,
+// of which there are at least twice as many, are therefore in a std::vector and have indices of type size_t.
 template <typename T> class IdTable : noncopyable {
   struct Entry {
     int id;
@@ -56,33 +59,33 @@ template <typename T> class IdTable : noncopyable {
   void clear() { *this = IdTable(); }
   void enter(int id, T* p) {  // The id must be new.
     ASSERTX(p);
-    if (2 * (_num + 1) > _slots.num()) rebuild(max(k_min_capacity, 2 * _slots.num()));
-    int i = home(id);
+    if (2 * (size_t(_num) + 1) > _slots.size()) rebuild(max(k_min_capacity, 2 * _slots.size()));
+    size_t i = home(id);
     for (; _slots[i].index >= 0; i = next(i)) ASSERTX(_slots[i].id != id);
     _slots[i] = {id, _entries.num()};
-    _entries.push({id, p});
+    _entries.push({id, p});  // Dies if there are already INT_MAX entries.
     _num++;
   }
-  [[nodiscard]] bool contains(int id) const { return find(id) >= 0; }
+  [[nodiscard]] bool contains(int id) const { return find(id) != k_absent; }
   [[nodiscard]] T* retrieve(int id) const {  // Returns nullptr if id is absent.
-    const int i = find(id);
-    return i >= 0 ? _entries[_slots[i].index].p : nullptr;
+    const size_t i = find(id);
+    return i != k_absent ? _entries[_slots[i].index].p : nullptr;
   }
   [[nodiscard]] T* get(int id) const {  // The id must be present.
-    const int i = find(id);
-    ASSERTXX(i >= 0);
+    const size_t i = find(id);
+    ASSERTXX(i != k_absent);
     return _entries[_slots[i].index].p;
   }
   T* remove(int id) {  // Returns nullptr if id is absent.
-    int i = find(id);
-    if (i < 0) return nullptr;
+    size_t i = find(id);
+    if (i == k_absent) return nullptr;
     Entry& entry = _entries[_slots[i].index];
     T* const p = entry.p;
     entry.p = nullptr;
     // Backward-shift deletion: move later slots of the probe sequence into the hole, so that no tombstone is
     // needed.  The slot j may move to the hole at i only if its home slot does not lie cyclically within (i, j].
-    const int mask = _slots.num() - 1;
-    for (int j = next(i); _slots[j].index >= 0; j = next(j)) {
+    const size_t mask = _slots.size() - 1;
+    for (size_t j = next(i); _slots[j].index >= 0; j = next(j)) {
       if (((j - home(_slots[j].id)) & mask) >= ((j - i) & mask)) {
         _slots[i] = _slots[j];
         i = j;
@@ -93,9 +96,10 @@ template <typename T> class IdTable : noncopyable {
     while (_entries.num() && !_entries.last().p) _entries.sub(1);  // Drop trailing holes (no index refers to them).
     // Compact the entries once holes form half of them, which bounds the cost of iteration and the expected
     // number of attempts in get_random(); also shrink the slots if they are sparsely used.
-    if ((2 * _num < _entries.num() && _entries.num() > k_min_capacity) ||
-        (16 * _num < _slots.num() && _slots.num() > k_min_capacity))
-      rebuild(max(k_min_capacity, 2 * narrow_cast<int>(std::bit_ceil(unsigned(max(_num, 1))))));
+    const size_t num = _num, num_entries = _entries.num();
+    if ((2 * num < num_entries && num_entries > k_min_capacity) ||
+        (16 * num < _slots.size() && _slots.size() > k_min_capacity))
+      rebuild(max(k_min_capacity, 2 * std::bit_ceil(num)));
     return p;
   }
   [[nodiscard]] int num() const { return _num; }
@@ -151,27 +155,28 @@ template <typename T> class IdTable : noncopyable {
  private:
   static constexpr int k_log2_block = 3;
   static constexpr int k_block = 1 << k_log2_block;  // Slots per block; 8 slots of 8 bytes form a cache line.
-  static constexpr int k_min_capacity = 16;
+  static constexpr size_t k_min_capacity = 16;
+  static constexpr size_t k_absent = std::numeric_limits<size_t>::max();  // Returned by find().
   static_assert(k_min_capacity >= k_block);
-  Array<Entry> _entries;  // In insertion order, including holes; the last entry is never a hole.
-  Array<Slot> _slots;     // Capacity is zero or a power of two, at least twice _num.
-  int _num{0};            // Number of elements, i.e., of entries that are not holes.
-  int _shift{64};         // 64 - log2(_slots.num() / k_block).
-  [[nodiscard]] int home(int id) const {
+  Array<Entry> _entries;     // In insertion order, including holes; the last entry is never a hole.
+  std::vector<Slot> _slots;  // Its size is zero or a power of two, at least twice _num.
+  int _num{0};               // Number of elements, i.e., of entries that are not holes.
+  int _shift{64};            // 64 - log2(_slots.size() / k_block).
+  [[nodiscard]] size_t home(int id) const {
     const uint64_t group = uint32_t(id) >> k_log2_block;
-    const int block = int((group * uint64_t{0x9E3779B97F4A7C15}) >> _shift);
+    const size_t block = (group * uint64_t{0x9E3779B97F4A7C15}) >> _shift;
     return (block << k_log2_block) | (id & (k_block - 1));
   }
-  [[nodiscard]] int next(int i) const { return (i + 1) & (_slots.num() - 1); }
-  [[nodiscard]] int find(int id) const {  // Returns the slot index, or -1 if id is absent.
-    if (!_num) return -1;
-    for (int i = home(id);; i = next(i)) {
+  [[nodiscard]] size_t next(size_t i) const { return (i + 1) & (_slots.size() - 1); }
+  [[nodiscard]] size_t find(int id) const {  // Returns the slot index, or k_absent.
+    if (!_num) return k_absent;
+    for (size_t i = home(id);; i = next(i)) {
       const Slot& slot = _slots[i];
-      if (slot.index < 0) return -1;
+      if (slot.index < 0) return k_absent;
       if (slot.id == id) return i;
     }
   }
-  void rebuild(int capacity) {  // Remove the holes from the entries, and rebuild the slots with the capacity.
+  void rebuild(size_t capacity) {  // Remove the holes from the entries, and rebuild the slots with the capacity.
     if (_entries.num() != _num) {
       Array<Entry> entries;
       entries.reserve(_num);
@@ -179,10 +184,10 @@ template <typename T> class IdTable : noncopyable {
         if (entry.p) entries.push(entry);
       _entries = std::move(entries);
     }
-    _slots = Array<Slot>(capacity, Slot{});
-    _shift = 64 - std::countr_zero(unsigned(capacity)) + k_log2_block;
+    _slots = std::vector<Slot>(capacity);
+    _shift = 64 - std::countr_zero(capacity) + k_log2_block;
     for_int(index, _entries.num()) {
-      int i = home(_entries[index].id);
+      size_t i = home(_entries[index].id);
       while (_slots[i].index >= 0) i = next(i);
       _slots[i] = {_entries[index].id, index};
     }

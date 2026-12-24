@@ -133,7 +133,8 @@ struct PlyMesh {
   // Die unless each vertex has wedges, all at the same position, as GMesh::from_ply() requires.
   void check_wedges() const;
   // Convert the uv values of the face corners (_corner_uvs, the only attribute that is stored per corner), if any, to
-  // those of wedges, by giving each corner its own copy of its wedge.
+  // those of wedges: the first corner of each wedge assigns its uv to the wedge, and each other uv among the corners of
+  // the wedge gets a copy of the wedge.
   void fold_corner_uvs();
 };
 

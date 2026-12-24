@@ -116,7 +116,8 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder) {
       vspl.vlr_offset1 = fa >= 0 ? 1 : 0;  // Special codes.
     } else {
       const int nfaces_vt = narrow_cast<int>(ranges::distance(mesh.ccw_faces(vt, fl)));
-      vspl.vlr_offset1 = narrow_cast<short>(nfaces_vt - 1);  // One plus the number of clw steps from vl to vr.
+      // One plus the number of clw steps from vl to vr; die if the valence exceeds the limit of the format.
+      vspl.vlr_offset1 = assert_narrow_cast<short>(nfaces_vt - 1);
     }
     if (vspl.vlr_offset1 == 0) {
       assertx(fb >= 0);

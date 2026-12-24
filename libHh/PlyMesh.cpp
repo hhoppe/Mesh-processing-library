@@ -1198,14 +1198,35 @@ void PlyMesh::check_wedges() const {
 void PlyMesh::fold_corner_uvs() {
   if (_corner_uvs.empty()) return;
   ensure_wedge_vertex();
-  const int nw = _points.num(), nc = _face_vertices.num();
-  Key uv{"uv", 2, Array<float>(2 * (nw + nc), NAN)};
+  const int nw = _points.num();
+  Key uv{"uv", 2, Array<float>(2 * nw, NAN)};
   if (_uvs.num()) for_int(w, nw) for_int(c, 2) uv.values[w * 2 + c] = _uvs[w][c];
-  for_int(k, nc) {
-    const int w = _face_vertices[k];
-    const int neww = append_wedge_copy(w, _wedge_vertex[w]);
-    for_int(c, 2) uv.values[neww * 2 + c] = _corner_uvs[k][c];
-    _face_vertices[k] = neww;
+  const auto same_uv = [&](int w, const Uv& corner_uv) {  // Comparing the bits, as in same_wedge_attributes().
+    for_int(c, 2) {
+      if (std::bit_cast<uint32_t>(uv.values[w * 2 + c]) != std::bit_cast<uint32_t>(corner_uv[c])) return false;
+    }
+    return true;
+  };
+  // The copies of a wedge form a linked list, starting from the wedge itself.
+  constexpr int k_last = -1, k_no_corner = -2;  // The latter if no corner has yet assigned the uv of the wedge.
+  Array<int> next_copy(nw, k_no_corner);
+  for_int(k, _face_vertices.num()) {
+    const Uv& corner_uv = _corner_uvs[k];
+    int w = _face_vertices[k];
+    if (next_copy[w] == k_no_corner) {
+      next_copy[w] = k_last;
+      for_int(c, 2) uv.values[w * 2 + c] = corner_uv[c];
+      continue;
+    }
+    while (!same_uv(w, corner_uv) && next_copy[w] != k_last) w = next_copy[w];
+    if (!same_uv(w, corner_uv)) {
+      const int neww = append_wedge_copy(w, _wedge_vertex[w]);
+      uv.values.push_array(corner_uv);
+      next_copy[w] = neww;
+      next_copy.push(k_last);
+      w = neww;
+    }
+    _face_vertices[k] = w;
   }
   set_attribute(EElement::wedge, std::move(uv));  // It also clears _uvs and _corner_uvs.
 }

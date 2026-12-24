@@ -97,6 +97,21 @@ void test_round_trip() {
       showf("corner_uvs binary=%d same=%d\n", binary, same_meshes(ply3, ply4));
     }
   }
+  {  // The conversion of corner uvs to those of wedges: two triangles whose common edge (0, 2) has a seam at vertex 2.
+    PlyMesh ply5;
+    ply5._points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
+    ply5._face_vertices = {0, 1, 2, 0, 2, 3};
+    ply5._face_start = {0, 3, 6};
+    ply5._corner_uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(1.f, 1.f), Uv(0.f, 0.f), Uv(.5f, .5f), Uv(0.f, 1.f)};
+    const Array<Uv> corner_uvs(ply5._corner_uvs);
+    ply5.fold_corner_uvs();
+    ply5.check_wedges();
+    assertx(ply5._corner_uvs.empty() && ply5._wedge_keys.empty());
+    assertx(ply5._points.num() == 5 && ply5._uvs.num() == 5);  // Only vertex 2 has two wedges.
+    assertx(ply5._wedge_vertex == V(0, 1, 2, 3, 2).view());
+    assertx(ply5._face_vertices == V(0, 1, 2, 0, 4, 3).view());
+    for_int(k, 6) assertx(ply5._uvs[ply5._face_vertices[k]] == corner_uvs[k]);
+  }
   {
     std::ostringstream oss;
     my_setenv("PLY_BINARY", "0");

@@ -374,7 +374,9 @@ template <typename T, int inline_capacity> class GeneralArray : public details::
   int add(int n) {     // Returns the previous num().
     ASSERTX(n >= 0);
     const int t = _n;
-    resize(_n + n);
+    if (n > _cap - _n) grow_to_at_least(int64_t{_n} + n);
+    HH_ARRAY_ANNOTATE(annotate(_n, _n + n));
+    _n += n;
     return t;
   }
   void sub(int n) {
@@ -404,12 +406,12 @@ template <typename T, int inline_capacity> class GeneralArray : public details::
   }
   Array<T> pop(int n);
   void push(const T& e) requires Copyable<T> {  // Avoid a.push(a[..])!
-    if (_n >= _cap) grow_to_at_least(_n + 1);
+    if (_n >= _cap) grow_to_at_least(int64_t{_n} + 1);
     HH_ARRAY_ANNOTATE(annotate(_n, _n + 1));
     _a[_n++] = e;
   }
   void push(T&& e) {
-    if (_n >= _cap) grow_to_at_least(_n + 1);
+    if (_n >= _cap) grow_to_at_least(int64_t{_n} + 1);
     HH_ARRAY_ANNOTATE(annotate(_n, _n + 1));
     _a[_n++] = std::move(e);
   }
@@ -448,7 +450,12 @@ template <typename T, int inline_capacity> class GeneralArray : public details::
   using base::_n;
   int _cap{inline_capacity};
   void set_capacity(int ncap);
-  void grow_to_at_least(int n) { set_capacity(max(_n + (_n / 2) + 3, n)); }
+  // Grow the capacity geometrically, up to the largest int; die if n exceeds that limit.
+  void grow_to_at_least(int64_t n) {
+    constexpr int64_t k_max_capacity = std::numeric_limits<int>::max();
+    assertx(n <= k_max_capacity);
+    set_capacity(int(min(max(int64_t{_n} + _n / 2 + 3, n), k_max_capacity)));
+  }
 #if HH_HAS_ASAN
   // Annotation of the current storage; see details::annotate_array_storage().
   void annotate(int old_n, int new_n) const {
@@ -629,9 +636,8 @@ template <typename T, int inline_capacity> void GeneralArray<T, inline_capacity>
 
 template <typename T, int inline_capacity> void GeneralArray<T, inline_capacity>::access(int i) {
   ASSERTXX(i >= 0);
-  const int n = i + 1;
-  if (n > _cap) grow_to_at_least(n);
-  if (n > _n) HH_ARRAY_ANNOTATE(annotate(_n, n)), _n = n;
+  if (i >= _cap) grow_to_at_least(int64_t{i} + 1);
+  if (i >= _n) HH_ARRAY_ANNOTATE(annotate(_n, i + 1)), _n = i + 1;
 }
 
 template <typename T, int inline_capacity> void GeneralArray<T, inline_capacity>::set_capacity(int ncap) {

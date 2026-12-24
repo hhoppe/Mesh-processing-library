@@ -1,0 +1,46 @@
+#!/bin/bash
+
+# Start the X server of display :99 for the rendering demos of the Demos workflow, unless it is already running.
+# The workflow runs this script before each step that opens windows, because the server may have died since the
+# previous one, as on macOS on 2026-12-24 for an unknown reason.  In that case, this also reports the death as a
+# warning of the workflow run, and saves the crash reports of macOS.  The output of the server is appended to
+# xserver.log.
+# (The macOS /bin/bash is version 3.2.)
+
+log=xserver.log
+export DISPLAY=:99
+if [[ $(uname -s) == Darwin ]]; then
+  export PATH=/opt/X11/bin:$PATH
+  export LIBGL_ALWAYS_SOFTWARE=1  # The hosted runners have no GPU.
+fi
+
+is_up() { xset q >/dev/null 2>&1; }
+
+if is_up; then exit 0; fi
+
+if [[ -f $log ]]; then
+  echo "::warning::The X server has died, so it is restarted; see xserver.log."
+  tail -n 20 "$log"
+  for f in ~/Library/Logs/DiagnosticReports/*[Xx][1Qq]*; do
+    if [[ -f $f ]]; then cp "$f" "crash_$(basename "$f" | tr ' ' '_').log"; fi
+  done
+fi
+
+echo "== Starting the X server: $(date)" >>"$log"
+if [[ $(uname -s) == Darwin ]]; then
+  # Register the newly installed XQuartz.app with LaunchServices.  Otherwise, the Xquartz launcher often cannot yet
+  # find it ("Unable to find application for org.xquartz.X11") and exits with status 10.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
+    -f /Applications/Utilities/XQuartz.app
+  nohup Xquartz :99 -nolisten tcp >>"$log" 2>&1 </dev/null &
+else
+  nohup Xvfb :99 -screen 0 1920x1080x24 >>"$log" 2>&1 </dev/null &
+fi
+
+for ((i = 0; i < 30; i++)); do  # The server accepts connections after a few seconds.
+  if is_up; then exit 0; fi
+  sleep 1
+done
+echo "::error::The X server did not start; see xserver.log."
+tail -n 20 "$log"
+exit 1

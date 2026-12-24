@@ -68,13 +68,13 @@ jobs:
         run: pip install numpy scipy pillow
 
       # Xvfb and the Mesa drivers provide an X display with software OpenGL, xfonts-base the fonts used by the viewers,
-      # and ffmpeg video I/O.
+      # x11-xserver-utils the program xset (for ensure_x_server), and ffmpeg video I/O.
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y make clang libgl-dev libx11-dev libjpeg-dev libpng-dev zlib1g-dev \
-            ffmpeg xvfb libgl1-mesa-dri xfonts-base
+            ffmpeg xvfb libgl1-mesa-dri xfonts-base x11-xserver-utils
 
       # XQuartz provides the X11 headers and libraries in /opt/X11, and ffmpeg provides image I/O (see make/README.md).
       - name: Install dependencies (macOS)
@@ -86,21 +86,8 @@ jobs:
       # renderer of Apple's OpenGL.
       - name: Start an X server
         run: |
-          if [[ $RUNNER_OS == macOS ]]; then
-            export LIBGL_ALWAYS_SOFTWARE=1
-            echo LIBGL_ALWAYS_SOFTWARE=1 >>"$GITHUB_ENV"
-            # Register the newly installed XQuartz.app with LaunchServices.  Otherwise, the Xquartz launcher often
-            # cannot yet find it ("Unable to find application for org.xquartz.X11") and exits with status 10.
-            /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister \
-              -f /Applications/Utilities/XQuartz.app
-            /opt/X11/bin/Xquartz :99 -nolisten tcp &
-            # The server accepts connections after a few seconds.
-            is_up() { DISPLAY=:99 /opt/X11/bin/xset q >/dev/null 2>&1; }
-            for i in {1..30}; do is_up && break; sleep 1; done
-            is_up
-          else
-            Xvfb :99 -screen 0 1920x1080x24 &
-          fi
+          .github/scripts/ensure_x_server
+          if [[ $RUNNER_OS == macOS ]]; then echo LIBGL_ALWAYS_SOFTWARE=1 >>"$GITHUB_ENV"; fi
           echo DISPLAY=:99 >>"$GITHUB_ENV"
 
       # The option -k reports the failures of all directories in one run.
@@ -110,7 +97,9 @@ jobs:
         run: make -k -j"$(getconf _NPROCESSORS_ONLN)" ${{ matrix.make_args }} progs 2>&1 | tee build.log
 
       - name: Create and check the demo results
-        run: make -k -j"$(getconf _NPROCESSORS_ONLN)" -C demos create check 2>&1 | tee demos.log
+        run: |
+          .github/scripts/ensure_x_server
+          make -k -j"$(getconf _NPROCESSORS_ONLN)" -C demos create check 2>&1 | tee demos.log
 
       - name: Reconstruct the point sets of demos/recon
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -119,24 +108,31 @@ jobs:
       # Only nefertiti and bunny, whose data (about 100 MB) is downloaded from the postfit-data release.
       - name: Refit the reconstructions of demos/postfit
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: POSTFIT_QUICK=1 make -C demos postfit 2>&1 | tee postfit.log
+        run: |
+          .github/scripts/ensure_x_server
+          POSTFIT_QUICK=1 make -C demos postfit 2>&1 | tee postfit.log
 
       # Run these even if some results could not be created, but only after a successful build.
       - name: Run the viewing demos without windows
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: DEMOS_HIDDEN=1 make -C demos view 2>&1 | tee view.log
+        run: |
+          .github/scripts/ensure_x_server
+          DEMOS_HIDDEN=1 make -C demos view 2>&1 | tee view.log
 
       # Run the examples of progs/README.md (which use the demo results), saving a sheet of their screenshots.
       - name: Run the README examples
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
+          .github/scripts/ensure_x_server
           .github/scripts/run_readme_examples.py --screenshots readme_examples.jpg --dir readme_examples 2>&1 |
             tee examples.log
 
       # Recreate the images of the README pages (in readme_images/) and check their statistics.
       - name: Check the README images
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: .github/scripts/create_readme_images --check readme_images 2>&1 | tee images.log
+        run: |
+          .github/scripts/ensure_x_server
+          .github/scripts/create_readme_images --check readme_images 2>&1 | tee images.log
 
       # These macOS steps are last so that a failing unit test does not prevent the demos from running.
       - name: Run the unit tests and program tests (macOS)

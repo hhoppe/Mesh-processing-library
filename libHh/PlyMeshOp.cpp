@@ -32,14 +32,14 @@ template <typename Func> void gather_lists(int nv, int n, Func vertex, Array<int
 VertexLists VertexLists::wedges(const PlyMesh& ply) {
   VertexLists lists;
   const auto vertex = [&](int w) { return ply.mesh_vertex(w); };
-  gather_lists(ply.num_mesh_vertices(), ply.points.num(), vertex, lists._start, lists._elements);
+  gather_lists(ply.num_mesh_vertices(), ply._points.num(), vertex, lists._start, lists._elements);
   return lists;
 }
 
 VertexLists VertexLists::corners(const PlyMesh& ply) {
   VertexLists lists;
-  const auto vertex = [&](int k) { return ply.mesh_vertex(ply.face_vertices[k]); };
-  gather_lists(ply.num_mesh_vertices(), ply.face_vertices.num(), vertex, lists._start, lists._elements);
+  const auto vertex = [&](int k) { return ply.mesh_vertex(ply._face_vertices[k]); };
+  gather_lists(ply.num_mesh_vertices(), ply._face_vertices.num(), vertex, lists._start, lists._elements);
   return lists;
 }
 
@@ -49,12 +49,12 @@ namespace {
 
 // Remove the illegal faces; see remove_illegal_elements().
 void remove_illegal_faces(PlyMesh& ply) {
-  const int nf = ply.num_faces(), nc = ply.face_vertices.num();
-  const auto vertex = [&](int k) { return ply.mesh_vertex(ply.face_vertices[k]); };
+  const int nf = ply.num_faces(), nc = ply._face_vertices.num();
+  const auto vertex = [&](int k) { return ply.mesh_vertex(ply._face_vertices[k]); };
   Array<bool> illegal(nf, false);
   Array<int> dest(nc);  // For each corner, the vertex of the next corner, or -1 in a degenerate face.
   for_int(f, nf) {
-    const int k0 = ply.face_start[f], n = ply.face_start[f + 1] - k0;
+    const int k0 = ply._face_start[f], n = ply._face_start[f + 1] - k0;
     if (n < 3) illegal[f] = true;
     for_int(i, n) for_intL(j, i + 1, n) if (vertex(k0 + i) == vertex(k0 + j)) illegal[f] = true;
     for_int(i, n) dest[k0 + i] = illegal[f] ? -1 : vertex(k0 + (i + 1 < n ? i + 1 : 0));
@@ -75,7 +75,7 @@ void remove_illegal_faces(PlyMesh& ply) {
   if (contains(duplicated, 1)) {
     Set<uint64_t> taken;
     for_int(f, nf) {
-      const auto corners = range(ply.face_start[f], ply.face_start[f + 1]);
+      const auto corners = range(ply._face_start[f], ply._face_start[f + 1]);
       if (!ranges::any_of(corners, [&](int k) { return duplicated[k]; })) continue;
       const auto key = [&](int k) { return pack_int_pair(vertex(k), dest[k]); };
       if (ranges::any_of(corners, [&](int k) { return taken.contains(key(k)); })) {
@@ -94,19 +94,19 @@ void remove_illegal_faces(PlyMesh& ply) {
 
 // Remove the listed edges that are not in the faces.
 void remove_absent_edges(PlyMesh& ply) {
-  if (ply.edge_vertices.empty()) return;
+  if (ply._edge_vertices.empty()) return;
   const auto undirected_edge = [&](int w0, int w1) {
     const int v0 = ply.mesh_vertex(w0), v1 = ply.mesh_vertex(w1);
     return pack_int_pair(min(v0, v1), max(v0, v1));
   };
   Set<uint64_t> absent;
-  for (const auto& [w0, w1] : ply.edge_vertices) absent.add(undirected_edge(w0, w1));
+  for (const auto& [w0, w1] : ply._edge_vertices) absent.add(undirected_edge(w0, w1));
   for_int(f, ply.num_faces()) {
     const CArrayView<int> wedges = ply.face(f);
     for_int(i, wedges.num()) absent.remove(undirected_edge(wedges[i], wedges[(i + 1) % wedges.num()]));
   }
-  const Array<bool> remove =
-      transformed(ply.edge_vertices, [&](const Vec2<int>& e) { return absent.contains(undirected_edge(e[0], e[1])); });
+  const Array<bool> remove = transformed(
+      ply._edge_vertices, [&](const Vec2<int>& e) { return absent.contains(undirected_edge(e[0], e[1])); });
   int num_missing = 0;
   for_int(i, remove.num()) if (remove[i] && ply.edge_string(i) != "") num_missing++;
   if (num_missing) {
@@ -128,10 +128,10 @@ void remove_illegal_elements(PlyMesh& ply) {
 
 PlyAdjacency::PlyAdjacency(const PlyMesh& ply) : _ply(ply) {
   HH_TIMER("__adjacency");
-  const int nf = ply.num_faces(), nc = ply.face_vertices.num();
+  const int nf = ply.num_faces(), nc = ply._face_vertices.num();
   if (!ranges::all_of(range(nf), [&](int f) { return ply.face(f).num() == 3; })) {
     _corner_face.init(nc);
-    for_int(f, nf) for_intL(k, ply.face_start[f], ply.face_start[f + 1]) _corner_face[k] = f;
+    for_int(f, nf) for_intL(k, ply._face_start[f], ply._face_start[f + 1]) _corner_face[k] = f;
   }
   const VertexLists corners = VertexLists::corners(ply);
   _opp.init(nc);
@@ -150,11 +150,11 @@ PlyAdjacency::PlyAdjacency(const PlyMesh& ply) : _ply(ply) {
 
 void order_wedges(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency) {
   ply.ensure_wedge_vertex();
-  const int nw = ply.points.num(), nv = ply.num_mesh_vertices(), nc = ply.face_vertices.num();
+  const int nw = ply._points.num(), nv = ply.num_mesh_vertices(), nc = ply._face_vertices.num();
   Array<bool> used(nw, false);
-  for (const int w : ply.face_vertices) used[w] = true;
+  for (const int w : ply._face_vertices) used[w] = true;
   Array<bool> isolated(nv, true);
-  for_int(w, nw) if (used[w]) isolated[ply.wedge_vertex[w]] = false;
+  for_int(w, nw) if (used[w]) isolated[ply._wedge_vertex[w]] = false;
   const VertexLists vertex_wedges = VertexLists::wedges(ply);
   if (keep_wedges) {
     Array<int> kept;
@@ -168,7 +168,7 @@ void order_wedges(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency)
   if (!adjacency) local_adjacency.emplace(ply);
   const PlyAdjacency& adj = adjacency ? *adjacency : *local_adjacency;
   const auto same_corners = [&](int k1, int k2) {
-    const int w1 = ply.face_vertices[k1], w2 = ply.face_vertices[k2];
+    const int w1 = ply._face_vertices[k1], w2 = ply._face_vertices[k2];
     return w1 == w2 || ply.same_wedge_attributes(w1, w2);
   };
   // The runs, in order of creation: the old wedge of each, and the run of each corner.
@@ -176,7 +176,7 @@ void order_wedges(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency)
   for_int(k0, nc) {
     if (corner_run[k0] >= 0) continue;  // Already in the run of an earlier corner.
     const int r = run_wedge.num();
-    run_wedge.push(ply.face_vertices[k0]);
+    run_wedge.push(ply._face_vertices[k0]);
     corner_run[k0] = r;
     for (const bool clw : {true, false}) {
       for (int k1 = k0;;) {
@@ -194,11 +194,11 @@ void order_wedges(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency)
   for_int(v, nv) if (isolated[v]) run_wedge.push(vertex_wedges[v][0]);
   // Stable counting sort of the runs by vertex.
   Array<int> start(nv + 1, 0);
-  for (const int w : run_wedge) start[ply.wedge_vertex[w] + 1]++;
+  for (const int w : run_wedge) start[ply._wedge_vertex[w] + 1]++;
   for_int(v, nv) start[v + 1] += start[v];
   Array<int> new_of_run(run_wedge.num()), source(run_wedge.num());
   for_int(r, run_wedge.num()) {
-    const int i = start[ply.wedge_vertex[run_wedge[r]]]++;
+    const int i = start[ply._wedge_vertex[run_wedge[r]]]++;
     new_of_run[r] = i;
     source[i] = run_wedge[r];
   }
@@ -211,9 +211,9 @@ namespace {
 // Drop the keys that no instance has, sort the others by name, and move the keys "normal", "rgb", and "uv" into
 // their dedicated arrays if every instance has them.
 void normalize_keys(PlyMesh& ply, EElement element) {
-  Array<PlyMesh::Key>& keys = element == EElement::wedge  ? ply.wedge_keys
-                              : element == EElement::face ? ply.face_keys
-                                                          : ply.edge_keys;
+  Array<PlyMesh::Key>& keys = element == EElement::wedge  ? ply._wedge_keys
+                              : element == EElement::face ? ply._face_keys
+                                                          : ply._edge_keys;
   Array<PlyMesh::Key> old_keys;
   swap(old_keys, keys);
   for (PlyMesh::Key& key : old_keys) ply.set_attribute(element, std::move(key));
@@ -221,12 +221,12 @@ void normalize_keys(PlyMesh& ply, EElement element) {
 }
 
 // Represent the face attributes as GMesh::to_ply() does: if there are at most 1000 distinct face strings, they are
-// the materials; else the numeric keys are separate (as already in face_keys and face_colors).  Then number the
+// the materials; else the numeric keys are separate (as already in _face_keys and _face_colors).  Then number the
 // materials by their "matid" keys if these are consistent, else in order of first use.
 void normalize_faces(PlyMesh& ply) {
   const int nf = ply.num_faces();
   constexpr int k_max_whole_materials = 1000;
-  if (ply.face_keys.num() || ply.face_colors.num()) {
+  if (ply._face_keys.num() || ply._face_colors.num()) {
     Set<string> distinct;
     bool split_mode = false;
     for_int(f, nf) {
@@ -238,23 +238,23 @@ void normalize_faces(PlyMesh& ply) {
     }
     if (!split_mode) {
       Array<string> materials = Array<string>::create(nf, [&](int f) { return ply.face_string(f); });
-      ply.face_keys.init(0);
-      ply.face_colors.init(0);
-      ply.materials = std::move(materials);
-      ply.face_matids = Array<int>(range(nf));
+      ply._face_keys.init(0);
+      ply._face_colors.init(0);
+      ply._materials = std::move(materials);
+      ply._face_matids = Array<int>(range(nf));
     }
   }
   const auto material_of = [&](int f) -> const string& {
     static const string empty;
     const int matid = ply.face_matid(f);
-    return matid < ply.materials.num() ? ply.materials[matid] : empty;
+    return matid < ply._materials.num() ? ply._materials[matid] : empty;
   };
   // Use the matid keys as material indices if they are consistent.
-  const int nm = ply.materials.num();
+  const int nm = ply._materials.num();
   Array<int> key_matid(nm, -1);
   for_int(m, nm) {
     string str;
-    const char* s = GMesh::string_key(str, ply.materials[m].c_str(), "matid");
+    const char* s = GMesh::string_key(str, ply._materials[m].c_str(), "matid");
     if (s) {
       const int matid = to_int(s);
       if (matid >= 0 && matid < 65536) key_matid[m] = matid;
@@ -293,22 +293,22 @@ void normalize_faces(PlyMesh& ply) {
   }
   if (ranges::all_of(face_matids, [](int matid) { return matid == 0; })) face_matids.init(0);
   if (materials.num() == 1 && materials[0] == "") materials.init(0);
-  ply.materials = std::move(materials);
-  ply.face_matids = std::move(face_matids);
+  ply._materials = std::move(materials);
+  ply._face_matids = std::move(face_matids);
 }
 
 // List the edges by increasing pairs of mesh vertices (each given by its first wedge), dropping those without
 // attributes and, for repeated edges, all but the last one.
 void normalize_edges(PlyMesh& ply) {
-  const int ne = ply.edge_vertices.num();
+  const int ne = ply._edge_vertices.num();
   if (!ne) {
-    ply.edge_keys.init(0);
+    ply._edge_keys.init(0);
     return;
   }
   Map<uint64_t, int> last_edge;
   Array<bool> remove(ne, true);
   for_int(i, ne) {
-    const int v0 = ply.mesh_vertex(ply.edge_vertices[i][0]), v1 = ply.mesh_vertex(ply.edge_vertices[i][1]);
+    const int v0 = ply.mesh_vertex(ply._edge_vertices[i][0]), v1 = ply.mesh_vertex(ply._edge_vertices[i][1]);
     if (v0 == v1 || ply.edge_string(i) == "") continue;
     bool is_new;
     int& last = last_edge.enter(pack_int_pair(min(v0, v1), max(v0, v1)), i, is_new);
@@ -319,13 +319,13 @@ void normalize_edges(PlyMesh& ply) {
   ply.remove_edges(remove);
   const int nv = ply.num_mesh_vertices();
   Array<int> first_wedge(nv, -1);
-  for_int(w, ply.points.num()) {
+  for_int(w, ply._points.num()) {
     int& fw = first_wedge[ply.mesh_vertex(w)];
     if (fw < 0) fw = w;
   }
-  Array<int> order(range(ply.edge_vertices.num()));
+  Array<int> order(range(ply._edge_vertices.num()));
   const auto pair = [&](int i) {
-    const int v0 = ply.mesh_vertex(ply.edge_vertices[i][0]), v1 = ply.mesh_vertex(ply.edge_vertices[i][1]);
+    const int v0 = ply.mesh_vertex(ply._edge_vertices[i][0]), v1 = ply.mesh_vertex(ply._edge_vertices[i][1]);
     return std::pair{min(v0, v1), max(v0, v1)};
   };
   std::stable_sort(order.begin(), order.end(), [&](int i1, int i2) { return pair(i1) < pair(i2); });
@@ -333,13 +333,13 @@ void normalize_edges(PlyMesh& ply) {
     const auto [v0, v1] = pair(i);
     return V(first_wedge[v0], first_wedge[v1]);
   });
-  for (PlyMesh::Key& key : ply.edge_keys) {
+  for (PlyMesh::Key& key : ply._edge_keys) {
     const int stride = max(key.dim, 1);
     Array<float> values;
     for (const int i : order) values.push_array(key.values.segment(i * stride, stride));
     key.values = std::move(values);
   }
-  ply.edge_vertices = edge_vertices;
+  ply._edge_vertices = edge_vertices;
   normalize_keys(ply, EElement::edge);
 }
 
@@ -349,17 +349,17 @@ void canonicalize(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency)
   HH_TIMER("_canonicalize");
   order_wedges(ply, keep_wedges, adjacency);
   normalize_keys(ply, EElement::wedge);
-  for (Pixel& pixel : ply.colors) pixel[3] = 255;
+  for (Pixel& pixel : ply._colors) pixel[3] = 255;
   {
     bool identity = true;
-    for_int(w, ply.points.num()) identity = identity && ply.wedge_vertex[w] == w;
-    if (identity) ply.wedge_vertex.init(0);
+    for_int(w, ply._points.num()) identity = identity && ply._wedge_vertex[w] == w;
+    if (identity) ply._wedge_vertex.init(0);
   }
   const auto consecutive = [](CArrayView<int> ids) {
     return ranges::all_of(range(ids.num()), [&](int i) { return ids[i] == i + 1; });
   };
-  if (consecutive(ply.vertex_ids)) ply.vertex_ids.init(0);
-  if (consecutive(ply.face_ids)) ply.face_ids.init(0);
+  if (consecutive(ply._vertex_ids)) ply._vertex_ids.init(0);
+  if (consecutive(ply._face_ids)) ply._face_ids.init(0);
   normalize_faces(ply);
   normalize_keys(ply, EElement::face);
   normalize_edges(ply);

@@ -59,16 +59,16 @@ InlinedArray<int, 10> PlyEditor::neighbors(int v) const {
 
 int PlyEditor::add_interpolated_wedge(int w1, int w2, float frac1, int v) {
   const int w = _ply.append_wedge_copy(w1, v);
-  _ply.points[w] = interp(_ply.points[w1], _ply.points[w2], frac1);
-  if (_ply.normals.num()) _ply.normals[w] = normalized(interp(_ply.normals[w1], _ply.normals[w2], frac1));
-  if (_ply.colors.num()) {
+  _ply._points[w] = interp(_ply._points[w1], _ply._points[w2], frac1);
+  if (_ply._normals.num()) _ply._normals[w] = normalized(interp(_ply._normals[w1], _ply._normals[w2], frac1));
+  if (_ply._colors.num()) {
     for_int(c, 4) {
-      const float value1 = _ply.colors[w1][c], value2 = _ply.colors[w2][c];
-      _ply.colors[w][c] = uint8_t(interp(value1, value2, frac1) + .5f);
+      const float value1 = _ply._colors[w1][c], value2 = _ply._colors[w2][c];
+      _ply._colors[w][c] = uint8_t(interp(value1, value2, frac1) + .5f);
     }
   }
-  if (_ply.uvs.num()) _ply.uvs[w] = interp(_ply.uvs[w1], _ply.uvs[w2], frac1);
-  for (PlyMesh::Key& key : _ply.wedge_keys) {
+  if (_ply._uvs.num()) _ply._uvs[w] = interp(_ply._uvs[w1], _ply._uvs[w2], frac1);
+  for (PlyMesh::Key& key : _ply._wedge_keys) {
     const bool interpolate = key.dim > 0 && (key.name == "normal" || key.name == "rgb" || key.name == "uv") &&
                              key.has_value(w1) && key.has_value(w2);
     float sum2 = 0.f;
@@ -89,12 +89,12 @@ int PlyEditor::add_interpolated_wedge(int w1, int w2, float frac1, int v) {
 int PlyEditor::add_face(int source_face, const Vec3<int>& wedges) {
   const int f = num_faces();
   _face_removed.push(false);
-  _ply.face_vertices.push_array(wedges);
-  _ply.face_start.push(_ply.face_vertices.num());
-  _ply.face_ids.push(++_max_face_id);
-  if (_ply.face_matids.num()) _ply.face_matids.push(int(_ply.face_matids[source_face]));
-  if (_ply.face_colors.num()) _ply.face_colors.push(Pixel(_ply.face_colors[source_face]));
-  for (PlyMesh::Key& key : _ply.face_keys) {
+  _ply._face_vertices.push_array(wedges);
+  _ply._face_start.push(_ply._face_vertices.num());
+  _ply._face_ids.push(++_max_face_id);
+  if (_ply._face_matids.num()) _ply._face_matids.push(int(_ply._face_matids[source_face]));
+  if (_ply._face_colors.num()) _ply._face_colors.push(Pixel(_ply._face_colors[source_face]));
+  for (PlyMesh::Key& key : _ply._face_keys) {
     const int stride = max(key.dim, 1);
     for_int(c, stride) key.values.push(float(key.values[source_face * stride + c]));
   }
@@ -107,11 +107,11 @@ int PlyEditor::split_edge(int k, float frac1) {
   // The edge goes from vertex v1 to v2; the faces are (v1, v2, vs1) with corners k, k1, k2, and (v2, v1, vs2) with
   // corners m, m1, m2.
   const int k1 = next(k), k2 = prev(k), m = _opp[k], m1 = next(m), m2 = prev(m);
-  const auto wedge = [&](int corner) { return _ply.face_vertices[corner]; };
+  const auto wedge = [&](int corner) { return _ply._face_vertices[corner]; };
   const int v1 = vertex(k), v2 = vertex(m), vs1 = vertex(k2), vs2 = vertex(m2);
   const int wv1f1 = wedge(k), wv2f1 = wedge(k1), wv2f2 = wedge(m), wv1f2 = wedge(m1);
   const int vn = num_vertices();
-  _ply.vertex_ids.push(++_max_vertex_id);
+  _ply._vertex_ids.push(++_max_vertex_id);
   const int wn1 = add_interpolated_wedge(wv1f1, wv2f1, frac1, vn);
   const int wn2 = wv1f1 == wv1f2 && wv2f1 == wv2f2 ? wn1 : add_interpolated_wedge(wv1f2, wv2f2, frac1, vn);
   const int f1 = face(k), f2 = face(m);
@@ -150,21 +150,21 @@ void PlyEditor::collapse_edge(int k) {
   const int k1 = next(k), k2 = prev(k), m = _opp[k], m1 = next(m), m2 = prev(m);
   const int v = vertex(k), v2 = vertex(m), vs1 = vertex(k2), vs2 = vertex(m2);
   const InlinedArray<int, 10> corners1 = corners(v), corners2 = corners(v2);
-  const int wv = _ply.face_vertices[k];
+  const int wv = _ply._face_vertices[k];
   // The wedges of v2 in the remaining faces are replaced by copies at vertex v.  (Few edges are collapsed, and
   // canonicalize() later merges the wedges with the same attributes.)
   Array<int> old_wedges1, old_wedges2, new_wedges;
-  for (const int kk : corners1) old_wedges1.push(_ply.face_vertices[kk]);
-  for (const int kk : corners2) old_wedges2.push(_ply.face_vertices[kk]);
+  for (const int kk : corners1) old_wedges1.push(_ply._face_vertices[kk]);
+  for (const int kk : corners2) old_wedges2.push(_ply._face_vertices[kk]);
   for (const int kk : corners2) {
     if (face(kk) == face(k) || face(kk) == face(m)) continue;
-    const int w = _ply.append_wedge_copy(_ply.face_vertices[kk], v);
-    _ply.face_vertices[kk] = w;
+    const int w = _ply.append_wedge_copy(_ply._face_vertices[kk], v);
+    _ply._face_vertices[kk] = w;
     new_wedges.push(w);
   }
-  const Point newp = interp(_ply.points[wv], _ply.points[_ply.face_vertices[m]]);
+  const Point newp = interp(_ply._points[wv], _ply._points[_ply._face_vertices[m]]);
   for (const Array<int>* wedges : {&old_wedges1, &new_wedges})
-    for (const int w : *wedges) _ply.points[w] = newp;
+    for (const int w : *wedges) _ply._points[w] = newp;
   const auto adjust_attribute = [&](void* data, size_t size) {  // Attribute with the given size per wedge.
     const auto value = [&](int w) { return static_cast<char*>(data) + w * size; };
     const auto is_unique = [&](CArrayView<int> wedges) {
@@ -173,10 +173,10 @@ void PlyEditor::collapse_edge(int k) {
     if (is_unique(old_wedges1) && is_unique(old_wedges2))
       for (const int w : new_wedges) std::memcpy(value(w), value(wv), size);
   };
-  if (_ply.normals.num()) adjust_attribute(_ply.normals.data(), sizeof(Vector));
-  if (_ply.colors.num()) adjust_attribute(_ply.colors.data(), sizeof(Pixel));
-  if (_ply.uvs.num()) adjust_attribute(_ply.uvs.data(), sizeof(Uv));
-  for (PlyMesh::Key& key : _ply.wedge_keys) adjust_attribute(key.values.data(), max(key.dim, 1) * sizeof(float));
+  if (_ply._normals.num()) adjust_attribute(_ply._normals.data(), sizeof(Vector));
+  if (_ply._colors.num()) adjust_attribute(_ply._colors.data(), sizeof(Pixel));
+  if (_ply._uvs.num()) adjust_attribute(_ply._uvs.data(), sizeof(Uv));
+  for (PlyMesh::Key& key : _ply._wedge_keys) adjust_attribute(key.values.data(), max(key.dim, 1) * sizeof(float));
   // Remove the two faces, joining the half-edges across their other two edges.
   const int o1 = _opp[k1], o2 = _opp[k2], p1 = _opp[m1], p2 = _opp[m2];
   _face_removed[face(k)] = _face_removed[face(m)] = true;
@@ -189,15 +189,15 @@ void PlyEditor::collapse_edge(int k) {
 }
 
 int PlyEditor::unshare_wedge(int k) {
-  const int w = _ply.append_wedge_copy(_ply.face_vertices[k], vertex(k));
-  _ply.face_vertices[k] = w;
+  const int w = _ply.append_wedge_copy(_ply._face_vertices[k], vertex(k));
+  _ply._face_vertices[k] = w;
   return w;
 }
 
 PlyMesh PlyEditor::finish() {
-  if (_ply.edge_vertices.num()) {
-    const Array<bool> remove = transformed(_ply.edge_vertices, [&](const Vec2<int>& edge) {
-      const int v0 = _ply.wedge_vertex[edge[0]], v1 = _ply.wedge_vertex[edge[1]];
+  if (_ply._edge_vertices.num()) {
+    const Array<bool> remove = transformed(_ply._edge_vertices, [&](const Vec2<int>& edge) {
+      const int v0 = _ply._wedge_vertex[edge[0]], v1 = _ply._wedge_vertex[edge[1]];
       if (is_removed_vertex(v0) || is_removed_vertex(v1)) return true;
       return !contains(neighbors(v0), v1);
     });

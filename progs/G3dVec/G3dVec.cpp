@@ -1289,11 +1289,11 @@ void HB::segment_add_ply(unique_ptr<PlyMesh> ply) {
   Array<Point> points;
   for_int(f, ply->num_faces()) {
     points.clear();
-    for (const int vi : ply->face(f)) points.push(ply->points[vi]);
+    for (const int vi : ply->face(f)) points.push(ply->_points[vi]);
     if (points.num() >= 3) add_polygon_or_point(points);
   }
   if (!ply->num_faces())
-    for (const Point& p : ply->points) add_polygon_or_point(V(p));
+    for (const Point& p : ply->_points) add_polygon_or_point(V(p));
 }
 
 void HB::close_segment() { g_xobs.close(); }

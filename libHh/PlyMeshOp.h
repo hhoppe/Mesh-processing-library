@@ -7,7 +7,7 @@
 
 // Adjacency of a PlyMesh, and conversion to the form that GMesh::to_ply() would produce, for programs that modify a
 // PlyMesh directly rather than through a GMesh.  As in PlyMesh, a "wedge" is a PLY vertex, a "vertex" is a mesh
-// vertex, and a "corner" is an index into PlyMesh::face_vertices.
+// vertex, and a "corner" is an index into PlyMesh::_face_vertices.
 //
 // PlyAdjacency is a read-only snapshot of the adjacency of any mesh, including one with polygons, boundaries, and
 // non-manifold vertices.  Changing the faces invalidates it.  (See progs/SphereParam/PlyEditor.h for local edits that
@@ -31,17 +31,17 @@ class VertexLists {
 // Remove the elements that GMesh::from_ply() would skip (with the same warnings):
 // - the illegal faces, i.e., in order, each face with fewer than 3 vertices, a repeated vertex, or a directed edge
 //   already used by an earlier kept face; and
-// - the listed edges (PlyMesh::edge_vertices) that are not in the remaining faces.
+// - the listed edges (PlyMesh::_edge_vertices) that are not in the remaining faces.
 void remove_illegal_elements(PlyMesh& ply);
 
 // The adjacency of the faces of a mesh `ply` across their edges.
 //
-// A corner k is an index into ply.face_vertices; in a mesh of triangles, k = 3 * f + j is the corner j of face f.
+// A corner k is an index into ply._face_vertices; in a mesh of triangles, k = 3 * f + j is the corner j of face f.
 // It also denotes a half-edge: the directed edge of its face from its vertex to the vertex of the next corner.
 //
 // The adjacency is computed at construction, and keeps a reference to the mesh.  It becomes invalid if faces are
 // added, removed, reordered, or reversed.  It remains valid if a corner is made to refer to another wedge (a modified
-// value in ply.face_vertices), even one of another vertex, as when splitting a vertex.
+// value in ply._face_vertices), even one of another vertex, as when splitting a vertex.
 class PlyAdjacency : noncopyable {
  public:
   // If a half-edge has several opposites, because several faces share the same directed edge (see
@@ -57,16 +57,16 @@ class PlyAdjacency : noncopyable {
   [[nodiscard]] int next(int k) const {
     if (all_triangles()) return k % 3 == 2 ? k - 2 : k + 1;
     const int f = _corner_face[k];
-    return k + 1 < _ply.face_start[f + 1] ? k + 1 : _ply.face_start[f];
+    return k + 1 < _ply._face_start[f + 1] ? k + 1 : _ply._face_start[f];
   }
   // Returns the previous corner in the face of corner k.
   [[nodiscard]] int prev(int k) const {
     if (all_triangles()) return k % 3 == 0 ? k + 2 : k - 1;
     const int f = _corner_face[k];
-    return k > _ply.face_start[f] ? k - 1 : _ply.face_start[f + 1] - 1;
+    return k > _ply._face_start[f] ? k - 1 : _ply._face_start[f + 1] - 1;
   }
   // Returns the vertex of corner k, i.e., the origin of half-edge k.
-  [[nodiscard]] int vertex(int k) const { return _ply.mesh_vertex(_ply.face_vertices[k]); }
+  [[nodiscard]] int vertex(int k) const { return _ply.mesh_vertex(_ply._face_vertices[k]); }
   // Returns the vertex at the destination of half-edge k, i.e., that of the next corner.
   [[nodiscard]] int dest_vertex(int k) const { return vertex(next(k)); }
   // Returns the corner of the same vertex in the next face clockwise, or -1 at a boundary (as Mesh::clw_corner()).

@@ -44,9 +44,9 @@ string binary_a3d() {
 
 string binary_ply() {
   PlyMesh ply;
-  ply.points = {Point(1.f, 2.f, 3.f), Point(4.f, 5.f, 6.f), Point(7.f, 8.f, 9.f)};
-  ply.normals = {Vector(1.f, 0.f, 0.f), Vector(0.f, 1.f, 0.f), Vector(0.f, 0.f, 1.f)};
-  ply.comments = {"Binary point set"};
+  ply._points = {Point(1.f, 2.f, 3.f), Point(4.f, 5.f, 6.f), Point(7.f, 8.f, 9.f)};
+  ply._normals = {Vector(1.f, 0.f, 0.f), Vector(0.f, 1.f, 0.f), Vector(0.f, 0.f, 1.f)};
+  ply._comments = {"Binary point set"};
   std::ostringstream oss;
   write_ply(oss, ply);
   return oss.str();

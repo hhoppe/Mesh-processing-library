@@ -183,12 +183,13 @@ void read_ply_mesh(RBuffer& buf) {
     std::istream is(&streambuf);
     *ply = read_ply(is);
   }
-  if (ply->points.empty()) Warning("ply: no vertices");  // (Without faces, it is shown as a point set.)
-  assertx(!(ply->uvs.num() && ply->corner_uvs.num()));
-  for (const Point& p : ply->points) g_obs[robn].enter_point(p);
+  if (ply->_points.empty()) Warning("ply: no vertices");  // (Without faces, it is shown as a point set.)
+  assertx(!(ply->_uvs.num() && ply->_corner_uvs.num()));
+  for (const Point& p : ply->_points) g_obs[robn].enter_point(p);
   ply_faces = ply->num_faces();
-  ply_points = ply->points.num();
-  if (!terse) showf("G3d: (%d) File:%s  ply v=%d f=%d\n", robn, filename.c_str(), ply->points.num(), ply->num_faces());
+  ply_points = ply->_points.num();
+  if (!terse)
+    showf("G3d: (%d) File:%s  ply v=%d f=%d\n", robn, filename.c_str(), ply->_points.num(), ply->num_faces());
   HB::segment_add_ply(std::move(ply));
 }
 

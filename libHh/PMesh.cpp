@@ -257,33 +257,33 @@ void WMesh::write_ply(std::ostream& os, const PMeshInfo& pminfo) const {
   // Each PLY vertex is a wedge; the trailing element "wedge_vertex" identifies its vertex unless that is the identity.
   PlyMesh ply;
   const int nw = _wedges.num();
-  ply.points.init(nw);
-  ply.normals.init(nw);
-  if (pminfo._has_rgb) ply.colors.init(nw);
-  if (pminfo._has_uv) ply.uvs.init(nw);
+  ply._points.init(nw);
+  ply._normals.init(nw);
+  if (pminfo._has_rgb) ply._colors.init(nw);
+  if (pminfo._has_uv) ply._uvs.init(nw);
   bool identity = nw == _vertices.num();
   for_int(w, nw) {
     const int v = _wedges[w].vertex;
     identity = identity && v == w;
-    ply.points[w] = _vertices[v].attrib.point;
-    ply.normals[w] = _wedges[w].attrib.normal;
-    if (pminfo._has_rgb) ply.colors[w] = pack_color(_wedges[w].attrib.rgb);
-    if (pminfo._has_uv) ply.uvs[w] = _wedges[w].attrib.uv;
+    ply._points[w] = _vertices[v].attrib.point;
+    ply._normals[w] = _wedges[w].attrib.normal;
+    if (pminfo._has_rgb) ply._colors[w] = pack_color(_wedges[w].attrib.rgb);
+    if (pminfo._has_uv) ply._uvs[w] = _wedges[w].attrib.uv;
   }
-  if (!identity) ply.wedge_vertex = transformed(_wedges, [](const PmWedge& wedge) { return wedge.vertex; });
-  ply.face_vertices.reserve(_faces.num() * 3);
-  ply.face_start.init(1, 0);
+  if (!identity) ply._wedge_vertex = transformed(_wedges, [](const PmWedge& wedge) { return wedge.vertex; });
+  ply._face_vertices.reserve(_faces.num() * 3);
+  ply._face_start.init(1, 0);
   bool all_matid0 = true;
   for (const PmFace& face : _faces) {
-    for (const int w : face.wedges) ply.face_vertices.push(w);
-    ply.face_start.push(ply.face_vertices.num());
+    for (const int w : face.wedges) ply._face_vertices.push(w);
+    ply._face_start.push(ply._face_vertices.num());
     all_matid0 = all_matid0 && (face.attrib.matid & ~AWMesh::k_Face_visited_mask) == 0;
   }
   if (!all_matid0) {
-    ply.face_matids =
+    ply._face_matids =
         transformed(_faces, [](const PmFace& face) { return face.attrib.matid & ~AWMesh::k_Face_visited_mask; });
   }
-  for_int(matid, _materials.num()) ply.materials.push(_materials.get(matid));
+  for_int(matid, _materials.num()) ply._materials.push(_materials.get(matid));
   ply.add_comment_lines(diagnostics_transcript());
   hh::write_ply(os, ply);
 }

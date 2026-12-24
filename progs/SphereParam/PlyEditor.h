@@ -36,7 +36,7 @@ class PlyEditor : noncopyable {
   [[nodiscard]] static int face(int k) { return k / 3; }
   [[nodiscard]] static int next(int k) { return k % 3 == 2 ? k - 2 : k + 1; }
   [[nodiscard]] static int prev(int k) { return k % 3 == 0 ? k + 2 : k - 1; }
-  [[nodiscard]] int vertex(int k) const { return _ply.wedge_vertex[_ply.face_vertices[k]]; }
+  [[nodiscard]] int vertex(int k) const { return _ply._wedge_vertex[_ply._face_vertices[k]]; }
   // Returns the vertex at the destination of half-edge k, i.e., that of the next corner.
   [[nodiscard]] int dest_vertex(int k) const { return vertex(next(k)); }
   // Returns the opposite half-edge, or -1 if half-edge k is on a boundary.
@@ -72,7 +72,7 @@ class PlyEditor : noncopyable {
   [[nodiscard]] PlyMesh& ply() { return _ply; }
 
  private:
-  PlyMesh _ply;               // Its arrays wedge_vertex, vertex_ids, and face_ids are present.
+  PlyMesh _ply;               // Its arrays _wedge_vertex, _vertex_ids, and _face_ids are present.
   Array<int> _opp;            // For each corner.
   Array<int> _vertex_corner;  // For each vertex, one of its corners, or -1 if it is removed.
   Array<bool> _face_removed;

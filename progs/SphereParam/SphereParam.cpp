@@ -612,8 +612,8 @@ void assign_uv(SphMesh& mesh, const UvMap& uv_map, CArrayView<Uv> vertex_uv) {
   PlyMesh& ply = edit.ply();
   ply.copy_attribute(PlyMesh::EElement::wedge, "uv", "Ouv");
   ply.remove_attribute(PlyMesh::EElement::wedge, "uv");
-  ply.uvs = transformed(ply.wedge_vertex, [&](int v) { return vertex_uv[v]; });
-  for_int(i, cut_wedges.num()) ply.uvs[cut_wedges[i]] = cut_uvs[i];
+  ply._uvs = transformed(ply._wedge_vertex, [&](int v) { return vertex_uv[v]; });
+  for_int(i, cut_wedges.num()) ply._uvs[cut_wedges[i]] = cut_uvs[i];
 }
 
 // Given a mesh and a point on the sphere for each of its vertices, optionally split its domain discontinuities, add
@@ -639,8 +639,8 @@ void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meri
   }
   {
     PlyMesh& ply2 = mesh.edit.ply();
-    PlyMesh::Key key{"sph", 3, Array<float>(ply2.points.num() * 3)};
-    for_int(w, ply2.points.num()) for_int(c, 3) key.values[w * 3 + c] = mesh.sph[ply2.wedge_vertex[w]][c];
+    PlyMesh::Key key{"sph", 3, Array<float>(ply2._points.num() * 3)};
+    for_int(w, ply2._points.num()) for_int(c, 3) key.values[w * 3 + c] = mesh.sph[ply2._wedge_vertex[w]][c];
     ply2.set_attribute(PlyMesh::EElement::wedge, std::move(key));
   }
   ply = mesh.edit.finish();
@@ -650,7 +650,7 @@ void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meri
     // than the face extends in latitude.  (The "sph" parameterization itself remains a valid embedding.)
     for_int(f, ply.num_faces()) {
       const CArrayView<int> wedges = ply.face(f);
-      if (!(signed_area(ply.uvs[wedges[0]], ply.uvs[wedges[1]], ply.uvs[wedges[2]]) > 0.f))
+      if (!(signed_area(ply._uvs[wedges[0]], ply._uvs[wedges[1]], ply._uvs[wedges[2]]) > 0.f))
         Warning("Face is inverted in the lon-lat uv parameterization");
     }
   }
@@ -658,7 +658,7 @@ void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meri
   hh_clean_up();
   if (toply) {
     HH_TIMER("_writeply");
-    ply.comments.init(0);
+    ply._comments.init(0);
     ply.add_comment_lines(diagnostics_transcript());
     write_ply(std::cout, ply);
   } else {
@@ -712,7 +712,7 @@ void write_original_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_mer
   if (nv != original_vertex_indices.num())
     assertnever("The original mesh and the progressive mesh differ in vertices");
   Array<int> vertex_of_id(ply.max_vertex_id() + 1, -1);
-  for_int(v, nv) vertex_of_id[ply.vertex_ids.num() ? ply.vertex_ids[v] : v + 1] = v;
+  for_int(v, nv) vertex_of_id[ply._vertex_ids.num() ? ply._vertex_ids[v] : v + 1] = v;
   Array<Point> sph(nv);
   for_int(vi, nv) {
     int& v = vertex_of_id[original_vertex_indices[vi]];  // (Index starting at 1.)

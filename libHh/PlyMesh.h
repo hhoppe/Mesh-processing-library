@@ -42,41 +42,41 @@ struct PlyMesh {
   };
   // The kinds of instances that carry attributes.
   enum class EElement { wedge, face, edge };
-  Array<Point> points;
-  Array<Vector> normals;     // Per vertex (nx, ny, nz), or empty.
-  Array<Pixel> colors;       // Per vertex (red, green, blue[, alpha]; float colors scaled by 255), or empty.
-  Array<Uv> uvs;             // Per vertex (s, t; or u, v; or texture_u, texture_v), or empty.
-  Array<int> face_vertices;  // Concatenated vertex indices of all faces.
-  Array<int> face_start;     // Face f is face_vertices[face_start[f] .. face_start[f + 1]); size nf + 1.
-  Array<Uv> corner_uvs;      // Parallel to face_vertices (face list "texcoord"), or empty.
-  Array<int> wedge_vertex;   // Per vertex, its 0-based mesh vertex; empty if each PLY vertex is a mesh vertex.
-  Array<int> face_matids;    // Per face, its material; empty if all faces have material 0.
-  Array<int> vertex_ids;     // Per mesh vertex, its 1-based id; empty if the ids are 1, 2, ....
-  Array<int> face_ids;       // Per face, its 1-based id; empty if the ids are 1, 2, ....
-  Array<string> materials;   // Material strings, indexed by matid (possibly empty).
-  Array<Key> wedge_keys;
-  Array<Vec2<int>> edge_vertices;  // Per edge (element "edge"), its two PLY vertices.
-  Array<Key> edge_keys;            // Per-edge attributes, parallel to edge_vertices.
-  Array<Key> face_keys;            // Per-face attributes.
-  Array<Pixel> face_colors;        // Per face (red, green, blue[, alpha]; float colors scaled by 255), or empty.
-  Array<string> comments;          // The header comments other than the materials (without the leading "comment ").
+  Array<Point> _points;       // Per vertex (x, y, z); required, so its size is the number of PLY vertices.
+  Array<Vector> _normals;     // Per vertex (nx, ny, nz), or empty.
+  Array<Pixel> _colors;       // Per vertex (red, green, blue[, alpha]; float colors scaled by 255), or empty.
+  Array<Uv> _uvs;             // Per vertex (s, t; or u, v; or texture_u, texture_v), or empty.
+  Array<int> _face_vertices;  // Concatenated vertex indices of all faces.
+  Array<int> _face_start;     // Face f is _face_vertices[_face_start[f] .. _face_start[f + 1]); size nf + 1.
+  Array<Uv> _corner_uvs;      // Parallel to _face_vertices (face list "texcoord"), or empty.
+  Array<int> _wedge_vertex;   // Per vertex, its 0-based mesh vertex; empty if each PLY vertex is a mesh vertex.
+  Array<int> _face_matids;    // Per face, its material; empty if all faces have material 0.
+  Array<int> _vertex_ids;     // Per mesh vertex, its 1-based id; empty if the ids are 1, 2, ....
+  Array<int> _face_ids;       // Per face, its 1-based id; empty if the ids are 1, 2, ....
+  Array<string> _materials;   // Material strings, indexed by matid (possibly empty).
+  Array<Key> _wedge_keys;
+  Array<Vec2<int>> _edge_vertices;  // Per edge (element "edge"), its two PLY vertices.
+  Array<Key> _edge_keys;            // Per-edge attributes, parallel to _edge_vertices.
+  Array<Key> _face_keys;            // Per-face attributes.
+  Array<Pixel> _face_colors;        // Per face (red, green, blue[, alpha]; float colors scaled by 255), or empty.
+  Array<string> _comments;          // The header comments other than the materials (without the leading "comment ").
 
   // Append each line of text (e.g., diagnostics_transcript(), to record the provenance) as a comment.
   void add_comment_lines(std::string_view text);
-  [[nodiscard]] int num_faces() const { return max(face_start.num() - 1, 0); }
-  [[nodiscard]] CArrayView<int> face(int f) const { return face_vertices.slice(face_start[f], face_start[f + 1]); }
-  [[nodiscard]] int face_matid(int f) const { return face_matids.num() ? face_matids[f] : 0; }
-  // Returns the number of mesh vertices, given wedge_vertex.
+  [[nodiscard]] int num_faces() const { return max(_face_start.num() - 1, 0); }
+  [[nodiscard]] CArrayView<int> face(int f) const { return _face_vertices.slice(_face_start[f], _face_start[f + 1]); }
+  [[nodiscard]] int face_matid(int f) const { return _face_matids.num() ? _face_matids[f] : 0; }
+  // Returns the number of mesh vertices, given _wedge_vertex.
   [[nodiscard]] int num_mesh_vertices() const;
-  // Returns the string of face f: its material string, followed by its attributes of face_keys and its color
-  // face_colors[f] (as "rgb=(r g b)" with 3 decimals).
+  // Returns the string of face f: its material string, followed by its attributes of _face_keys and its color
+  // _face_colors[f] (as "rgb=(r g b)" with 3 decimals).
   [[nodiscard]] string face_string(int f) const;
-  // Returns the string of edge i: its attributes of edge_keys.
+  // Returns the string of edge i: its attributes of _edge_keys.
   [[nodiscard]] string edge_string(int i) const;
 
   // ** Named attributes, as they appear in the strings of a GMesh (see GMesh::from_ply()).  The wedge attributes
-  // "normal", "rgb", and "uv" and the face attribute "rgb" are stored in the dedicated arrays normals, colors, uvs,
-  // and face_colors if every instance has them, and the other attributes in wedge_keys, face_keys, and edge_keys.
+  // "normal", "rgb", and "uv" and the face attribute "rgb" are stored in the dedicated arrays _normals, _colors, _uvs,
+  // and _face_colors if every instance has them, and the other attributes in _wedge_keys, _face_keys, and _edge_keys.
   // The faces may also have attributes within their material strings, which can have non-numeric values.
 
   // Returns the sorted names of the attributes that some instance has, including, for the faces, the keys within
@@ -85,14 +85,14 @@ struct PlyMesh {
   // Returns the numeric attribute of all the instances (with NaN, or a 0 flag, where it is absent), or nullopt if
   // it is not stored in a dedicated array or a key; the material strings are not considered.  A color has 3
   // components in [0, 1], rounded to 3 decimals as in GMesh::from_ply().  Dies for the wedge attribute "uv" if the
-  // mesh has corner_uvs, which may differ among the corners of a wedge.
+  // mesh has _corner_uvs, which may differ among the corners of a wedge.
   [[nodiscard]] std::optional<Key> get_attribute(EElement element, std::string_view name) const;
   // Set the numeric attribute key.name of all the instances, replacing any previous one (also within the material
   // strings): in its dedicated array if it has one, key.dim matches, and every instance has a value (a color being
   // quantized to 8 bits); else as a key, unless no instance has a value.
   void set_attribute(EElement element, Key key);
   // Remove the attribute from all the instances: from its dedicated array, its key, and the material strings (and,
-  // for the wedge attribute "uv", also corner_uvs).
+  // for the wedge attribute "uv", also _corner_uvs).
   void remove_attribute(EElement element, std::string_view name);
   // Copy the attribute old_name to new_name in all the instances, so that new_name is absent where old_name is.
   void copy_attribute(EElement element, std::string_view old_name, std::string_view new_name);
@@ -104,8 +104,8 @@ struct PlyMesh {
   // ** Modification of the elements.  Here, a "wedge" is a PLY vertex, and a "vertex" is a mesh vertex.
 
   // Returns the mesh vertex of wedge w.
-  [[nodiscard]] int mesh_vertex(int w) const { return wedge_vertex.num() ? wedge_vertex[w] : w; }
-  // Make the optional array wedge_vertex, vertex_ids, or face_ids explicit.
+  [[nodiscard]] int mesh_vertex(int w) const { return _wedge_vertex.num() ? _wedge_vertex[w] : w; }
+  // Make the optional array _wedge_vertex, _vertex_ids, or _face_ids explicit.
   void ensure_wedge_vertex();
   void ensure_vertex_ids();
   void ensure_face_ids();
@@ -123,7 +123,7 @@ struct PlyMesh {
   // wedge.
   void select_wedges(CArrayView<int> kept);
   // More generally, make each new wedge i a copy of the old wedge source[i] (at the same vertex), and make each face
-  // corner k (an index into face_vertices) refer to the new wedge corner_wedge[k].
+  // corner k (an index into _face_vertices) refer to the new wedge corner_wedge[k].
   void replace_wedges(CArrayView<int> source, CArrayView<int> corner_wedge);
   // Append a copy of wedge w as a wedge of vertex v; returns its index.
   [[nodiscard]] int append_wedge_copy(int w, int v);
@@ -132,7 +132,7 @@ struct PlyMesh {
   [[nodiscard]] bool same_wedge_attributes(int w1, int w2) const;
   // Die unless each vertex has wedges, all at the same position, as GMesh::from_ply() requires.
   void check_wedges() const;
-  // Convert the uv values of the face corners (corner_uvs, the only attribute that is stored per corner), if any, to
+  // Convert the uv values of the face corners (_corner_uvs, the only attribute that is stored per corner), if any, to
   // those of wedges, by giving each corner its own copy of its wedge.
   void fold_corner_uvs();
 };

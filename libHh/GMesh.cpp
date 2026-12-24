@@ -826,8 +826,8 @@ PlyMesh GMesh::to_ply() const {
   for_int(i, order.num()) new_index[order[i]] = i;
   const int nw = wedges.num();
   PlyMesh ply;
-  ply.points.init(nw);
-  for_int(i, nw) ply.points[i] = point(va[wedges[order[i]].vertex]);
+  ply._points.init(nw);
+  for_int(i, nw) ply._points[i] = point(va[wedges[order[i]].vertex]);
   // The standard properties, for keys present (with the right dimension) on all wedges.
   const auto all_present = [&](const char* key, int dim) {
     if (!key_infos.contains(key) || key_infos.get(key).dim != dim) return false;
@@ -837,23 +837,23 @@ PlyMesh GMesh::to_ply() const {
   Set<string> standard_keys;
   if (all_present("normal", 3)) {
     const int offset = key_infos.get("normal").offset;
-    ply.normals.init(nw);
-    for_int(i, nw) for_int(c, 3) ply.normals[i][c] = wedge_record(order[i])[offset + c];
+    ply._normals.init(nw);
+    for_int(i, nw) for_int(c, 3) ply._normals[i][c] = wedge_record(order[i])[offset + c];
     standard_keys.enter("normal");
   }
   if (all_present("rgb", 3)) {
     const int offset = key_infos.get("rgb").offset;
-    ply.colors.init(nw);
+    ply._colors.init(nw);
     for_int(i, nw) {
-      for_int(c, 3) ply.colors[i][c] = uint8_t(clamp(wedge_record(order[i])[offset + c], 0.f, 1.f) * 255.f + .5f);
-      ply.colors[i][3] = 255;
+      for_int(c, 3) ply._colors[i][c] = uint8_t(clamp(wedge_record(order[i])[offset + c], 0.f, 1.f) * 255.f + .5f);
+      ply._colors[i][3] = 255;
     }
     standard_keys.enter("rgb");
   }
   if (all_present("uv", 2)) {
     const int offset = key_infos.get("uv").offset;
-    ply.uvs.init(nw);
-    for_int(i, nw) for_int(c, 2) ply.uvs[i][c] = wedge_record(order[i])[offset + c];
+    ply._uvs.init(nw);
+    for_int(i, nw) for_int(c, 2) ply._uvs[i][c] = wedge_record(order[i])[offset + c];
     standard_keys.enter("uv");
   }
   for (const string& key : record_keys) {
@@ -862,24 +862,24 @@ PlyMesh GMesh::to_ply() const {
     PlyMesh::Key wedge_key{key, info.dim, Array<float>(nw * max(info.dim, 1))};
     const int stride = max(info.dim, 1);
     for_int(i, nw) { for_int(k, stride) wedge_key.values[i * stride + k] = wedge_record(order[i])[info.offset + k]; }
-    ply.wedge_keys.push(std::move(wedge_key));
+    ply._wedge_keys.push(std::move(wedge_key));
   }
   // The wedge_vertex element, unless each vertex has a single wedge in vertex order.
   bool identity = nw == nv;
   for_int(i, nw) identity = identity && wedges[order[i]].vertex == i;
   if (!identity) {
-    ply.wedge_vertex.init(nw);
-    for_int(i, nw) ply.wedge_vertex[i] = wedges[order[i]].vertex;
+    ply._wedge_vertex.init(nw);
+    for_int(i, nw) ply._wedge_vertex[i] = wedges[order[i]].vertex;
   }
   // The ids of the vertices and faces, unless they are consecutive.
   if (!ranges::all_of(range(nv), [&](int i) { return vertex_id(va[i]) == i + 1; }))
-    ply.vertex_ids = transformed(va, [&](Vertex v) { return vertex_id(v); });
+    ply._vertex_ids = transformed(va, [&](Vertex v) { return vertex_id(v); });
   if (!ranges::all_of(range(fa.num()), [&](int i) { return face_id(fa[i]) == i + 1; }))
-    ply.face_ids = transformed(fa, [&](Face f) { return face_id(f); });
+    ply._face_ids = transformed(fa, [&](Face f) { return face_id(f); });
   // The faces.
-  ply.face_vertices.init(corner_wedges.num());
-  for_int(j, corner_wedges.num()) ply.face_vertices[j] = new_index[corner_wedges[j]];
-  ply.face_start = face_start;
+  ply._face_vertices.init(corner_wedges.num());
+  for_int(j, corner_wedges.num()) ply._face_vertices[j] = new_index[corner_wedges[j]];
+  ply._face_start = face_start;
   // The face strings: in material mode, each distinct face string is a material; in split mode (with more than
   // k_max_whole_materials distinct strings), the numeric and valueless keys other than matid become the face keys
   // (or, for an rgb on every face, the face colors), and the remainders of the strings are the materials.
@@ -922,19 +922,19 @@ PlyMesh GMesh::to_ply() const {
       const int dim = max(info.dim, 1);
       if (key == "rgb" && info.dim == 3 &&
           ranges::none_of(range(nf), [&](int fi) { return std::isnan(face_records[fi * stride + info.offset]); })) {
-        ply.face_colors.init(nf);
+        ply._face_colors.init(nf);
         for_int(fi, nf) {
           for_int(c, 3) {
             const float value = face_records[fi * stride + info.offset + c];
-            ply.face_colors[fi][c] = uint8_t(clamp(value, 0.f, 1.f) * 255.f + .5f);
+            ply._face_colors[fi][c] = uint8_t(clamp(value, 0.f, 1.f) * 255.f + .5f);
           }
-          ply.face_colors[fi][3] = 255;
+          ply._face_colors[fi][3] = 255;
         }
         continue;
       }
       PlyMesh::Key face_key{key, info.dim, Array<float>(nf * dim)};
       for_int(fi, nf) for_int(k, dim) face_key.values[fi * dim + k] = face_records[fi * stride + info.offset + k];
-      ply.face_keys.push(std::move(face_key));
+      ply._face_keys.push(std::move(face_key));
     }
   }
   // The materials (the face strings, or their remainders in split mode).
@@ -960,7 +960,7 @@ PlyMesh GMesh::to_ply() const {
       }
     }
     Map<string, int> matid_of_string;
-    ply.face_matids.init(nf);
+    ply._face_matids.init(nf);
     for_int(fi, nf) {
       const string s2 = material_string(fi);
       int matid;
@@ -972,12 +972,12 @@ PlyMesh GMesh::to_ply() const {
         matid = matid_of_string.enter(s2, matid_of_string.num(), is_new);
         if (matid >= 65536) assertnever("GMesh::to_ply(): more than 65536 distinct face materials");
       }
-      if (matid >= ply.materials.num()) ply.materials.resize(matid + 1);
-      ply.materials[matid] = s2;
-      ply.face_matids[fi] = matid;
+      if (matid >= ply._materials.num()) ply._materials.resize(matid + 1);
+      ply._materials[matid] = s2;
+      ply._face_matids[fi] = matid;
     }
-    if (ranges::all_of(ply.face_matids, [](int matid) { return matid == 0; })) ply.face_matids.init(0);
-    if (ply.materials.num() == 1 && ply.materials[0] == "") ply.materials.init(0);
+    if (ranges::all_of(ply._face_matids, [](int matid) { return matid == 0; })) ply._face_matids.init(0);
+    if (ply._materials.num() == 1 && ply._materials[0] == "") ply._materials.init(0);
   }
   // The edges with strings, in order of their vertex indices, each given by the first PLY vertex of its vertices.
   Array<string> dropped_edge_keys;
@@ -1008,16 +1008,16 @@ PlyMesh GMesh::to_ply() const {
       record.assign(edge_table.empty_record());
       edge_table.add_to_record(get_string(e), record);
       if (same_records(record, edge_table.empty_record())) continue;  // All its keys are dropped.
-      ply.edge_vertices.push(V(ply_vertex[vertices[0]], ply_vertex[vertices[1]]));
+      ply._edge_vertices.push(V(ply_vertex[vertices[0]], ply_vertex[vertices[1]]));
       edge_records.push_array(record);
     }
-    const int ne = ply.edge_vertices.num();
+    const int ne = ply._edge_vertices.num();
     for (const string& key : edge_record_keys) {
       const KeyTable::KeyInfo& info = edge_table.infos().get(key);
       const int dim = max(info.dim, 1);
       PlyMesh::Key edge_key{key, info.dim, Array<float>(ne * dim)};
       for_int(i, ne) for_int(k, dim) edge_key.values[i * dim + k] = edge_records[i * stride + info.offset + k];
-      ply.edge_keys.push(std::move(edge_key));
+      ply._edge_keys.push(std::move(edge_key));
     }
   }
   // Report what is lost.
@@ -1218,15 +1218,15 @@ GMesh GMesh::from_ply(const PlyMesh& ply) {
 
 void GMesh::init_from_ply(const PlyMesh& ply) {
   assertx(empty());
-  const int nw = ply.points.num();
-  const bool has_wid = ply.wedge_vertex.num() > 0;
+  const int nw = ply._points.num();
+  const bool has_wid = ply._wedge_vertex.num() > 0;
   const int nv = ply.num_mesh_vertices();
   Array<int> num_wedges(nv, 0), first_wedge(nv, -1);
   for_int(w, nw) {
-    const int v = has_wid ? ply.wedge_vertex[w] : w;
+    const int v = has_wid ? ply._wedge_vertex[w] : w;
     if (num_wedges[v]++ == 0) {
       first_wedge[v] = w;
-    } else if (ply.points[w] != ply.points[first_wedge[v]]) {
+    } else if (ply._points[w] != ply._points[first_wedge[v]]) {
       assertnever(sform("ply: the wedges %d and %d of vertex %d have different positions", first_wedge[v], w, v));
     }
   }
@@ -1236,7 +1236,7 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
   for_int(v, nv) wedge_start[v + 1] = wedge_start[v] + num_wedges[v];
   {
     Array<int> next(wedge_start.head(nv));
-    for_int(w, nw) vertex_wedges[next[has_wid ? ply.wedge_vertex[w] : w]++] = w;
+    for_int(w, nw) vertex_wedges[next[has_wid ? ply._wedge_vertex[w] : w]++] = w;
   }
   const auto is_uniform = [&](const PlyMesh::Key& wedge_key, int v) {
     const int stride = max(wedge_key.dim, 1);
@@ -1272,24 +1272,25 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
         key("wid=");
         lw << w + 1;
       }
-      if (ply.normals.num()) vec("normal", ply.normals[w]);
-      if (ply.colors.num()) {
-        key(sform("rgb=(%.3f %.3f %.3f)", ply.colors[w][0] / 255.f, ply.colors[w][1] / 255.f, ply.colors[w][2] / 255.f)
+      if (ply._normals.num()) vec("normal", ply._normals[w]);
+      if (ply._colors.num()) {
+        key(sform("rgb=(%.3f %.3f %.3f)", ply._colors[w][0] / 255.f, ply._colors[w][1] / 255.f,
+                  ply._colors[w][2] / 255.f)
                 .c_str());
       }
-      if (ply.uvs.num()) vec("uv", ply.uvs[w]);
+      if (ply._uvs.num()) vec("uv", ply._uvs[w]);
     }
     str = lw.view();
-    for (const PlyMesh::Key& wedge_key : ply.wedge_keys) {
+    for (const PlyMesh::Key& wedge_key : ply._wedge_keys) {
       if (part != EPart::all && is_uniform(wedge_key, v) != (part == EPart::vertex)) continue;
       wedge_key.append_to(str, w);
     }
     return str;
   };
-  const auto mesh_vertex_id = [&](int v) { return ply.vertex_ids.num() ? ply.vertex_ids[v] : v + 1; };
+  const auto mesh_vertex_id = [&](int v) { return ply._vertex_ids.num() ? ply._vertex_ids[v] : v + 1; };
   for_int(v, nv) {
     Vertex gv = create_vertex_private(mesh_vertex_id(v));
-    set_point(gv, ply.points[first_wedge[v]]);
+    set_point(gv, ply._points[first_wedge[v]]);
     const string& s = wedge_string(first_wedge[v], num_wedges[v] == 1 ? EPart::all : EPart::vertex, v);
     if (s != "") {
       set_string(gv, s.c_str());
@@ -1301,23 +1302,23 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
   for_int(f, ply.num_faces()) {
     const CArrayView<int> wedges = ply.face(f);
     va.init(0);
-    for (const int w : wedges) va.push(id_vertex(mesh_vertex_id(has_wid ? ply.wedge_vertex[w] : w)));
+    for (const int w : wedges) va.push(id_vertex(mesh_vertex_id(has_wid ? ply._wedge_vertex[w] : w)));
     if (va.num() < 3 || !legal_create_face(va)) {
       num_illegal++;
       continue;
     }
-    Face gf = create_face_private(ply.face_ids.num() ? ply.face_ids[f] : f + 1, va);
+    Face gf = create_face_private(ply._face_ids.num() ? ply._face_ids[f] : f + 1, va);
     if (const string s = ply.face_string(f); s != "") set_string(gf, s.c_str());
     for_int(j, wedges.num()) {
       const int w = wedges[j];
       Corner c = corner(va[j], gf);
-      if (const int v = has_wid ? ply.wedge_vertex[w] : w; num_wedges[v] > 1) {
+      if (const int v = has_wid ? ply._wedge_vertex[w] : w; num_wedges[v] > 1) {
         const string& s = wedge_string(w, EPart::corner, v);
         if (s != "") set_string(c, s.c_str());
       }
-      if (ply.corner_uvs.num()) {
+      if (ply._corner_uvs.num()) {
         string str2;
-        update_string(c, "uv", csform_vec(str2, ply.corner_uvs[ply.face_start[f] + j]));
+        update_string(c, "uv", csform_vec(str2, ply._corner_uvs[ply._face_start[f] + j]));
       }
     }
   }
@@ -1326,11 +1327,11 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
     showdf("(ply: skipped %d illegal faces)\n", num_illegal);
   }
   int num_missing_edges = 0;
-  for_int(i, ply.edge_vertices.num()) {
+  for_int(i, ply._edge_vertices.num()) {
     const string s = ply.edge_string(i);
     if (s == "") continue;
     const Vec2<int> vertices =
-        transformed(ply.edge_vertices[i], [&](int w) { return has_wid ? ply.wedge_vertex[w] : w; });
+        transformed(ply._edge_vertices[i], [&](int w) { return has_wid ? ply._wedge_vertex[w] : w; });
     const Edge e = vertices[0] == vertices[1]
                        ? nullptr
                        : query_edge(id_vertex(mesh_vertex_id(vertices[0])), id_vertex(mesh_vertex_id(vertices[1])));

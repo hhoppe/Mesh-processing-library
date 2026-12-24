@@ -38,9 +38,9 @@ int max_face_id = 0;    // The largest face id used so far.
 
 // Returns the number of instances of the element (wedges, faces, or edges).
 [[nodiscard]] int num_instances(const PlyMesh& ply, EElement element) {
-  return element == EElement::wedge  ? ply.points.num()
+  return element == EElement::wedge  ? ply._points.num()
          : element == EElement::face ? ply.num_faces()
-                                     : ply.edge_vertices.num();
+                                     : ply._edge_vertices.num();
 }
 
 // ** Adjacency.
@@ -77,7 +77,7 @@ void invalidate_adjacency() { g_adjacency = nullptr; }
     stack.push(f0);
     while (!stack.empty()) {
       const int f = stack.pop();
-      for_intL(k, ply.face_start[f], ply.face_start[f + 1]) {
+      for_intL(k, ply._face_start[f], ply._face_start[f + 1]) {
         if (adj.opp(k) < 0) continue;
         const int f2 = adj.face(adj.opp(k));
         if (label[f2] < 0) label[f2] = num_components, stack.push(f2);
@@ -144,7 +144,7 @@ void invalidate_adjacency() { g_adjacency = nullptr; }
   const PlyMesh& ply = adj.ply();
   int n = 0, first = -1;
   bool all_same = true;
-  for_intL(k, ply.face_start[f], ply.face_start[f + 1]) {
+  for_intL(k, ply._face_start[f], ply._face_start[f + 1]) {
     if (adj.opp(k) < 0) continue;
     const int f2 = adj.face(adj.opp(k));
     if (removed[f2]) continue;
@@ -169,9 +169,9 @@ void invalidate_adjacency() { g_adjacency = nullptr; }
   int nse = 0;
   if (const std::optional<PlyMesh::Key> sharp = ply.get_attribute(EElement::edge, "sharp")) {
     Set<uint64_t> edges;
-    for_int(i, ply.edge_vertices.num()) {
+    for_int(i, ply._edge_vertices.num()) {
       if (!sharp->has_value(i)) continue;
-      const int v0 = ply.mesh_vertex(ply.edge_vertices[i][0]), v1 = ply.mesh_vertex(ply.edge_vertices[i][1]);
+      const int v0 = ply.mesh_vertex(ply._edge_vertices[i][0]), v1 = ply.mesh_vertex(ply._edge_vertices[i][1]);
       if (edges.add(pack_int_pair(min(v0, v1), max(v0, v1)))) nse++;
     }
   }
@@ -210,17 +210,17 @@ void do_removekey(Args& args) {
 void set_positions_from(const string& key_name) {
   const std::optional<PlyMesh::Key> key = g_ply.get_attribute(EElement::wedge, key_name);
   if (!key || key->dim < 1 || key->dim > 3) assertnever("Filterply: no attribute '" + key_name + "' of 1 to 3 values");
-  const int nw = g_ply.points.num();
+  const int nw = g_ply._points.num();
   for_int(w, nw) {
     if (!key->has_value(w)) assertnever("Filterply: a wedge lacks the attribute '" + key_name + "'");
     Point p{};
     for_int(c, key->dim) p[c] = key->values[w * key->dim + c];
-    g_ply.points[w] = p;
+    g_ply._points[w] = p;
   }
   const VertexLists vertex_wedges = VertexLists::wedges(g_ply);
   for_int(v, vertex_wedges.num()) {
     for (const int w : vertex_wedges[v])
-      if (g_ply.points[w] != g_ply.points[vertex_wedges[v][0]])
+      if (g_ply._points[w] != g_ply._points[vertex_wedges[v][0]])
         assertnever("Filterply: the wedges of a vertex have different values of '" + key_name + "'");
   }
   g_ply.remove_attribute(EElement::wedge, key_name);
@@ -231,8 +231,8 @@ void do_renamekey(Args& args) {
   const string old_key = args.get_string(), new_key = args.get_string();
   for (const EElement element : elements) {
     if (element == EElement::wedge && old_key == "P") {
-      PlyMesh::Key key{new_key, 3, Array<float>(g_ply.points.num() * 3)};
-      for_int(w, g_ply.points.num()) for_int(c, 3) key.values[w * 3 + c] = g_ply.points[w][c];
+      PlyMesh::Key key{new_key, 3, Array<float>(g_ply._points.num() * 3)};
+      for_int(w, g_ply._points.num()) for_int(c, 3) key.values[w * 3 + c] = g_ply._points[w][c];
       g_ply.set_attribute(element, std::move(key));
     } else if (element == EElement::wedge && new_key == "P") {
       set_positions_from(old_key);
@@ -253,19 +253,19 @@ void do_copykey(Args& args) {
 void list_all_edges() {
   const PlyAdjacency& adj = adjacency();
   Set<uint64_t> listed;
-  for (const Vec2<int>& edge : g_ply.edge_vertices) {
+  for (const Vec2<int>& edge : g_ply._edge_vertices) {
     const int v0 = g_ply.mesh_vertex(edge[0]), v1 = g_ply.mesh_vertex(edge[1]);
     listed.add(pack_int_pair(min(v0, v1), max(v0, v1)));
   }
-  const int ne0 = g_ply.edge_vertices.num();
+  const int ne0 = g_ply._edge_vertices.num();
   for_int(k, adj.num_corners()) {
     if (adj.opp(k) >= 0 && adj.opp(k) < k) continue;
     const int v0 = adj.vertex(k), v1 = adj.dest_vertex(k);
     if (!listed.add(pack_int_pair(min(v0, v1), max(v0, v1)))) continue;
-    g_ply.edge_vertices.push(V(g_ply.face_vertices[k], g_ply.face_vertices[adj.next(k)]));
+    g_ply._edge_vertices.push(V(g_ply._face_vertices[k], g_ply._face_vertices[adj.next(k)]));
   }
-  const int added = g_ply.edge_vertices.num() - ne0;
-  for (PlyMesh::Key& key : g_ply.edge_keys) {
+  const int added = g_ply._edge_vertices.num() - ne0;
+  for (PlyMesh::Key& key : g_ply._edge_keys) {
     const int stride = max(key.dim, 1);
     for_int(i, added * stride) key.values.push(key.dim ? NAN : 0.f);
   }
@@ -283,10 +283,10 @@ void do_assignkey(Args& args) {
 void do_removeinfo() {
   for (const EElement element : {EElement::wedge, EElement::face, EElement::edge})
     for (const string& name : g_ply.attribute_names(element)) g_ply.remove_attribute(element, name);
-  g_ply.materials.init(0);
-  g_ply.face_matids.init(0);
-  g_ply.edge_vertices.init(0);
-  g_ply.edge_keys.init(0);
+  g_ply._materials.init(0);
+  g_ply._face_matids.init(0);
+  g_ply._edge_vertices.init(0);
+  g_ply._edge_keys.init(0);
   keep_wedges = false;
 }
 
@@ -297,7 +297,7 @@ void do_rmfaces(Args& args) {
   const std::optional<PlyMesh::Key> face_key = g_ply.get_attribute(EElement::face, key);
   if (face_key) for_int(f, nf) remove[f] = face_key->has_value(f);
   const Array<bool> material_has_key =
-      transformed(g_ply.materials, [&](const string& s) { return GMesh::string_has_key(s.c_str(), key.c_str()); });
+      transformed(g_ply._materials, [&](const string& s) { return GMesh::string_has_key(s.c_str(), key.c_str()); });
   for_int(f, nf) {
     const int matid = g_ply.face_matid(f);
     if (matid < material_has_key.num() && material_has_key[matid]) remove[f] = true;
@@ -310,14 +310,14 @@ void do_rmfaces(Args& args) {
 }
 
 void do_renumber() {
-  g_ply.vertex_ids.init(0);
-  g_ply.face_ids.init(0);
+  g_ply._vertex_ids.init(0);
+  g_ply._face_ids.init(0);
   max_vertex_id = g_ply.num_mesh_vertices();
   max_face_id = g_ply.num_faces();
 }
 
 void print_bbox() {
-  const Bbox bbox{g_ply.points};
+  const Bbox bbox{g_ply._points};
   showdf("Bbox %g %g %g  %g %g %g\n", bbox[0, 0], bbox[0, 1], bbox[0, 2], bbox[1, 0], bbox[1, 1], bbox[1, 2]);
 }
 
@@ -328,8 +328,8 @@ void do_bbox() {
 
 void do_flip() {
   for_int(f, g_ply.num_faces()) {
-    const int k0 = g_ply.face_start[f], k1 = g_ply.face_start[f + 1];
-    std::reverse(g_ply.face_vertices.data() + k0, g_ply.face_vertices.data() + k1);
+    const int k0 = g_ply._face_start[f], k1 = g_ply._face_start[f + 1];
+    std::reverse(g_ply._face_vertices.data() + k0, g_ply._face_vertices.data() + k1);
   }
   invalidate_adjacency();
 }
@@ -347,9 +347,10 @@ void do_splitcorners() {
   const int nv = vertex_corners.num();
   Set<uint64_t> sharp_edges;
   if (const std::optional<PlyMesh::Key> sharp = g_ply.get_attribute(EElement::edge, "sharp")) {
-    for_int(i, g_ply.edge_vertices.num()) {
+    for_int(i, g_ply._edge_vertices.num()) {
       if (!sharp->has_value(i)) continue;
-      const int v0 = g_ply.wedge_vertex[g_ply.edge_vertices[i][0]], v1 = g_ply.wedge_vertex[g_ply.edge_vertices[i][1]];
+      const int v0 = g_ply._wedge_vertex[g_ply._edge_vertices[i][0]],
+                v1 = g_ply._wedge_vertex[g_ply._edge_vertices[i][1]];
       sharp_edges.add(pack_int_pair(min(v0, v1), max(v0, v1)));
     }
   }
@@ -357,7 +358,7 @@ void do_splitcorners() {
     return w1 == w2 || (!keep_wedges && g_ply.same_wedge_attributes(w1, w2));
   };
   Array<bool> is_split(nv, false);
-  Array<int> claimed(g_ply.points.num(), -1);  // The group that claimed each wedge, as a corner index.
+  Array<int> claimed(g_ply._points.num(), -1);  // The group that claimed each wedge, as a corner index.
   for_int(v, nv) {
     const CArrayView<int> corners = vertex_corners[v];
     // Label the groups of corners by a union-find over the corner positions.
@@ -371,7 +372,7 @@ void do_splitcorners() {
     };
     for_int(i, corners.num()) {
       const int k = corners[i], k2 = adj.clw_corner(k);
-      if (k2 < 0 || !same_wedge(g_ply.face_vertices[k], g_ply.face_vertices[k2])) continue;
+      if (k2 < 0 || !same_wedge(g_ply._face_vertices[k], g_ply._face_vertices[k2])) continue;
       const int v1 = adj.dest_vertex(k);
       if (sharp_edges.contains(pack_int_pair(min(v, v1), max(v, v1)))) continue;
       parent[find(position(k2))] = find(i);
@@ -384,7 +385,7 @@ void do_splitcorners() {
       int& gw = group_wedge[g];
       if (gw < 0) {
         num_groups++;
-        const int w = g_ply.face_vertices[corners[g]];
+        const int w = g_ply._face_vertices[corners[g]];
         if (claimed[w] < 0) {
           claimed[w] = corners[g];
           gw = w;
@@ -393,36 +394,36 @@ void do_splitcorners() {
           claimed.push(corners[g]);
         }
       }
-      g_ply.face_vertices[corners[i]] = gw;
+      g_ply._face_vertices[corners[i]] = gw;
     }
     is_split[v] = num_groups > 1;
   }
   // Drop the wedges used by no face.
   {
-    const int nw = g_ply.points.num();
+    const int nw = g_ply._points.num();
     Array<bool> used(nw, false);
-    for (const int w : g_ply.face_vertices) used[w] = true;
+    for (const int w : g_ply._face_vertices) used[w] = true;
     Array<int> kept;
     for_int(w, nw) if (used[w]) kept.push(w);
-    Array<bool> remove_edge(g_ply.edge_vertices.num(), false);
+    Array<bool> remove_edge(g_ply._edge_vertices.num(), false);
     for_int(i, remove_edge.num()) {
-      remove_edge[i] = is_split[g_ply.wedge_vertex[g_ply.edge_vertices[i][0]]] ||
-                       is_split[g_ply.wedge_vertex[g_ply.edge_vertices[i][1]]];
+      remove_edge[i] = is_split[g_ply._wedge_vertex[g_ply._edge_vertices[i][0]]] ||
+                       is_split[g_ply._wedge_vertex[g_ply._edge_vertices[i][1]]];
     }
     g_ply.remove_edges(remove_edge);
     g_ply.select_wedges(kept);
   }
   // Each wedge becomes its own vertex.
-  const int nw = g_ply.points.num();
+  const int nw = g_ply._points.num();
   Array<bool> seen(nv, false);
   Array<int> vertex_ids(nw);
   for_int(w, nw) {
-    const int v = g_ply.wedge_vertex[w];
-    vertex_ids[w] = seen[v] ? ++max_vertex_id : g_ply.vertex_ids[v];
+    const int v = g_ply._wedge_vertex[w];
+    vertex_ids[w] = seen[v] ? ++max_vertex_id : g_ply._vertex_ids[v];
     seen[v] = true;
   }
-  g_ply.vertex_ids = std::move(vertex_ids);
-  g_ply.wedge_vertex.init(0);
+  g_ply._vertex_ids = std::move(vertex_ids);
+  g_ply._wedge_vertex.init(0);
   keep_wedges = false;
   invalidate_adjacency();
 }
@@ -430,17 +431,17 @@ void do_splitcorners() {
 void do_transf(Args& args) {
   const Frame frame = FrameIO::parse_frame(args.get_string());
   showdf("Applying transform; normals (if any) may be wrong\n");
-  for (Point& p : g_ply.points) p = p * frame;
+  for (Point& p : g_ply._points) p = p * frame;
 }
 
 void do_normaltransf(Args& args) {
   Frame frame = FrameIO::parse_frame(args.get_string());
   assertw(is_zero(frame.p()));  // No translation.
   frame.p() = Point(0.f, 0.f, 0.f);
-  if (g_ply.normals.num()) {
-    for (Vector& n : g_ply.normals) n = n * frame;
+  if (g_ply._normals.num()) {
+    for (Vector& n : g_ply._normals) n = n * frame;
   } else if (std::optional<PlyMesh::Key> key = g_ply.get_attribute(EElement::wedge, "normal"); key && key->dim == 3) {
-    for_int(w, g_ply.points.num()) {
+    for_int(w, g_ply._points.num()) {
       if (!key->has_value(w)) continue;
       const Vector n = Vector(key->values[w * 3 + 0], key->values[w * 3 + 1], key->values[w * 3 + 2]) * frame;
       for_int(c, 3) key->values[w * 3 + c] = n[c];
@@ -451,10 +452,10 @@ void do_normaltransf(Args& args) {
 
 void do_uvtopos() {
   const bool keep_uv = getenv_bool("KEEPUV");
-  PlyMesh::Key key{"uvpos", 3, Array<float>(g_ply.points.num() * 3)};
+  PlyMesh::Key key{"uvpos", 3, Array<float>(g_ply._points.num() * 3)};
   const std::optional<PlyMesh::Key> uv = g_ply.get_attribute(EElement::wedge, "uv");
   if (!uv || uv->dim != 2) assertnever("Filterply: -uvtopos requires the attribute uv");
-  for_int(w, g_ply.points.num()) {
+  for_int(w, g_ply._points.num()) {
     for_int(c, 2) key.values[w * 3 + c] = uv->values[w * 2 + c];
     key.values[w * 3 + 2] = 0.f;
   }
@@ -469,7 +470,7 @@ void do_checkcorners(Args& args) {
   const int nv = g_ply.num_mesh_vertices();
   const VertexLists vertex_wedges = VertexLists::wedges(g_ply);
   Array<int> num_corners(nv, 0), num_corners_with_key(nv, 0);
-  for (const int w : g_ply.face_vertices) {
+  for (const int w : g_ply._face_vertices) {
     const int v = g_ply.mesh_vertex(w);
     num_corners[v]++;
     if (key && key->has_value(w)) num_corners_with_key[v]++;
@@ -509,8 +510,8 @@ void merge_mesh(PlyMesh& other) {
   other.ensure_wedge_vertex();
   g_ply.ensure_vertex_ids();
   g_ply.ensure_face_ids();
-  const int nw0 = g_ply.points.num(), nv0 = g_ply.num_mesh_vertices(), nf0 = g_ply.num_faces();
-  const int nw1 = other.points.num(), nv1 = other.num_mesh_vertices(), nf1 = other.num_faces();
+  const int nw0 = g_ply._points.num(), nv0 = g_ply.num_mesh_vertices(), nf0 = g_ply.num_faces();
+  const int nw1 = other._points.num(), nv1 = other.num_mesh_vertices(), nf1 = other.num_faces();
   // The attributes, concatenated with absent values where a mesh lacks them.
   for (const EElement element : {EElement::wedge, EElement::face, EElement::edge}) {
     Array<string> names = g_ply.attribute_names(element);
@@ -541,21 +542,21 @@ void merge_mesh(PlyMesh& other) {
     }
     for (const PlyMesh::Key& key : keys) g_ply.remove_attribute(element, key.name);
     if (element == EElement::wedge) {
-      g_ply.points.push_array(other.points);
-      for (const int v : other.wedge_vertex) g_ply.wedge_vertex.push(nv0 + v);
-      for_int(v, nv1) g_ply.vertex_ids.push(++max_vertex_id);
+      g_ply._points.push_array(other._points);
+      for (const int v : other._wedge_vertex) g_ply._wedge_vertex.push(nv0 + v);
+      for_int(v, nv1) g_ply._vertex_ids.push(++max_vertex_id);
     } else if (element == EElement::face) {
-      for (const int w : other.face_vertices) g_ply.face_vertices.push(nw0 + w);
-      for (const int k : other.face_start.slice(1, nf1 + 1)) g_ply.face_start.push(g_ply.face_start[nf0] + k);
-      if (g_ply.materials.empty() && nf0) g_ply.materials.push("");
-      const int nm0 = g_ply.materials.num();
-      if (g_ply.face_matids.empty()) g_ply.face_matids.init(nf0, 0);
-      for_int(f, nf1) g_ply.face_matids.push(nm0 + other.face_matid(f));
-      g_ply.materials.push_array(other.materials);
-      if (other.materials.empty() && nf1) g_ply.materials.push("");
-      for_int(f, nf1) g_ply.face_ids.push(++max_face_id);
+      for (const int w : other._face_vertices) g_ply._face_vertices.push(nw0 + w);
+      for (const int k : other._face_start.slice(1, nf1 + 1)) g_ply._face_start.push(g_ply._face_start[nf0] + k);
+      if (g_ply._materials.empty() && nf0) g_ply._materials.push("");
+      const int nm0 = g_ply._materials.num();
+      if (g_ply._face_matids.empty()) g_ply._face_matids.init(nf0, 0);
+      for_int(f, nf1) g_ply._face_matids.push(nm0 + other.face_matid(f));
+      g_ply._materials.push_array(other._materials);
+      if (other._materials.empty() && nf1) g_ply._materials.push("");
+      for_int(f, nf1) g_ply._face_ids.push(++max_face_id);
     } else {
-      for (const Vec2<int>& edge : other.edge_vertices) g_ply.edge_vertices.push(V(nw0 + edge[0], nw0 + edge[1]));
+      for (const Vec2<int>& edge : other._edge_vertices) g_ply._edge_vertices.push(V(nw0 + edge[0], nw0 + edge[1]));
     }
     for (PlyMesh::Key& key : keys) g_ply.set_attribute(element, std::move(key));
   }
@@ -613,14 +614,14 @@ void do_fixvertices() {
       if (fan[i] == fan0) continue;
       int& vnew = new_vertex[fan[i]];
       if (vnew < 0) {
-        vnew = g_ply.vertex_ids.num();
-        g_ply.vertex_ids.push(++max_vertex_id);
+        vnew = g_ply._vertex_ids.num();
+        g_ply._vertex_ids.push(++max_vertex_id);
       }
-      const int k = corners[i], w = g_ply.face_vertices[k];
+      const int k = corners[i], w = g_ply._face_vertices[k];
       bool is_new;
       int& neww = new_wedge.enter(pack_int_pair(fan[i], w), -1, is_new);
       if (is_new) neww = g_ply.append_wedge_copy(w, vnew);
-      g_ply.face_vertices[k] = neww;
+      g_ply._face_vertices[k] = neww;
     }
   }
   showdf("Fixed %d vertices\n", Svnrings.inum());
@@ -724,13 +725,13 @@ void do_gmerge() {
   }
   const VertexLists vertex_wedges = VertexLists::wedges(g_ply);
   // As Filtermesh's geometric_merge(): the positions are compared after mapping the bounding box to a small cube.
-  const Frame xform = Bbox{g_ply.points}.get_frame_to_small_cube();
+  const Frame xform = Bbox{g_ply._points}.get_frame_to_small_cube();
   Array<int> new_vertex(nv), rep;  // The new vertex of each vertex, and the old vertex representing each new one.
   {
     HashPoint hp;
     Array<int> group_vertex;  // The new vertex of each group of HashPoint.
     for_int(v, nv) {
-      const Point& p = g_ply.points[vertex_wedges[v][0]];
+      const Point& p = g_ply._points[vertex_wedges[v][0]];
       const int i = boundary[v] ? hp.enter(p * xform) : -1;
       if (i == -1 || i == group_vertex.num()) {
         new_vertex[v] = rep.num();
@@ -738,24 +739,24 @@ void do_gmerge() {
         if (i >= 0) group_vertex.push(new_vertex[v]);
       } else {
         new_vertex[v] = group_vertex[i];
-        HH_SSTAT(Smerged, dist(p, g_ply.points[vertex_wedges[rep[new_vertex[v]]][0]]));
+        HH_SSTAT(Smerged, dist(p, g_ply._points[vertex_wedges[rep[new_vertex[v]]][0]]));
       }
     }
     showdf("gmerge: will keep %d/%d vertices\n", rep.num(), nv);
   }
-  for_int(w, g_ply.points.num()) {
-    const int vnew = new_vertex[g_ply.wedge_vertex[w]];
-    g_ply.wedge_vertex[w] = vnew;
-    g_ply.points[w] = g_ply.points[vertex_wedges[rep[vnew]][0]];
+  for_int(w, g_ply._points.num()) {
+    const int vnew = new_vertex[g_ply._wedge_vertex[w]];
+    g_ply._wedge_vertex[w] = vnew;
+    g_ply._points[w] = g_ply._points[vertex_wedges[rep[vnew]][0]];
   }
-  g_ply.vertex_ids = transformed(rep, [&](int v) { return g_ply.vertex_ids[v]; });
+  g_ply._vertex_ids = transformed(rep, [&](int v) { return g_ply._vertex_ids[v]; });
   // The faces with the same cycle of new vertices as an earlier face, or the reverse cycle of any face, are removed.
   const auto cycle = [&](int f, bool reversed) {
-    Array<int> vertices = transformed(g_ply.face(f), [&](int w) { return g_ply.wedge_vertex[w]; });
+    Array<int> vertices = transformed(g_ply.face(f), [&](int w) { return g_ply._wedge_vertex[w]; });
     if (reversed) std::reverse(vertices.begin(), vertices.end());
     const int n = vertices.num();
     int mini = 0;
-    for_int(i, n) if (g_ply.vertex_ids[vertices[i]] < g_ply.vertex_ids[vertices[mini]]) mini = i;
+    for_int(i, n) if (g_ply._vertex_ids[vertices[i]] < g_ply._vertex_ids[vertices[mini]]) mini = i;
     return Array<int>::create(n, [&](int i) { return vertices[(mini + i) % n]; });
   };
   struct hash_cycle {
@@ -787,22 +788,22 @@ void do_gmerge() {
     Array<int> face_vertices, face_start{0};
     for_int(f, nf) {
       const int start = face_vertices.num();
-      for_intL(k, g_ply.face_start[f], g_ply.face_start[f + 1]) {
-        const int w = g_ply.face_vertices[k], v = g_ply.wedge_vertex[w];
+      for_intL(k, g_ply._face_start[f], g_ply._face_start[f + 1]) {
+        const int w = g_ply._face_vertices[k], v = g_ply._wedge_vertex[w];
         if (face_vertices.num() > start &&
-            (g_ply.wedge_vertex[face_vertices.last()] == v || g_ply.wedge_vertex[face_vertices[start]] == v))
+            (g_ply._wedge_vertex[face_vertices.last()] == v || g_ply._wedge_vertex[face_vertices[start]] == v))
           continue;
         face_vertices.push(w);
       }
       if (face_vertices.num() - start < 3) remove[f] = true;
       face_start.push(face_vertices.num());
     }
-    g_ply.face_vertices = std::move(face_vertices);
-    g_ply.face_start = std::move(face_start);
+    g_ply._face_vertices = std::move(face_vertices);
+    g_ply._face_start = std::move(face_start);
   }
   g_ply.remove_faces(remove);
   // As in Filtermesh, the faces of the merged mesh get consecutive ids.
-  g_ply.face_ids.init(0);
+  g_ply._face_ids.init(0);
   max_face_id = g_ply.num_faces();
   invalidate_adjacency();
 }
@@ -828,11 +829,11 @@ void do_triangulate() {
   // The undirected edges between mesh vertices, to detect an existing diagonal.
   Set<uint64_t> edges;
   const auto add_edge = [&](int w0, int w1) {
-    const int v0 = g_ply.wedge_vertex[w0], v1 = g_ply.wedge_vertex[w1];
+    const int v0 = g_ply._wedge_vertex[w0], v1 = g_ply._wedge_vertex[w1];
     return edges.add(pack_int_pair(min(v0, v1), max(v0, v1)));
   };
   const auto has_edge = [&](int w0, int w1) {
-    const int v0 = g_ply.wedge_vertex[w0], v1 = g_ply.wedge_vertex[w1];
+    const int v0 = g_ply._wedge_vertex[w0], v1 = g_ply._wedge_vertex[w1];
     return edges.contains(pack_int_pair(min(v0, v1), max(v0, v1)));
   };
   for_int(f, nf) {
@@ -854,11 +855,11 @@ void do_triangulate() {
     // In Filtermesh, the corners of the new vertex have no "wid" key, so its GMesh::to_ply() regroups the wedges.
     keep_wedges = false;
     Polygon poly;
-    for (const int w : wedges) poly.push(g_ply.points[w]);
-    const int vnew = g_ply.vertex_ids.num();
-    g_ply.vertex_ids.push(++max_vertex_id);
+    for (const int w : wedges) poly.push(g_ply._points[w]);
+    const int vnew = g_ply._vertex_ids.num();
+    g_ply._vertex_ids.push(++max_vertex_id);
     const int wnew = g_ply.append_wedge_copy(wedges[0], vnew);
-    g_ply.points[wnew] = mean(poly);
+    g_ply._points[wnew] = mean(poly);
     for_int(i, 3) {
       if (!interpolated[i]) continue;
       PlyMesh::Key& key = *interpolated[i];
@@ -886,7 +887,7 @@ void do_triangulate() {
       bool is_flat = false;
       if (checkflat) {
         Polygon poly;
-        for (const int w : wedges) poly.push(g_ply.points[w]);
+        for (const int w : wedges) poly.push(g_ply._points[w]);
         const Vector nor = poly.get_normal();
         const float d = poly.get_planec(nor);
         float tol = poly.get_tolerance(nor, d);
@@ -924,15 +925,15 @@ void do_triangulate() {
   const int num_new = new_face_source.num();
   for_int(i, num_new) {
     const int f = new_face_source[i];
-    for_intL(k, new_face_start[i], new_face_start[i + 1]) g_ply.face_vertices.push(new_face_vertices[k]);
-    g_ply.face_start.push(g_ply.face_vertices.num());
-    if (g_ply.face_matids.num()) {
-      const int matid = g_ply.face_matids[f];  // (A copy, since push() may reallocate the array.)
-      g_ply.face_matids.push(matid);
+    for_intL(k, new_face_start[i], new_face_start[i + 1]) g_ply._face_vertices.push(new_face_vertices[k]);
+    g_ply._face_start.push(g_ply._face_vertices.num());
+    if (g_ply._face_matids.num()) {
+      const int matid = g_ply._face_matids[f];  // (A copy, since push() may reallocate the array.)
+      g_ply._face_matids.push(matid);
     }
-    g_ply.face_ids.push(++max_face_id);
-    if (g_ply.face_colors.num()) g_ply.face_colors.push(Pixel(g_ply.face_colors[f]));
-    for (PlyMesh::Key& key : g_ply.face_keys) {
+    g_ply._face_ids.push(++max_face_id);
+    if (g_ply._face_colors.num()) g_ply._face_colors.push(Pixel(g_ply._face_colors[f]));
+    for (PlyMesh::Key& key : g_ply._face_keys) {
       const int stride = max(key.dim, 1);
       for_int(c, stride) key.values.push(float(key.values[f * stride + c]));
     }
@@ -946,12 +947,12 @@ void do_info() {
   const PlyAdjacency& adj = adjacency();
   const int nf = g_ply.num_faces();
   showdf("%s\n", genus_string(adj).c_str());
-  showdf("Wedges (PLY vertices): %d\n", g_ply.points.num());
+  showdf("Wedges (PLY vertices): %d\n", g_ply._points.num());
   const VertexLists vertex_wedges = VertexLists::wedges(g_ply);
-  const auto point = [&](int v) -> const Point& { return g_ply.points[vertex_wedges[v][0]]; };
+  const auto point = [&](int v) -> const Point& { return g_ply._points[vertex_wedges[v][0]]; };
   const auto polygon = [&](int f) {
     Polygon poly;
-    for (const int w : g_ply.face(f)) poly.push(g_ply.points[w]);
+    for (const int w : g_ply.face(f)) poly.push(g_ply._points[w]);
     return poly;
   };
   {
@@ -1043,9 +1044,9 @@ void do_info() {
       } else {
         const int count = narrow_cast<int>(ranges::count_if(range(n), [&](int i) { return key->has_value(i); }));
         const bool dedicated = element == EElement::wedge
-                                   ? (name == "normal" && g_ply.normals.num()) ||
-                                         (name == "rgb" && g_ply.colors.num()) || (name == "uv" && g_ply.uvs.num())
-                               : element == EElement::face ? name == "rgb" && g_ply.face_colors.num()
+                                   ? (name == "normal" && g_ply._normals.num()) ||
+                                         (name == "rgb" && g_ply._colors.num()) || (name == "uv" && g_ply._uvs.num())
+                               : element == EElement::face ? name == "rgb" && g_ply._face_colors.num()
                                                            : false;
         description = sform(
             "%s, on %d of %d %s (%s)", key->dim ? sform("dim %d", key->dim).c_str() : "flag", count, n, instances_name,
@@ -1135,10 +1136,10 @@ int main(int argc, const char** argv) {
       HH_TIMER("_readply");
       g_ply = read_ply_body(fi(), header_lines);
     }
-    g_ply.comments.init(0);
+    g_ply._comments.init(0);
     g_ply.check_wedges();
-    keep_wedges = g_ply.wedge_vertex.num() > 0;
-    if (g_ply.corner_uvs.num()) {
+    keep_wedges = g_ply._wedge_vertex.num() > 0;
+    if (g_ply._corner_uvs.num()) {
       g_ply.fold_corner_uvs();
       keep_wedges = false;
       order_wedges(g_ply, keep_wedges);
@@ -1160,7 +1161,7 @@ int main(int argc, const char** argv) {
       }
       gmesh.write(std::cout);
     } else {
-      g_ply.comments.init(0);
+      g_ply._comments.init(0);
       g_ply.add_comment_lines(diagnostics_transcript());
       HH_TIMER("_writeply");
       write_ply(std::cout, g_ply);

@@ -178,8 +178,8 @@ void perform_in_stream() {
     RBufferStreambuf streambuf(rb);
     std::istream is(&streambuf);
     const PlyMesh ply = read_ply(is);
-    showf("ply: v=%d f=%d points[2]=%s face(0)=%d %d %d\n", ply.points.num(), ply.num_faces(),
-          make_string(ply.points[2]).c_str(), ply.face(0)[0], ply.face(0)[1], ply.face(0)[2]);
+    showf("ply: v=%d f=%d points[2]=%s face(0)=%d %d %d\n", ply._points.num(), ply.num_faces(),
+          make_string(ply._points[2]).c_str(), ply.face(0)[0], ply.face(0)[1], ply.face(0)[2]);
   };
   SHOW(get_line());
   get_ply();

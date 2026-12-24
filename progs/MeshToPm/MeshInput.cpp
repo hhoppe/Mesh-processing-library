@@ -201,16 +201,16 @@ void read_mesh_m(std::istream& is, WorkMesh& mesh, RawMesh& raw) {
 // attributes (normal, rgb, and uv), whereas the PLY wedges may also separate other attributes (e.g., Ouv).  Returns
 // the vertex normals if present and the mesh needs no strings.
 Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
-  const int nw = ply.points.num(), nf = ply.num_faces();
-  const bool has_wid = ply.wedge_vertex.num() > 0;
+  const int nw = ply._points.num(), nf = ply.num_faces();
+  const bool has_wid = ply._wedge_vertex.num() > 0;
   const int nv = ply.num_mesh_vertices();
-  const auto vertex_of_wedge = [&](int w) { return has_wid ? ply.wedge_vertex[w] : w; };
+  const auto vertex_of_wedge = [&](int w) { return has_wid ? ply._wedge_vertex[w] : w; };
   Array<int> num_wedges(nv, 0), first_wedge(nv, -1);
   for_int(w, nw) {
     const int v = vertex_of_wedge(w);
     if (num_wedges[v]++ == 0) {
       first_wedge[v] = w;
-    } else if (ply.points[w] != ply.points[first_wedge[v]]) {
+    } else if (ply._points[w] != ply._points[first_wedge[v]]) {
       assertnever(sform("ply: the wedges %d and %d of vertex %d have different positions", first_wedge[v], w, v));
     }
   }
@@ -218,8 +218,8 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   mesh._vertex_original_id.init(nv);
   for_int(v, nv) {
     if (!num_wedges[v]) assertnever(sform("ply: vertex %d has no wedges", v));
-    mesh._vertices[v].attrib.point = ply.points[first_wedge[v]];
-    mesh._vertex_original_id[v] = ply.vertex_ids.num() ? ply.vertex_ids[v] : v + 1;
+    mesh._vertices[v].attrib.point = ply._points[first_wedge[v]];
+    mesh._vertex_original_id[v] = ply._vertex_ids.num() ? ply._vertex_ids[v] : v + 1;
   }
   mesh._faces.init(nf);
   mesh._face_original_id.init(nf);
@@ -231,10 +231,10 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
       assertnever(sform("ply: face %d has a repeated vertex", f));
     mesh._faces[f].wedges = vertices;  // Temporarily, one wedge per vertex.
     mesh._faces[f].attrib.matid = 0;
-    mesh._face_original_id[f] = ply.face_ids.num() ? ply.face_ids[f] : f + 1;
+    mesh._face_original_id[f] = ply._face_ids.num() ? ply._face_ids[f] : f + 1;
   }
   const auto find_wedge_key = [&](std::string_view name, int dim) -> const PlyMesh::Key* {
-    for (const PlyMesh::Key& wedge_key : ply.wedge_keys)
+    for (const PlyMesh::Key& wedge_key : ply._wedge_keys)
       if (wedge_key.name == name && wedge_key.dim == dim) return &wedge_key;
     return nullptr;
   };
@@ -245,11 +245,11 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   const PlyMesh::Key* rgb_key = find_wedge_key("rgb", 3);
   const PlyMesh::Key* uv_key = find_wedge_key("uv", 2);
   const bool has_sharp_key =
-      ranges::any_of(ply.edge_keys, [](const PlyMesh::Key& edge_key) { return edge_key.name == "sharp"; });
-  const bool needs_strings = has_wid || ply.colors.num() || ply.uvs.num() || ply.corner_uvs.num() ||
-                             ply.materials.num() || ply.face_keys.num() || ply.face_colors.num() || global_key ||
+      ranges::any_of(ply._edge_keys, [](const PlyMesh::Key& edge_key) { return edge_key.name == "sharp"; });
+  const bool needs_strings = has_wid || ply._colors.num() || ply._uvs.num() || ply._corner_uvs.num() ||
+                             ply._materials.num() || ply._face_keys.num() || ply._face_colors.num() || global_key ||
                              has_sharp_key || normal_key || rgb_key || uv_key;
-  if (!needs_strings) return std::move(ply.normals);
+  if (!needs_strings) return std::move(ply._normals);
   raw.any_strings = true;
   // The face strings.
   raw.face_string.init(nf);
@@ -268,9 +268,9 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   };
   const auto wedge_info = [&](int w) {
     AttribInfo info;
-    if (ply.normals.num()) info.normal = ply.normals[w];
-    if (ply.colors.num()) for_int(c, 3) info.rgb[c] = ply.colors[w][c] / 255.f;
-    if (ply.uvs.num()) info.uv = ply.uvs[w];
+    if (ply._normals.num()) info.normal = ply._normals[w];
+    if (ply._colors.num()) for_int(c, 3) info.rgb[c] = ply._colors[w][c] / 255.f;
+    if (ply._uvs.num()) info.uv = ply._uvs[w];
     copy_key_value(normal_key, w, info.normal);
     copy_key_value(rgb_key, w, info.rgb);
     copy_key_value(uv_key, w, info.uv);
@@ -285,9 +285,9 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   for_int(f, nf) for_int(j, 3) {
     const int w = ply.face(f)[j], v = mesh._faces[f].wedges[j];
     if (num_wedges[v] > 1) raw.corners.push(CornerRecord{v, f, wedge_info(w)});
-    if (ply.corner_uvs.num()) {
+    if (ply._corner_uvs.num()) {
       CornerRecord record{v, f, AttribInfo{}};
-      record.info.uv = ply.corner_uvs[3 * f + j];
+      record.info.uv = ply._corner_uvs[3 * f + j];
       raw.corners.push(record);
     }
   }
@@ -297,9 +297,9 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
     for_int(v, nv) if (is_global[v]) raw.global_vertices.push(v);
   }
   if (has_sharp_key) {
-    for_int(i, ply.edge_vertices.num()) {
+    for_int(i, ply._edge_vertices.num()) {
       if (!GMesh::string_has_key(ply.edge_string(i).c_str(), "sharp")) continue;  // As for a .m file.
-      const int a = vertex_of_wedge(ply.edge_vertices[i][0]), b = vertex_of_wedge(ply.edge_vertices[i][1]);
+      const int a = vertex_of_wedge(ply._edge_vertices[i][0]), b = vertex_of_wedge(ply._edge_vertices[i][1]);
       if (a != b) raw.sharp_edges.push(V(a, b));
     }
   }

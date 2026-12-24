@@ -350,33 +350,34 @@ struct PmState {
 
 // A PLY mesh (or point set), with the data derived from it for drawing.
 struct PlyState {
-  explicit PlyState(unique_ptr<PlyMesh> mesh_);
+  explicit PlyState(unique_ptr<PlyMesh> ply);
   ~PlyState();
   // Whether draw() renders the mesh from OpenGL buffer objects (in which case it is not put in a display list).
   [[nodiscard]] bool uses_buffers() const;
   void draw();
-  unique_ptr<PlyMesh> mesh;  // Its normals are computed in draw() if absent and needed.
+  unique_ptr<PlyMesh> _ply;  // Its normals are computed in draw() if absent and needed.
 
  private:
-  Array<Vec2<int>> edges;        // Each edge of the faces once, computed when first drawn.
-  Array<Vec2<int>> sharp_edges;  // The edges of the element "edge" that have the flag "sharp" (by their PLY vertices).
-  Array<Vec2<int>> boundary_edges;  // The edges with a single adjacent face, computed when first drawn.
-  bool boundary_edges_computed{false};
-  bool all_triangles;  // Whether all faces are triangles.
+  Array<Vec2<int>> _edges;  // Each edge of the faces once, computed when first drawn.
+  // The edges of the element "edge" that have the flag "sharp" (by their PLY vertices).
+  Array<Vec2<int>> _sharp_edges;
+  Array<Vec2<int>> _boundary_edges;  // The edges with a single adjacent face, computed when first drawn.
+  bool _boundary_edges_computed{false};
+  bool _all_triangles;  // Whether all faces are triangles.
   // OpenGL buffer objects: the vertex attributes, the vertex indices of the triangles, and those of the edges.
-  Vec3<unsigned> buffers{0u, 0u, 0u};
-  int num_triangle_indices{0};
-  Array<int> new_index;  // The renumbering of the vertices in buffers[0], to fill the edge buffer when first needed.
-  bool edge_buffer_filled{false};
-  // The interleaved vertex attributes in buffers[0]: the byte size of a vertex, and the byte offsets of its normal,
+  Vec3<unsigned> _buffers{0u, 0u, 0u};
+  int _num_triangle_indices{0};
+  Array<int> _new_index;  // The renumbering of the vertices in _buffers[0], to fill the edge buffer when first needed.
+  bool _edge_buffer_filled{false};
+  // The interleaved vertex attributes in _buffers[0]: the byte size of a vertex, and the byte offsets of its normal,
   // color, and uv after its position (or -1 if absent).
-  int stride{0}, offset_normals{-1}, offset_colors{-1}, offset_uvs{-1};
+  int _stride{0}, _offset_normals{-1}, _offset_colors{-1}, _offset_uvs{-1};
   // For flat shading, OpenGL buffer objects with the vertex attributes and the vertex indices of the triangles, in
   // which the last vertex of each triangle carries the normal of its face.
-  Vec2<unsigned> flat_buffers{0u, 0u};
-  // The interleaved vertex attributes in flat_buffers[0]: the byte size of a vertex, whose normal follows its
+  Vec2<unsigned> _flat_buffers{0u, 0u};
+  // The interleaved vertex attributes in _flat_buffers[0]: the byte size of a vertex, whose normal follows its
   // position, and the byte offset of its uv (or -1 if absent).
-  int flat_stride{0}, flat_offset_uvs{-1};
+  int _flat_stride{0}, _flat_offset_uvs{-1};
   void compute_edges();
   void compute_boundary_edges();
   void create_buffers();
@@ -404,7 +405,7 @@ class GxObject {
   }
   GMesh* _mesh{nullptr};
   unique_ptr<PmState> _pms;
-  unique_ptr<PlyState> _ply;
+  unique_ptr<PlyState> _ply_state;
   bool _points_are_uncolored{false};  // Its A3d elements are all black points, drawn in the foreground color.
 
  private:
@@ -2299,8 +2300,8 @@ void draw_all() {
     if (no_dl) use_dl = false;
     static Map<int, int> mdlnum;
     // A PLY mesh drawn from buffer objects is already in graphics memory, so its object needs no display list.
-    const bool ob_uses_buffers =
-        (g_xobs[i]._ply && g_xobs[i]._ply->uses_buffers()) || (g_xobs[i]._pms && g_xobs[i]._pms->uses_buffers());
+    const bool ob_uses_buffers = (g_xobs[i]._ply_state && g_xobs[i]._ply_state->uses_buffers()) ||
+                                 (g_xobs[i]._pms && g_xobs[i]._pms->uses_buffers());
     if (use_dl && !ob_uses_buffers) {
       bool is_new;
       int& dlnum = mdlnum.enter(i, 0, is_new);
@@ -2333,7 +2334,7 @@ void draw_all() {
       if (ob._mesh) draw_mesh(*ob._mesh);
       draw_list(ob.traverse(), ob._points_are_uncolored);
       if (ob._pms) ob._pms->draw();
-      if (ob._ply) ob._ply->draw();
+      if (ob._ply_state) ob._ply_state->draw();
     }
     if (g_xobs[i]._mesh) g_xobs[i]._mesh->gflags().flag(g3d::mflag_ok) = true;  // If sc_mode, psc_mode, etc.
 
@@ -3268,10 +3269,10 @@ std::pair<PMeshInfo, int> HB::segment_add_pmesh_file(unique_ptr<RFile> file) {
   return {pmesh._info, pmesh._base_mesh._faces.num()};
 }
 
-void HB::segment_add_ply(unique_ptr<PlyMesh> ply_mesh) {
+void HB::segment_add_ply(unique_ptr<PlyMesh> ply) {
   GxObject& ob = g_xobs.opened();
-  if (ob._ply) Warning("Object has more than one PLY mesh; keeping the last one");
-  ob._ply = make_unique<PlyState>(std::move(ply_mesh));
+  if (ob._ply_state) Warning("Object has more than one PLY mesh; keeping the last one");
+  ob._ply_state = make_unique<PlyState>(std::move(ply));
   invalidate_dls();
 }
 
@@ -5311,11 +5312,11 @@ bool psc_key_press(char ch) {
 // Find each undirected edge of the faces once, also for boundary edges, non-manifold edges, and faces with
 // inconsistent orientations.  The edges are ordered by their smaller vertex index and then by their larger one.
 void PlyState::compute_edges() {
-  const PlyMesh& ply_mesh = *mesh;
-  const int nv = ply_mesh.points.num();
+  const PlyMesh& ply = *_ply;
+  const int nv = ply.points.num();
   const auto for_face_edges = [&](auto func) {
-    for_int(i, ply_mesh.num_faces()) {
-      const CArrayView<int> face = ply_mesh.face(i);
+    for_int(i, ply.num_faces()) {
+      const CArrayView<int> face = ply.face(i);
       const int n = face.num();
       for_int(j, n) {
         const int v0 = face[j], v1 = face[j + 1 < n ? j + 1 : 0];
@@ -5342,26 +5343,26 @@ void PlyState::compute_edges() {
   });
   Array<int> edge_start(nv + 1, 0);
   for_int(vi, nv) edge_start[vi + 1] = edge_start[vi] + count[vi];
-  edges.init(edge_start[nv]);
+  _edges.init(edge_start[nv]);
   parallel_for({.cycles_per_elem = 70}, range(nv), [&](int vi) {  //
-    for_int(k, count[vi]) edges[edge_start[vi] + k] = V(vi, others[start[vi] + k]);
+    for_int(k, count[vi]) _edges[edge_start[vi] + k] = V(vi, others[start[vi] + k]);
   });
 }
 
 // Find the edges with a single adjacent face (by the PLY vertices of that face).  The vertices are compared as mesh
 // vertices (using wedge_vertex), so that the seams between the wedges of a vertex are not boundaries.
 void PlyState::compute_boundary_edges() {
-  boundary_edges_computed = true;
-  const PlyMesh& ply_mesh = *mesh;
-  const int nmv = ply_mesh.num_mesh_vertices();
-  const auto mesh_vertex = [&](int vi) { return ply_mesh.wedge_vertex.num() ? ply_mesh.wedge_vertex[vi] : vi; };
+  _boundary_edges_computed = true;
+  const PlyMesh& ply = *_ply;
+  const int nmv = ply.num_mesh_vertices();
+  const auto mesh_vertex = [&](int vi) { return ply.wedge_vertex.num() ? ply.wedge_vertex[vi] : vi; };
   struct FaceEdge {
     int other;               // The larger of its two mesh vertices.
     Vec2<int> ply_vertices;  // Its vertices in the face.
   };
   const auto for_face_edges = [&](auto func) {
-    for_int(i, ply_mesh.num_faces()) {
-      const CArrayView<int> face = ply_mesh.face(i);
+    for_int(i, ply.num_faces()) {
+      const CArrayView<int> face = ply.face(i);
       const int n = face.num();
       for_int(j, n) {
         const int v0 = face[j], v1 = face[j + 1 < n ? j + 1 : 0];
@@ -5388,25 +5389,25 @@ void PlyState::compute_boundary_edges() {
     for (int k = start[i]; k < start[i + 1];) {
       int k2 = k + 1;
       while (k2 < start[i + 1] && face_edges[k2].other == face_edges[k].other) k2++;
-      if (k2 - k == 1) boundary_edges.push(face_edges[k].ply_vertices);
+      if (k2 - k == 1) _boundary_edges.push(face_edges[k].ply_vertices);
       k = k2;
     }
   }
 }
 
-PlyState::PlyState(unique_ptr<PlyMesh> mesh_) : mesh(std::move(mesh_)) {
-  all_triangles = true;
-  for_int(i, mesh->num_faces()) all_triangles &= mesh->face(i).num() == 3;
-  for (const PlyMesh::Key& key : mesh->edge_keys)
+PlyState::PlyState(unique_ptr<PlyMesh> ply) : _ply(std::move(ply)) {
+  _all_triangles = true;
+  for_int(i, _ply->num_faces()) _all_triangles &= _ply->face(i).num() == 3;
+  for (const PlyMesh::Key& key : _ply->edge_keys)
     if (key.name == "sharp" && key.dim == 0)
-      for_int(i, mesh->edge_vertices.num()) if (key.values[i]) sharp_edges.push(mesh->edge_vertices[i]);
+      for_int(i, _ply->edge_vertices.num()) if (key.values[i]) _sharp_edges.push(_ply->edge_vertices[i]);
 }
 
 PlyState::~PlyState() {
   if (gl_context_is_current()) {
     USE_GL_EXT(glDeleteBuffers, PFNGLDELETEBUFFERSPROC);
-    if (buffers[0]) glDeleteBuffers(3, buffers.data());
-    if (flat_buffers[0]) glDeleteBuffers(2, flat_buffers.data());
+    if (_buffers[0]) glDeleteBuffers(3, _buffers.data());
+    if (_flat_buffers[0]) glDeleteBuffers(2, _flat_buffers.data());
   }
 }
 
@@ -5416,9 +5417,9 @@ bool PlyState::uses_buffers() const {
   // colors (GL_SMOOTH) and therefore needs the face normal at every corner.
   // Without shading, the faces are drawn as outlines, which must not show the triangulation of a polygon.
   // Face colors (used if there are no vertex colors) are drawn only in immediate mode.
-  const bool faces_ok = !(texture_active && !mesh->corner_uvs.empty()) && (lsmooth || mesh->colors.empty()) &&
-                        (lshading || all_triangles) && (mesh->face_colors.empty() || !mesh->colors.empty());
-  return mesh->num_faces() > 0 && (!draws_faces || faces_ok) && buffer_objects_supported();
+  const bool faces_ok = !(texture_active && !_ply->corner_uvs.empty()) && (lsmooth || _ply->colors.empty()) &&
+                        (lshading || _all_triangles) && (_ply->face_colors.empty() || !_ply->colors.empty());
+  return _ply->num_faces() > 0 && (!draws_faces || faces_ok) && buffer_objects_supported();
 }
 
 // Create (or recreate) the buffer objects from the mesh, its normals if present, and its edges.  The vertices are
@@ -5428,52 +5429,52 @@ void PlyState::create_buffers() {
   USE_GL_EXT(glGenBuffers, PFNGLGENBUFFERSPROC);
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
   USE_GL_EXT(glBufferData, PFNGLBUFFERDATAPROC);
-  const PlyMesh& ply_mesh = *mesh;
-  if (!buffers[0]) glGenBuffers(3, buffers.data());
+  const PlyMesh& ply = *_ply;
+  if (!_buffers[0]) glGenBuffers(3, _buffers.data());
   // The triangles, each polygon becoming a fan (as GL_POLYGON draws a convex polygon).
   Array<int> indices;
-  for_int(i, ply_mesh.num_faces()) {
-    const CArrayView<int> face = ply_mesh.face(i);
+  for_int(i, ply.num_faces()) {
+    const CArrayView<int> face = ply.face(i);
     for (int j = 1; j + 1 < face.num(); j++) indices.push_array(V(face[0], face[j], face[j + 1]));
   }
-  num_triangle_indices = indices.num();
+  _num_triangle_indices = indices.num();
   // Renumber the vertices by first use (then any unused ones).
-  const int nv = ply_mesh.points.num();
-  new_index.init(nv, -1);
+  const int nv = ply.points.num();
+  _new_index.init(nv, -1);
   Array<int> old_index;
   old_index.reserve(nv);
   for (int& vi : indices) {
-    if (new_index[vi] < 0) new_index[vi] = old_index.add(1), old_index.last() = vi;
-    vi = new_index[vi];
+    if (_new_index[vi] < 0) _new_index[vi] = old_index.add(1), old_index.last() = vi;
+    vi = _new_index[vi];
   }
   for_int(vi, nv) {
-    if (new_index[vi] < 0) new_index[vi] = old_index.add(1), old_index.last() = vi;
+    if (_new_index[vi] < 0) _new_index[vi] = old_index.add(1), old_index.last() = vi;
   }
   // The interleaved vertex attributes: position, then any normal, color, and uv.
-  stride = int(sizeof(Point));
+  _stride = int(sizeof(Point));
   const auto allocate = [&](bool present, int size, int& offset) {
-    offset = present ? stride : -1;
-    if (present) stride += size;
+    offset = present ? _stride : -1;
+    if (present) _stride += size;
   };
-  allocate(ply_mesh.normals.num() > 0, int(sizeof(Vector)), offset_normals);
-  allocate(ply_mesh.colors.num() > 0, int(sizeof(Pixel)), offset_colors);
-  allocate(ply_mesh.uvs.num() > 0, int(sizeof(Uv)), offset_uvs);
-  Array<uint8_t> vertices(nv * stride);
+  allocate(ply.normals.num() > 0, int(sizeof(Vector)), _offset_normals);
+  allocate(ply.colors.num() > 0, int(sizeof(Pixel)), _offset_colors);
+  allocate(ply.uvs.num() > 0, int(sizeof(Uv)), _offset_uvs);
+  Array<uint8_t> vertices(nv * _stride);
   for_int(i, nv) {
     const int vi = old_index[i];
-    uint8_t* const p = vertices.data() + int64_t{i} * stride;
-    std::memcpy(p, ply_mesh.points[vi].data(), sizeof(Point));
-    if (offset_normals >= 0) std::memcpy(p + offset_normals, ply_mesh.normals[vi].data(), sizeof(Vector));
-    if (offset_colors >= 0) std::memcpy(p + offset_colors, ply_mesh.colors[vi].data(), sizeof(Pixel));
-    if (offset_uvs >= 0) std::memcpy(p + offset_uvs, ply_mesh.uvs[vi].data(), sizeof(Uv));
+    uint8_t* const p = vertices.data() + int64_t{i} * _stride;
+    std::memcpy(p, ply.points[vi].data(), sizeof(Point));
+    if (_offset_normals >= 0) std::memcpy(p + _offset_normals, ply.normals[vi].data(), sizeof(Vector));
+    if (_offset_colors >= 0) std::memcpy(p + _offset_colors, ply.colors[vi].data(), sizeof(Pixel));
+    if (_offset_uvs >= 0) std::memcpy(p + _offset_uvs, ply.uvs[vi].data(), sizeof(Uv));
   }
-  glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
+  glBindBuffer(GL_ARRAY_BUFFER, _buffers[0]);
   glBufferData(GL_ARRAY_BUFFER, vertices.num(), vertices.data(), GL_STATIC_DRAW);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffers[1]);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.num() * int64_t{sizeof(int)}, indices.data(), GL_STATIC_DRAW);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
-  edge_buffer_filled = false;  // Filled when the edges are first drawn.
+  _edge_buffer_filled = false;  // Filled when the edges are first drawn.
   assertw(!gl_report_errors());
 }
 
@@ -5482,13 +5483,13 @@ void PlyState::create_flat_buffers() {
   USE_GL_EXT(glGenBuffers, PFNGLGENBUFFERSPROC);
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
   USE_GL_EXT(glBufferData, PFNGLBUFFERDATAPROC);
-  const PlyMesh& ply_mesh = *mesh;
-  const CArrayView<Point> ply_vpos = ply_mesh.points;
-  glGenBuffers(2, flat_buffers.data());
+  const PlyMesh& ply = *_ply;
+  const CArrayView<Point> ply_vpos = ply.points;
+  glGenBuffers(2, _flat_buffers.data());
   Array<Vec3<int>> triangles;
   Array<Vector> triangle_normals;
-  for_int(i, ply_mesh.num_faces()) {
-    const CArrayView<int> face = ply_mesh.face(i);
+  for_int(i, ply.num_faces()) {
+    const CArrayView<int> face = ply.face(i);
     // The same face normal as in draw_faces_immediate().
     const Vector normal = ok_normalized(cross(ply_vpos[face[0]], ply_vpos[face[1]], ply_vpos[face[2]]));
     for (int j = 1; j + 1 < face.num(); j++) {  // Each polygon becomes a fan (as GL_POLYGON draws a convex polygon).
@@ -5496,11 +5497,11 @@ void PlyState::create_flat_buffers() {
       triangle_normals.push(normal);
     }
   }
-  num_triangle_indices = triangles.num() * 3;
-  flat_stride =
-      fill_flat_vertex_buffer(flat_buffers[0], triangles, triangle_normals, ply_vpos, ply_mesh.uvs, GL_STATIC_DRAW);
-  flat_offset_uvs = ply_mesh.uvs.num() > 0 ? int(sizeof(Point) + sizeof(Vector)) : -1;
-  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, flat_buffers[1]);
+  _num_triangle_indices = triangles.num() * 3;
+  _flat_stride =
+      fill_flat_vertex_buffer(_flat_buffers[0], triangles, triangle_normals, ply_vpos, ply.uvs, GL_STATIC_DRAW);
+  _flat_offset_uvs = ply.uvs.num() > 0 ? int(sizeof(Point) + sizeof(Vector)) : -1;
+  glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _flat_buffers[1]);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, triangles.num() * int64_t{sizeof(Vec3<int>)}, triangles.data(),
                GL_STATIC_DRAW);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -5512,40 +5513,40 @@ void PlyState::create_flat_buffers() {
 void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
   const bool flat = faces && !lsmooth;
-  const int vertex_stride = flat ? flat_stride : stride;
-  glBindBuffer(GL_ARRAY_BUFFER, flat ? flat_buffers[0] : buffers[0]);
+  const int vertex_stride = flat ? _flat_stride : _stride;
+  glBindBuffer(GL_ARRAY_BUFFER, flat ? _flat_buffers[0] : _buffers[0]);
   glEnableClientState(GL_VERTEX_ARRAY);
   glVertexPointer(3, GL_FLOAT, vertex_stride, buffer_offset(0));
   if (faces) {
     glEnableClientState(GL_NORMAL_ARRAY);
-    glNormalPointer(GL_FLOAT, vertex_stride, buffer_offset(flat ? sizeof(Point) : size_t(offset_normals)));
+    glNormalPointer(GL_FLOAT, vertex_stride, buffer_offset(flat ? sizeof(Point) : size_t(_offset_normals)));
     if (has_rgb) {
       assertx(!flat);
       glEnableClientState(GL_COLOR_ARRAY);
-      glColorPointer(4, GL_UNSIGNED_BYTE, stride, buffer_offset(size_t(offset_colors)));
+      glColorPointer(4, GL_UNSIGNED_BYTE, _stride, buffer_offset(size_t(_offset_colors)));
     }
-    const int uvs_offset = flat ? flat_offset_uvs : offset_uvs;
+    const int uvs_offset = flat ? _flat_offset_uvs : _offset_uvs;
     if (texture_active && uvs_offset >= 0) {
       glEnableClientState(GL_TEXTURE_COORD_ARRAY);
       glTexCoordPointer(2, GL_FLOAT, vertex_stride, buffer_offset(size_t(uvs_offset)));
     }
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, flat ? flat_buffers[1] : buffers[1]);
-    glDrawElements(GL_TRIANGLES, num_triangle_indices, GL_UNSIGNED_INT, nullptr);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, flat ? _flat_buffers[1] : _buffers[1]);
+    glDrawElements(GL_TRIANGLES, _num_triangle_indices, GL_UNSIGNED_INT, nullptr);
     glDisableClientState(GL_NORMAL_ARRAY);
     glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
   } else {
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[2]);
-    if (!edge_buffer_filled) {
-      edge_buffer_filled = true;
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffers[2]);
+    if (!_edge_buffer_filled) {
+      _edge_buffer_filled = true;
       USE_GL_EXT(glBufferData, PFNGLBUFFERDATAPROC);
-      if (edges.empty()) compute_edges();
-      Array<Vec2<int>> new_edges(edges.num());
-      for_int(k, edges.num()) new_edges[k] = V(new_index[edges[k][0]], new_index[edges[k][1]]);
+      if (_edges.empty()) compute_edges();
+      Array<Vec2<int>> new_edges(_edges.num());
+      for_int(k, _edges.num()) new_edges[k] = V(_new_index[_edges[k][0]], _new_index[_edges[k][1]]);
       glBufferData(GL_ELEMENT_ARRAY_BUFFER, new_edges.num() * int64_t{sizeof(Vec2<int>)}, new_edges.data(),
                    GL_STATIC_DRAW);
     }
-    glDrawElements(GL_LINES, edges.num() * 2, GL_UNSIGNED_INT, nullptr);
+    glDrawElements(GL_LINES, _edges.num() * 2, GL_UNSIGNED_INT, nullptr);
   }
   glDisableClientState(GL_VERTEX_ARRAY);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -5553,34 +5554,34 @@ void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
 }
 
 void PlyState::draw_edges_immediate() {
-  if (mesh->num_faces() && edges.empty()) compute_edges();
-  const CArrayView<Point> ply_vpos = mesh->points;
+  if (_ply->num_faces() && _edges.empty()) compute_edges();
+  const CArrayView<Point> ply_vpos = _ply->points;
   // Restart the primitive periodically: a single long one is slow to compile and draw in a display list.
   glBegin(GL_LINES);
-  for_int(k, edges.num()) {
+  for_int(k, _edges.num()) {
     if ((k & 0xFF) == 0 && k) {
       glEnd();
       glBegin(GL_LINES);
     }
-    glVertex3fv(ply_vpos[edges[k][0]].data());
-    glVertex3fv(ply_vpos[edges[k][1]].data());
+    glVertex3fv(ply_vpos[_edges[k][0]].data());
+    glVertex3fv(ply_vpos[_edges[k][1]].data());
   }
   glEnd();
 }
 
 void PlyState::draw_faces_immediate() const {
-  const PlyMesh& ply_mesh = *mesh;
-  const CArrayView<Point> ply_vpos = ply_mesh.points;
-  const CArrayView<Vector> ply_vnor = ply_mesh.normals;
-  const CArrayView<Pixel> ply_vrgb = ply_mesh.colors;
-  const CArrayView<Uv> ply_vuv = ply_mesh.uvs;
-  const CArrayView<Uv> ply_fuv = ply_mesh.corner_uvs;
-  const bool use_face_rgb = ply_vrgb.empty() && ply_mesh.face_colors.num();  // Face colors if no vertex colors.
-  const int nf = ply_mesh.num_faces();
+  const PlyMesh& ply = *_ply;
+  const CArrayView<Point> ply_vpos = ply.points;
+  const CArrayView<Vector> ply_vnor = ply.normals;
+  const CArrayView<Pixel> ply_vrgb = ply.colors;
+  const CArrayView<Uv> ply_vuv = ply.uvs;
+  const CArrayView<Uv> ply_fuv = ply.corner_uvs;
+  const bool use_face_rgb = ply_vrgb.empty() && ply.face_colors.num();  // Face colors if no vertex colors.
+  const int nf = ply.num_faces();
   const int buffer_ntriangles = g_is_ati ? std::numeric_limits<int>::max() : 32;
   int ntriangles = 0;
   for_int(i, nf) {
-    const CArrayView<int> indices = ply_mesh.face(i);
+    const CArrayView<int> indices = ply.face(i);
     if (indices.num() == 3) {
       if (ntriangles == buffer_ntriangles) {
         glEnd();
@@ -5599,12 +5600,12 @@ void PlyState::draw_faces_immediate() const {
       Vector fnormal = ok_normalized(cross(ply_vpos[indices[0]], ply_vpos[indices[1]], ply_vpos[indices[2]]));
       glNormal3fv(fnormal.data());
     }
-    if (use_face_rgb) glColor4ubv(ply_mesh.face_colors[i].data());
+    if (use_face_rgb) glColor4ubv(ply.face_colors[i].data());
     for_int(j, indices.num()) {
       const int vi = indices[j];
       if (texture_active) {
         if (ply_fuv.num())
-          glTexCoord2fv(ply_fuv[ply_mesh.face_start[i] + j].data());
+          glTexCoord2fv(ply_fuv[ply.face_start[i] + j].data());
         else if (ply_vuv.num())
           glTexCoord2fv(ply_vuv[vi].data());
       }
@@ -5629,25 +5630,25 @@ void PlyState::draw_faces_immediate() const {
 }
 
 void PlyState::draw() {
-  PlyMesh& ply_mesh = *mesh;
-  const CArrayView<Point> ply_vpos = ply_mesh.points;
-  Array<Vector>& ply_vnor = ply_mesh.normals;
-  const CArrayView<Pixel> ply_vrgb = ply_mesh.colors;
-  const int nf = ply_mesh.num_faces();
+  PlyMesh& ply = *_ply;
+  const CArrayView<Point> ply_vpos = ply.points;
+  Array<Vector>& ply_vnor = ply.normals;
+  const CArrayView<Pixel> ply_vrgb = ply.colors;
+  const int nf = ply.num_faces();
   if (lsmooth && ply_vnor.empty() && nf) {
     ply_vnor.init(ply_vpos.num(), Vector{});
     // Weight the normal of each face by its angle at the vertex, as Vnors does (EType::angle) for a .m mesh.
     // The weighted normal of each corner is independent, so compute these in parallel, and then sum them into
     // the vertices in the order of the corners.
-    Array<Vector> corner_normals(ply_mesh.face_vertices.num());
+    Array<Vector> corner_normals(ply.face_vertices.num());
     parallel_for({.cycles_per_elem = 600}, range(nf), [&](int i) {
-      const CArrayView<int> face = ply_mesh.face(i);
+      const CArrayView<int> face = ply.face(i);
       const int n = face.num();
       Polygon poly;
       for (const int vi : face) poly.push(ply_vpos[vi]);
       const Vector face_normal = poly.get_normal();
       for_int(j, n) {
-        Vector& corner_normal = corner_normals[ply_mesh.face_start[i] + j];
+        Vector& corner_normal = corner_normals[ply.face_start[i] + j];
         if (is_zero(face_normal)) {  // A degenerate face contributes nothing, as in Vnors.
           corner_normal = Vector{};
           continue;
@@ -5658,16 +5659,16 @@ void PlyState::draw() {
         corner_normal = face_normal * angle;
       }
     });
-    for_int(k, corner_normals.num()) ply_vnor[ply_mesh.face_vertices[k]] += corner_normals[k];
+    for_int(k, corner_normals.num()) ply_vnor[ply.face_vertices[k]] += corner_normals[k];
     for (Vector& vnor : ply_vnor) assertw(vnor.normalize());
   }
   const bool use_buffers = uses_buffers();
   const bool draws_faces = !ledges || lshading;
   // (Recreate the buffers if the normals were computed since.)
   if (use_buffers && ((draws_faces && lsmooth) || ledges) &&
-      (!buffers[0] || (offset_normals < 0 && !ply_vnor.empty())))
+      (!_buffers[0] || (_offset_normals < 0 && !ply_vnor.empty())))
     create_buffers();
-  if (use_buffers && draws_faces && !lsmooth && !flat_buffers[0]) create_flat_buffers();
+  if (use_buffers && draws_faces && !lsmooth && !_flat_buffers[0]) create_flat_buffers();
   if (texture_active) {
     glDisable(GL_TEXTURE_GEN_S);
     glDisable(GL_TEXTURE_GEN_T);
@@ -5708,7 +5709,7 @@ void PlyState::draw() {
       draw_edges_immediate();
     // Draw the boundary and sharp edges again, as GMesh meshes show them; their depths equal those of the edges just
     // drawn.
-    if (!boundary_edges_computed) compute_boundary_edges();
+    if (!_boundary_edges_computed) compute_boundary_edges();
     const auto draw_again = [&](CArrayView<Vec2<int>> some_edges, int thickness, const Pixel& color) {
       if (some_edges.empty() || !thickness) return;
       GLint depth_func;
@@ -5718,12 +5719,12 @@ void PlyState::draw() {
       update_cur_color(color);
       glBegin(GL_LINES);
       for (const Vec2<int>& edge : some_edges)
-        for (const int vi : edge) glVertex3fv(mesh->points[vi].data());
+        for (const int vi : edge) glVertex3fv(_ply->points[vi].data());
       glEnd();
       glDepthFunc(depth_func);
     };
-    draw_again(boundary_edges, thickboundary, pix_bndedgecolor);
-    draw_again(sharp_edges, thicksharp, pix_sharpedgecolor);
+    draw_again(_boundary_edges, thickboundary, pix_bndedgecolor);
+    draw_again(_sharp_edges, thicksharp, pix_sharpedgecolor);
     set_thickness(thicka3d);
   }
 }

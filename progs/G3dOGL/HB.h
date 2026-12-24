@@ -80,7 +80,7 @@ void segment_add_pmesh(unique_ptr<PMesh> pmesh);  // A progressive mesh, shown a
 // A progressive mesh file, whose vsplits may be read lazily (as its level of detail increases); returns its header
 //  and the number of faces of its base mesh.
 std::pair<PMeshInfo, int> segment_add_pmesh_file(unique_ptr<RFile> file);
-void segment_add_ply(unique_ptr<PlyMesh> ply_mesh);  // A polygon mesh or point set read from a PLY file.
+void segment_add_ply(unique_ptr<PlyMesh> ply);  // A polygon mesh or point set read from a PLY file.
 void close_segment();
 void segment_attach_mesh(int segn, GMesh* mesh);
 void make_segment_link(int oldsegn, int newsegn);

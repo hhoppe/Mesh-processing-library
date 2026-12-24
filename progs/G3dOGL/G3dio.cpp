@@ -177,20 +177,19 @@ void read_pmesh_file_lazily() {
 // Read a PLY mesh (through its last element) into the current object.
 void read_ply_mesh(RBuffer& buf) {
   open_if_closed();
-  auto ply_mesh = make_unique<PlyMesh>();
+  auto ply = make_unique<PlyMesh>();
   {
     RBufferStreambuf streambuf(buf);
     std::istream is(&streambuf);
-    *ply_mesh = read_ply(is);
+    *ply = read_ply(is);
   }
-  if (ply_mesh->points.empty()) Warning("ply: no vertices");  // (Without faces, it is shown as a point set.)
-  assertx(!(ply_mesh->uvs.num() && ply_mesh->corner_uvs.num()));
-  for (const Point& p : ply_mesh->points) g_obs[robn].enter_point(p);
-  ply_faces = ply_mesh->num_faces();
-  ply_points = ply_mesh->points.num();
-  if (!terse)
-    showf("G3d: (%d) File:%s  ply v=%d f=%d\n", robn, filename.c_str(), ply_mesh->points.num(), ply_mesh->num_faces());
-  HB::segment_add_ply(std::move(ply_mesh));
+  if (ply->points.empty()) Warning("ply: no vertices");  // (Without faces, it is shown as a point set.)
+  assertx(!(ply->uvs.num() && ply->corner_uvs.num()));
+  for (const Point& p : ply->points) g_obs[robn].enter_point(p);
+  ply_faces = ply->num_faces();
+  ply_points = ply->points.num();
+  if (!terse) showf("G3d: (%d) File:%s  ply v=%d f=%d\n", robn, filename.c_str(), ply->points.num(), ply->num_faces());
+  HB::segment_add_ply(std::move(ply));
 }
 
 bool try_g3d_command(const string& pstr) {

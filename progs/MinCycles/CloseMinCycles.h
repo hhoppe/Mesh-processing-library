@@ -22,7 +22,7 @@ class CloseMinCycles {
     bool mark_faces_filled{true};  // Set "filled" and "handle"/"tunnel" on the new faces.
     int mark_min_num_edges{0};     // Mark "sharp" and "filled" only if cycle has a minimum number of edges.
     float frac_offset = 0.f;       // If nonzero, interpenetrate the closed cycles by a fraction of the object bbox.
-    bool fairtriangulate{true};    // Close each cycle with fair_triangulate_face() rather than a fan of triangles.
+    bool fair_triangulate{true};   // Close each cycle with fair_triangulate_face() rather than a fan of triangles.
   };
 
   CloseMinCycles(GMesh& mesh, Options options);

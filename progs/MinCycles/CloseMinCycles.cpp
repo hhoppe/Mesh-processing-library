@@ -106,7 +106,7 @@ void CloseMinCycles::flood_reinitialize(Vertex vseed) {
 // Given a cycle of edges described by a loop of vertices vertex_loop, close the associated topological handle by
 //  (1) duplicating each vertex along the cycle, and
 //  (2) closing each of the resulting two boundaries with a triangulated face (a fair triangulation if
-//      _options.fairtriangulate, else a fan of triangles).
+//      _options.fair_triangulate, else a fan of triangles).
 // Returns the cycle of new corresponding vertices (which is in reverse order from vertex_loop).
 Array<Vertex> CloseMinCycles::close_cycle(const CArrayView<Vertex> vertex_loop) {
   assertx(vertex_loop.num() >= 3);
@@ -136,7 +136,7 @@ Array<Vertex> CloseMinCycles::close_cycle(const CArrayView<Vertex> vertex_loop) 
     // On corners and faces, all sacs, strings, and flags are preserved.
   }
   // Next, close each of the two boundaries with a new face, which is triangulated: by fair_triangulate_face() if
-  // _options.fairtriangulate, or else (or if that fails) by a fan of triangles around a new center vertex.
+  // _options.fair_triangulate, or else (or if that fails) by a fan of triangles around a new center vertex.
   reverse(new_vertices);  // Topologically, we must close the ring of new vertices in the opposite direction.
   Vec2<float> sum_dih = twice(0.f);  // Sum of edge dihedral angles after closure, to estimate handle vs. tunnel.
   Vec2<Array<Face>> cap_faces;       // The new faces closing each boundary.
@@ -152,7 +152,7 @@ Array<Vertex> CloseMinCycles::close_cycle(const CArrayView<Vertex> vertex_loop) 
     }
     Array<Vertex> inner_vertices;
     FairTriangulateResult fair_result;
-    if (_options.fairtriangulate) {
+    if (_options.fair_triangulate) {
       fair_result = fair_triangulate_face(_mesh, fn);
       if (!fair_result.success) Warning("CloseMinCycles: fair_triangulate_face() failed, so using a fan");
     }

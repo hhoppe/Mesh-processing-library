@@ -1,9 +1,9 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#ifndef MESH_PROCESSING_LIBHH_PLYOP_H_
-#define MESH_PROCESSING_LIBHH_PLYOP_H_
+#ifndef MESH_PROCESSING_LIBHH_PLYMESHOP_H_
+#define MESH_PROCESSING_LIBHH_PLYMESHOP_H_
 
 #include "libHh/Array.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 
 // Adjacency of a PlyMesh, and conversion to the form that GMesh::to_ply() would produce, for programs that modify a
 // PlyMesh directly rather than through a GMesh.  As in PlyMesh, a "wedge" is a PLY vertex, a "vertex" is a mesh
@@ -99,4 +99,4 @@ void canonicalize(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency 
 
 }  // namespace hh
 
-#endif  // MESH_PROCESSING_LIBHH_PLYOP_H_
+#endif  // MESH_PROCESSING_LIBHH_PLYMESHOP_H_

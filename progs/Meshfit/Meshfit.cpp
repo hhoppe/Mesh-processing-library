@@ -19,7 +19,7 @@
 #include "libHh/MeshSearch.h"
 #include "libHh/NonlinearOptimization.h"
 #include "libHh/Parallel.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/PointSpatial.h"
 #include "libHh/PointsInput.h"
 #include "libHh/Polygon.h"

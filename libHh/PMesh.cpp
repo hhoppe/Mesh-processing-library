@@ -6,7 +6,7 @@
 #include "libHh/GMesh.h"     // in extract_gmesh()
 #include "libHh/LineWriter.h"
 #include "libHh/Parallel.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/RangeOp.h"  // fill()
 #include "libHh/Set.h"
 #include "libHh/Vector4.h"

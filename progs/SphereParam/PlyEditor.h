@@ -3,7 +3,7 @@
 #define MESH_PROCESSING_PROGS_SPHEREPARAM_PLYEDITOR_H_
 
 #include "libHh/Array.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 
 namespace hh {
 
@@ -11,8 +11,8 @@ namespace hh {
 // and faster to read and write than a GMesh.
 //
 // PlyEditor owns its mesh, and updates the adjacency with each split or collapse.  In contrast, PlyAdjacency (in
-// libHh/PlyOp.h) is a read-only snapshot of any mesh, which a change of the faces invalidates; PlyEditor uses it once,
-// to initialize its own adjacency.
+// libHh/PlyMeshOp.h) is a read-only snapshot of any mesh, which a change of the faces invalidates; PlyEditor uses it
+// once, to initialize its own adjacency.
 //
 // The mesh must be manifold and have only triangles.  It may have boundaries, but not at the edges that are split or
 // collapsed.
@@ -24,7 +24,7 @@ class PlyEditor : noncopyable {
  public:
   explicit PlyEditor(PlyMesh ply);  // Die if the mesh is not a manifold triangle mesh.
   // Remove the marked elements (and the attributes of the edges that no longer exist), and return the mesh.  Its
-  // wedges are not yet regrouped; see canonicalize() in PlyOp.h.
+  // wedges are not yet regrouped; see canonicalize() in PlyMeshOp.h.
   [[nodiscard]] PlyMesh finish();
 
   // The numbers of vertices and faces include the removed ones.

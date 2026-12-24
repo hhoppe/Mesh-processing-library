@@ -45,8 +45,8 @@ class GMesh : public Mesh {
   GMesh(GMesh&& m) noexcept { swap(*this, m); }
   ~GMesh() override = default;
   GMesh& operator=(GMesh&& m) noexcept { return clear(), swap(*this, m), *this; }
-  // Return the mesh of a PLY file (see Ply.h), without echoing its header comments.  Each mesh vertex (identified by
-  // the trailing element "wedge_vertex" if present) gets the attributes of its PLY vertices (wedges) as in
+  // Return the mesh of a PLY file (see PlyMesh.h), without echoing its header comments.  Each mesh vertex (identified
+  // by the trailing element "wedge_vertex" if present) gets the attributes of its PLY vertices (wedges) as in
   // WMesh::extract_gmesh(): in its vertex string if it has a single wedge, else in the strings of its corners, except
   // that the keys with the same value on all its wedges stay in its vertex string.  These attributes are the normal,
   // the 8-bit color (as rgb), the uv, the per-wedge keys of the elements "wedge_<key>", and the wedge id (wid, only

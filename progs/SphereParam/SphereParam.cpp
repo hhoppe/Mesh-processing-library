@@ -8,8 +8,8 @@
 #include "libHh/GeomOp.h"
 #include "libHh/MeshSearch.h"
 #include "libHh/PMesh.h"
-#include "libHh/Ply.h"
-#include "libHh/PlyOp.h"
+#include "libHh/PlyMesh.h"
+#include "libHh/PlyMeshOp.h"
 #include "libHh/Set.h"
 #include "libHh/Timer.h"
 using namespace hh;

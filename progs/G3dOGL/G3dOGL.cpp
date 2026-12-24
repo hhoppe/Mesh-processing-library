@@ -17,7 +17,7 @@
 #include "libHh/MeshOp.h"  // Vnors
 #include "libHh/PMesh.h"
 #include "libHh/Parallel.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/Polygon.h"
 #include "libHh/RangeOp.h"  // sort()
 #include "libHh/SrMesh.h"   // DEF_SR

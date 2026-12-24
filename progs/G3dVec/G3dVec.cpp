@@ -11,7 +11,7 @@
 #include "libHh/MathOp.h"  // floor(Vec<>)
 #include "libHh/PMesh.h"
 #include "libHh/Plot.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/Polygon.h"
 #include "libHh/Set.h"
 #include "progs/G3dOGL/HB.h"

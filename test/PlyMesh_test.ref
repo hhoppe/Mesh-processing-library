@@ -5,7 +5,7 @@ corner_uvs binary=1 same=1
 corner_uvs binary=0 same=1
 ply
 format ascii 1.0
-comment Created by Ply_test
+comment Created by PlyMesh_test
 comment
 comment material 0 matid=0
 comment material 1 matid=1 rgb=(0.5 0.25 0.125)

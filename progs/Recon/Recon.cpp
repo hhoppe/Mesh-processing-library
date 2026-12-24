@@ -34,7 +34,7 @@
 #include "libHh/MeshOp.h"
 #include "libHh/Mk3d.h"
 #include "libHh/Mklib.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/PointSpatial.h"
 #include "libHh/PointsInput.h"
 #include "libHh/Polygon.h"

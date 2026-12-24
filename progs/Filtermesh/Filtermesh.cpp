@@ -27,7 +27,7 @@
 #include "libHh/MathOp.h"
 #include "libHh/MeshOp.h"  // Vnors, ...
 #include "libHh/MeshSearch.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/PointSpatial.h"
 #include "libHh/Polygon.h"
 #include "libHh/Principal.h"  // principal_components()

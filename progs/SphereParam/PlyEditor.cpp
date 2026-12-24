@@ -3,7 +3,7 @@
 
 #include <cstring>  // std::memcmp(), std::memcpy()
 
-#include "libHh/PlyOp.h"
+#include "libHh/PlyMeshOp.h"
 
 namespace hh {
 

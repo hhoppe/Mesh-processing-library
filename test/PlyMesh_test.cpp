@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 
 #include <cmath>    // std::isnan()
 #include <sstream>  // std::istringstream, std::ostringstream
@@ -77,7 +77,7 @@ void test_round_trip() {
   ply.materials = {"matid=0", "matid=1 rgb=(0.5 0.25 0.125)", ""};
   ply.wedge_keys.push(PlyMesh::Key{"Ouv", 2, {0.f, 0.f, 0.5f, 0.125f, NAN, NAN, 1.f, 1.f, 0.25f, 0.75f}});
   ply.wedge_keys.push(PlyMesh::Key{"global", 0, {1.f, 0.f, 0.f, 1.f, 0.f}});
-  ply.comments = {"Created by Ply_test", ""};
+  ply.comments = {"Created by PlyMesh_test", ""};
   show_summary(ply);
   for (const bool binary : {true, false}) {
     const PlyMesh ply2 = round_trip(ply, binary);

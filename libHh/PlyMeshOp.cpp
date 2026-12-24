@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#include "libHh/PlyOp.h"
+#include "libHh/PlyMeshOp.h"
 
 #include <algorithm>  // std::stable_sort()
 

@@ -4,7 +4,7 @@
 #include <cstring>  // memcpy()
 
 #include "libHh/Args.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 using namespace hh;
 
 // Run with:

@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 
 #include <bit>       // bit_cast(), byteswap(), endian
 #include <charconv>  // to_chars()
@@ -499,7 +499,7 @@ int checked_index(double value, int bound, const char* what) {
 }
 
 // If the element is a "wedge_<key>", "edge_<key>", or "face_<key>" element in one of the two recognized forms (see
-// Ply.h), returns the number of components of its values (0 for a flag), else -1.
+// PlyMesh.h), returns the number of components of its values (0 for a flag), else -1.
 [[nodiscard]] int key_dim(const PlyElement& element) {
   const auto& properties = element.properties;
   if (properties.num() == 1 && properties[0].name == "flag" && !properties[0].is_list &&

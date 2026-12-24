@@ -7,7 +7,7 @@
 #include "libHh/GMesh.h"
 #include "libHh/MeshOp.h"
 #include "libHh/PMesh.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/Polygon.h"
 #include "libHh/StringOp.h"
 #include "progs/G3dOGL/G3d.h"

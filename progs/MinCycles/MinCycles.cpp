@@ -2,7 +2,7 @@
 #include "libHh/Args.h"
 #include "libHh/FileIO.h"
 #include "libHh/MeshOp.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/Timer.h"
 #include "progs/MinCycles/CloseMinCycles.h"
 using namespace hh;

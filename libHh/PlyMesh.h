@@ -1,6 +1,6 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#ifndef MESH_PROCESSING_LIBHH_PLY_H_
-#define MESH_PROCESSING_LIBHH_PLY_H_
+#ifndef MESH_PROCESSING_LIBHH_PLYMESH_H_
+#define MESH_PROCESSING_LIBHH_PLYMESH_H_
 
 #include "libHh/Array.h"
 #include "libHh/Geometry.h"
@@ -161,4 +161,4 @@ void write_ply(std::ostream& os, const PlyMesh& ply);
 
 }  // namespace hh
 
-#endif  // MESH_PROCESSING_LIBHH_PLY_H_
+#endif  // MESH_PROCESSING_LIBHH_PLYMESH_H_

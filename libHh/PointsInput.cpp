@@ -2,7 +2,7 @@
 #include "libHh/PointsInput.h"
 
 #include "libHh/A3dStream.h"
-#include "libHh/Ply.h"
+#include "libHh/PlyMesh.h"
 
 namespace hh {
 

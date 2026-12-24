@@ -9,8 +9,8 @@
 #include "libHh/GeomOp.h"  // inscribed_radius()
 #include "libHh/HashPoint.h"
 #include "libHh/Homogeneous.h"
-#include "libHh/Ply.h"
-#include "libHh/PlyOp.h"
+#include "libHh/PlyMesh.h"
+#include "libHh/PlyMeshOp.h"
 #include "libHh/Polygon.h"
 #include "libHh/Set.h"
 #include "libHh/Stat.h"

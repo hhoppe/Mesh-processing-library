@@ -78,7 +78,7 @@ int PlyEditor::add_interpolated_wedge(int w1, int w2, float frac1, int v) {
         value = interp(key.values[w1 * key.dim + c], key.values[w2 * key.dim + c], frac1);
         sum2 += square(value);
       } else {
-        value = key.dim ? std::numeric_limits<float>::quiet_NaN() : 0.f;  // An absent value.
+        value = key.dim ? NAN : 0.f;  // An absent value.
       }
     }
     if (interpolate && key.name == "normal") for_int(c, key.dim) key.values[w * key.dim + c] /= sqrt(assertx(sum2));

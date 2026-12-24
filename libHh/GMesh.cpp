@@ -546,7 +546,7 @@ class KeyTable {
       info.offset = _record_size;
       _record_size += max(info.dim, 1);
     }
-    _empty_record.init(_record_size, std::numeric_limits<float>::quiet_NaN());
+    _empty_record.init(_record_size, NAN);
     for (const string& key : record_keys)
       if (_infos.get(key).dim == 0) _empty_record[_infos.get(key).offset] = 0.f;
     return record_keys;

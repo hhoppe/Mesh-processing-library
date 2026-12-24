@@ -75,8 +75,7 @@ void test_round_trip() {
   ply.vertex_ids = {1, 3, 4, 7};
   ply.face_ids = {2, 5, 9};
   ply.materials = {"matid=0", "matid=1 rgb=(0.5 0.25 0.125)", ""};
-  const float nan = std::numeric_limits<float>::quiet_NaN();
-  ply.wedge_keys.push(PlyMesh::Key{"Ouv", 2, {0.f, 0.f, 0.5f, 0.125f, nan, nan, 1.f, 1.f, 0.25f, 0.75f}});
+  ply.wedge_keys.push(PlyMesh::Key{"Ouv", 2, {0.f, 0.f, 0.5f, 0.125f, NAN, NAN, 1.f, 1.f, 0.25f, 0.75f}});
   ply.wedge_keys.push(PlyMesh::Key{"global", 0, {1.f, 0.f, 0.f, 1.f, 0.f}});
   ply.comments = {"Created by Ply_test", ""};
   show_summary(ply);
@@ -204,10 +203,9 @@ void test_edge_face_keys() {
   ply.face_vertices = {0, 1, 2, 0, 2, 3};
   ply.face_start = {0, 3, 6};
   ply.edge_vertices = {V(0, 2), V(1, 2)};
-  const float nan = std::numeric_limits<float>::quiet_NaN();
   ply.edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 0.f}});
-  ply.edge_keys.push(PlyMesh::Key{"filletr", 2, {nan, nan, 0.5f, 0.25f}});
-  ply.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
+  ply.edge_keys.push(PlyMesh::Key{"filletr", 2, {NAN, NAN, 0.5f, 0.25f}});
+  ply.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, NAN}});
   ply.face_colors = {Pixel(255, 0, 0), Pixel(1, 2, 3)};
   ply.face_matids = Array<int>{0, 1};
   ply.materials = {"matid=0", "matid=1 mat=\"x y\""};
@@ -385,15 +383,14 @@ void show_attributes(const PlyMesh& ply, EElement element) {
 
 // Returns two triangles over 4 wedges, with two listed edges.
 PlyMesh create_mesh_with_attributes() {
-  const float nan = std::numeric_limits<float>::quiet_NaN();
   PlyMesh ply;
   ply.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
   ply.normals = {Vector(0.f, 0.f, 1.f), Vector(0.f, 1.f, 0.f), Vector(1.f, 0.f, 0.f), Vector(0.f, 0.f, -1.f)};
   ply.colors = {Pixel(255, 0, 128), Pixel(1, 2, 3), Pixel(0, 0, 0), Pixel(255, 255, 255)};
   ply.uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(1.f, 1.f), Uv(0.f, 1.f)};
-  ply.wedge_keys.push(PlyMesh::Key{"sph", 2, {1.f, 0.f, nan, nan, nan, 0.5f, 0.25f, 0.125f}});
+  ply.wedge_keys.push(PlyMesh::Key{"sph", 2, {1.f, 0.f, NAN, NAN, NAN, 0.5f, 0.25f, 0.125f}});
   ply.wedge_keys.push(PlyMesh::Key{"cusp", 0, {0.f, 1.f, 0.f, 0.f}});
-  ply.wedge_keys.push(PlyMesh::Key{"nowhere", 1, {nan, nan, nan, nan}});
+  ply.wedge_keys.push(PlyMesh::Key{"nowhere", 1, {NAN, NAN, NAN, NAN}});
   ply.face_vertices = {0, 1, 2, 0, 2, 3};
   ply.face_start = {0, 3, 6};
   ply.face_matids = Array<int>{0, 1};
@@ -404,7 +401,6 @@ PlyMesh create_mesh_with_attributes() {
 }
 
 void test_named_attributes() {
-  const float nan = std::numeric_limits<float>::quiet_NaN();
   const EElement wedge = EElement::wedge, face = EElement::face, edge = EElement::edge;
   const PlyMesh ply0 = create_mesh_with_attributes();
   showf("named attributes: initial\n");
@@ -425,7 +421,7 @@ void test_named_attributes() {
   {
     PlyMesh ply = create_mesh_with_attributes();
     showf("set: an array becomes a key if a value is absent or if the dimension differs\n");
-    ply.set_attribute(wedge, PlyMesh::Key{"normal", 3, {0.f, 0.f, 1.f, nan, nan, nan, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f}});
+    ply.set_attribute(wedge, PlyMesh::Key{"normal", 3, {0.f, 0.f, 1.f, NAN, NAN, NAN, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f}});
     ply.set_attribute(wedge, PlyMesh::Key{"uv", 1, {1.f, 2.f, 3.f, 4.f}});
     ply.set_attribute(wedge, PlyMesh::Key{"cusp", 0, {0.f, 0.f, 0.f, 0.f}});  // No instance has a value.
     // The colors are clamped to [0, 1] and quantized to 8 bits.
@@ -448,7 +444,7 @@ void test_named_attributes() {
     ply.set_attribute(face, PlyMesh::Key{"hole", 0, {1.f, 0.f}});
     assertx(ply.face_colors.num() == 2);
     show_attributes(ply, face);
-    ply.set_attribute(face, PlyMesh::Key{"rgb", 3, {nan, nan, nan, 0.f, 0.f, 1.f}});
+    ply.set_attribute(face, PlyMesh::Key{"rgb", 3, {NAN, NAN, NAN, 0.f, 0.f, 1.f}});
     assertx(ply.face_colors.empty());
     show_attributes(ply, face);
   }
@@ -480,7 +476,7 @@ void test_named_attributes() {
     ply.assign_attribute(face, "size", "3");
     for (const EElement element : {wedge, face, edge}) show_attributes(ply, element);
     showf("assign: faces with keys\n");
-    ply.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
+    ply.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, NAN}});
     ply.assign_attribute(face, "size", "(4 5)");
     ply.assign_attribute(face, "mat", "\"e f\"");
     show_attributes(ply, face);

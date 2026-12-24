@@ -683,7 +683,7 @@ void do_mfilename(Args& args) {
 
 void do_filename(Args& args) {
   HH_TIMER("_filename");
-  assertx(!pt.co.num());
+  assertx(pt.co.empty());
   RFile fi(args.get_filename());
   PointsInput input(fi());
   input.echo_provenance();  // Record the provenance of the points (e.g., lost in a mesh reconstructed from them).
@@ -2452,9 +2452,9 @@ void do_postfit() {
 
 // Print "-vspring v", the weight that estimate_vspring() derives from the points and the mesh as read, and exit.
 void do_estimatevspring() {
-  if (!pt.co.num() || mesh.empty()) assertnever("-estimatevspring requires the points (-fi) and the mesh (-mf)");
+  if (pt.co.empty() || mesh.empty()) assertnever("-estimatevspring requires the points (-fi) and the mesh (-mf)");
   if (g_normals_removed || pt.cmf[0]) assertnever("-estimatevspring must precede every operation");
-  if (!pt.nor.num()) assertnever("-estimatevspring requires point normals; give -vspring instead");
+  if (pt.nor.empty()) assertnever("-estimatevspring requires point normals; give -vspring instead");
   if (have_quads) assertnever("-estimatevspring requires a triangle mesh");
   const float estimate = estimate_vspring(mesh, pt.co, pt.nor);
   std::cout << sform("-vspring %.4g\n", estimate);

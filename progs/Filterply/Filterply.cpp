@@ -267,7 +267,7 @@ void list_all_edges() {
   const int added = g_ply.edge_vertices.num() - ne0;
   for (PlyMesh::Key& key : g_ply.edge_keys) {
     const int stride = max(key.dim, 1);
-    for_int(i, added * stride) key.values.push(key.dim ? std::numeric_limits<float>::quiet_NaN() : 0.f);
+    for_int(i, added * stride) key.values.push(key.dim ? NAN : 0.f);
   }
 }
 
@@ -525,7 +525,7 @@ void merge_mesh(PlyMesh& other) {
       const int dim = key0 ? key0->dim : key1->dim;
       if (key0 && key1 && key0->dim != key1->dim) assertnever("Filterply: attribute '" + name + "' differs in dim");
       const int stride = max(dim, 1);
-      const float absent = dim ? std::numeric_limits<float>::quiet_NaN() : 0.f;
+      const float absent = dim ? NAN : 0.f;
       PlyMesh::Key key{name, dim, {}};
       if (key0) {
         key.values = std::move(key0->values);
@@ -864,7 +864,7 @@ void do_triangulate() {
       PlyMesh::Key& key = *interpolated[i];
       const int dim = key.dim;
       const bool have_all = ranges::all_of(wedges, [&](int w) { return key.has_value(w); });
-      Array<float> value(dim, have_all ? 0.f : std::numeric_limits<float>::quiet_NaN());
+      Array<float> value(dim, have_all ? 0.f : NAN);
       if (have_all) {
         if (i == 0) {
           const Vector normal = poly.get_normal();

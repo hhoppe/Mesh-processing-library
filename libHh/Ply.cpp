@@ -1195,7 +1195,7 @@ void PlyMesh::fold_corner_uvs() {
   if (corner_uvs.empty()) return;
   ensure_wedge_vertex();
   const int nw = points.num(), nc = face_vertices.num();
-  Key uv{"uv", 2, Array<float>(2 * (nw + nc), std::numeric_limits<float>::quiet_NaN())};
+  Key uv{"uv", 2, Array<float>(2 * (nw + nc), NAN)};
   if (uvs.num()) for_int(w, nw) for_int(c, 2) uv.values[w * 2 + c] = uvs[w][c];
   for_int(k, nc) {
     const int w = face_vertices[k];

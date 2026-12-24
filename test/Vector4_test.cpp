@@ -166,7 +166,7 @@ void test_uint8_from_unit() {
   // Values outside [0, 1] are clamped, and a NaN gives 0.
   constexpr float inf = std::numeric_limits<float>::infinity();
   for (const float v : {-1.f, -0.f, -inf, 1.f + 1e-6f, 2.f, inf}) assertx(uint8_from_unit(v) == (v > 0.f ? 255 : 0));
-  assertx(uint8_from_unit(std::numeric_limits<float>::quiet_NaN()) == 0);
+  assertx(uint8_from_unit(NAN) == 0);
   // It agrees with Vector4::pixel() (e.g., the SSE or NEON version), both on a sweep of all the floats in [0, 1] and
   // next to each rounding boundary (k + .5f) / 255.f and each value k / 255.f.
   const auto agrees = [](float v) { return uint8_from_unit(v) == Vector4(v).pixel()[0]; };

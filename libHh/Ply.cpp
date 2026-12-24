@@ -3,7 +3,7 @@
 
 #include <bit>       // bit_cast(), byteswap(), endian
 #include <charconv>  // to_chars()
-#include <cstring>   // memcpy(), memmove()
+#include <cstring>   // memcmp(), memcpy(), memmove()
 #include <sstream>
 
 #include "libHh/GMesh.h"  // GMesh::string_update(), for_cstring_key_value_ptr()
@@ -245,7 +245,7 @@ uint8_t color_component(double value, PlyType type) {
 // The vertex properties that are used.
 enum EVertexSlot { k_x, k_y, k_z, k_nx, k_ny, k_nz, k_red, k_green, k_blue, k_alpha, k_u, k_v, k_num_slots };
 
-void read_vertices(PlyValueReader& reader, const PlyElement& element, PlyMesh& mesh, Array<string>& ignored) {
+void read_vertices(PlyValueReader& reader, const PlyElement& element, PlyMesh& ply, Array<string>& ignored) {
   Vec<int, k_num_slots> iprop;  // Index of the property of each slot, or -1.
   fill(iprop, -1);
   // Assign the named properties to the consecutive slots starting at slot0 if all of them are present.
@@ -272,21 +272,21 @@ void read_vertices(PlyValueReader& reader, const PlyElement& element, PlyMesh& m
   fill(slot_type, PlyType::float32);
   for_int(s, k_num_slots) if (iprop[s] >= 0) slot_type[s] = element.properties[iprop[s]].type;
   const int nv = element.count;
-  mesh.points.init(nv);
-  if (has_normals) mesh.normals.init(nv);
-  if (has_colors) mesh.colors.init(nv);
-  if (has_uvs) mesh.uvs.init(nv);
+  ply.points.init(nv);
+  if (has_normals) ply.normals.init(nv);
+  if (has_colors) ply.colors.init(nv);
+  if (has_uvs) ply.uvs.init(nv);
   Vec<double, k_num_slots> values;
   fill(values, 0.);
   const auto store = [&](int v) {
-    for_int(c, 3) mesh.points[v][c] = float(values[k_x + c]);
-    if (has_normals) for_int(c, 3) mesh.normals[v][c] = float(values[k_nx + c]);
+    for_int(c, 3) ply.points[v][c] = float(values[k_x + c]);
+    if (has_normals) for_int(c, 3) ply.normals[v][c] = float(values[k_nx + c]);
     if (has_colors) {
-      Pixel& pixel = mesh.colors[v];
+      Pixel& pixel = ply.colors[v];
       for_int(c, 3) pixel[c] = color_component(values[k_red + c], slot_type[k_red + c]);
       pixel[3] = has_alpha ? color_component(values[k_alpha], slot_type[k_alpha]) : 255;
     }
-    if (has_uvs) for_int(c, 2) mesh.uvs[v][c] = float(values[k_u + c]);
+    if (has_uvs) for_int(c, 2) ply.uvs[v][c] = float(values[k_u + c]);
   };
   if (reader.binary() && !element.has_list()) {  // Fast path: fixed-size records.
     const int record_size = element.min_record_size();
@@ -330,7 +330,7 @@ void read_vertices(PlyValueReader& reader, const PlyElement& element, PlyMesh& m
   }
 }
 
-void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMesh& mesh, Array<string>& ignored) {
+void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMesh& ply, Array<string>& ignored) {
   const auto find_list = [&](std::string_view name) {
     for_int(i, element.properties.num()) {
       const PlyProperty& property = element.properties[i];
@@ -349,17 +349,17 @@ void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMe
   for_int(c, 4) icolor[c] = element.find_scalar(V("red", "green", "blue", "alpha")[c]);
   const bool has_colors = icolor[0] >= 0 && icolor[1] >= 0 && icolor[2] >= 0;
   if (!has_colors) fill(icolor, -1);
-  if (has_colors && mesh.num_faces()) assertnever("ply: face colors after other faces");
+  if (has_colors && ply.num_faces()) assertnever("ply: face colors after other faces");
   for_int(i, element.properties.num()) {
     if (i != iindices && i != itexcoord && !contains(icolor, i))
       ignored.push("face property '" + element.properties[i].name + "'");
   }
   const int nf = element.count;
-  const int f0 = mesh.num_faces();
-  mesh.face_start.reserve(f0 + nf + 1);
-  mesh.face_vertices.reserve(mesh.face_vertices.num() + int(min(int64_t{nf} * 3, int64_t{1} << 30)));
+  const int f0 = ply.num_faces();
+  ply.face_start.reserve(f0 + nf + 1);
+  ply.face_vertices.reserve(ply.face_vertices.num() + int(min(int64_t{nf} * 3, int64_t{1} << 30)));
   Array<float> texcoords;
-  if (has_colors) mesh.face_colors.init(nf, Pixel(0, 0, 0, 255));
+  if (has_colors) ply.face_colors.init(nf, Pixel(0, 0, 0, 255));
   int num_small_faces = 0;
   for_int(f, nf) {
     reader.begin_instance(element, f);
@@ -374,24 +374,24 @@ void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMe
           if (!(value >= 0. && value < nv && value == floor(value)))
             assertnever(sform("ply: face %d has an invalid vertex index %.17g (the number of vertices is %d)", f0 + f,
                               value, nv));
-          mesh.face_vertices.push(int(value));
+          ply.face_vertices.push(int(value));
         });
       } else if (i == itexcoord) {
         reader.read_values(property.type, count, [&](double value) { texcoords.push(float(value)); });
       } else if (const std::optional<int> c = find_index(icolor, i)) {
-        mesh.face_colors[f][*c] = color_component(reader.read(property.type), property.type);
+        ply.face_colors[f][*c] = color_component(reader.read(property.type), property.type);
       } else {
         reader.skip(property.type, count);
       }
     }
     reader.end_instance();
     if (nfv < 3) num_small_faces++;
-    mesh.face_start.push(mesh.face_vertices.num());
+    ply.face_start.push(ply.face_vertices.num());
     if (itexcoord >= 0) {
       if (f0) assertnever("ply: a face list texcoord after other faces");
       if (texcoords.num() != 2 * nfv)
         assertnever(sform("ply: face %d has %d texcoord values for its %d vertices", f, texcoords.num(), nfv));
-      for_int(k, nfv) mesh.corner_uvs.push(Uv(texcoords[2 * k + 0], texcoords[2 * k + 1]));
+      for_int(k, nfv) ply.corner_uvs.push(Uv(texcoords[2 * k + 0], texcoords[2 * k + 1]));
     }
   }
   if (num_small_faces) {
@@ -403,7 +403,7 @@ void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMe
 // Read the triangle strips of the element "tristrips" (its list "vertex_indices", in which each index -1 starts a new
 // strip) as triangle faces, omitting the degenerate ones; triangle k of a strip is (k, k + 1, k + 2) if k is even, and
 // (k + 1, k, k + 2) if k is odd, so that the triangles have consistent orientations.
-void read_tristrips(PlyValueReader& reader, const PlyElement& element, int nv, PlyMesh& mesh, Array<string>& ignored) {
+void read_tristrips(PlyValueReader& reader, const PlyElement& element, int nv, PlyMesh& ply, Array<string>& ignored) {
   int iindices = -1;
   for_int(i, element.properties.num()) {
     const PlyProperty& property = element.properties[i];
@@ -414,7 +414,7 @@ void read_tristrips(PlyValueReader& reader, const PlyElement& element, int nv, P
     }
   }
   if (iindices < 0) assertnever("ply: the tristrips element lacks a list 'vertex_indices'");
-  if (mesh.corner_uvs.num()) assertnever("ply: tristrips after faces with texcoord");
+  if (ply.corner_uvs.num()) assertnever("ply: tristrips after faces with texcoord");
   Array<int> strip;
   const auto end_strip = [&] { strip.init(0); };
   for_int(i, element.count) {
@@ -438,8 +438,8 @@ void read_tristrips(PlyValueReader& reader, const PlyElement& element, int nv, P
         const int v0 = strip[n - 3], v1 = strip[n - 2], v2 = strip[n - 1];
         if (v0 == v1 || v1 == v2 || v2 == v0) return;
         const bool odd = (n - 3) % 2 != 0;
-        for (const int v : {odd ? v1 : v0, odd ? v0 : v1, v2}) mesh.face_vertices.push(v);
-        mesh.face_start.push(mesh.face_vertices.num());
+        for (const int v : {odd ? v1 : v0, odd ? v0 : v1, v2}) ply.face_vertices.push(v);
+        ply.face_start.push(ply.face_vertices.num());
       });
     }
     reader.end_instance();
@@ -569,11 +569,11 @@ bool PlyMesh::Key::has_value(int i) const {
 namespace {
 
 // Returns the number of instances of the element (wedges, faces, or edges).
-int num_instances(const PlyMesh& mesh, PlyMesh::EElement element) {
+int num_instances(const PlyMesh& ply, PlyMesh::EElement element) {
   switch (element) {
-    case PlyMesh::EElement::wedge: return mesh.points.num();
-    case PlyMesh::EElement::face: return mesh.num_faces();
-    case PlyMesh::EElement::edge: return mesh.edge_vertices.num();
+    case PlyMesh::EElement::wedge: return ply.points.num();
+    case PlyMesh::EElement::face: return ply.num_faces();
+    case PlyMesh::EElement::edge: return ply.edge_vertices.num();
     default: assertnever("");
   }
 }
@@ -793,8 +793,8 @@ Array<string> read_ply_header(std::istream& is) {
 
 PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
   if (header_lines.empty() || header_lines[0] != "ply") assertnever("ply: the header does not start with 'ply'");
-  PlyMesh mesh;
-  mesh.face_start.init(1, 0);
+  PlyMesh ply;
+  ply.face_start.init(1, 0);
   string format;
   Array<PlyElement> elements;
   for (const string& line : header_lines.slice(1)) {
@@ -834,10 +834,10 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
         if (iss2.peek() == ' ') iss2.get();
         string material;
         std::getline(iss2, material);
-        if (matid >= mesh.materials.num()) mesh.materials.resize(matid + 1);
-        mesh.materials[matid] = material;
+        if (matid >= ply.materials.num()) ply.materials.resize(matid + 1);
+        ply.materials[matid] = material;
       } else {
-        mesh.comments.push(string(rest));
+        ply.comments.push(string(rest));
       }
     } else if (keyword != "obj_info" && keyword != "") {
       assertnever("ply: unrecognized header line '" + line + "'");
@@ -879,38 +879,38 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
       }
     };
     if (i == ivertex) {
-      read_vertices(reader, element, mesh, ignored);
+      read_vertices(reader, element, ply, ignored);
     } else if (i == iface) {
-      read_faces(reader, element, nv, mesh, ignored);
+      read_faces(reader, element, nv, ply, ignored);
     } else if (i == iedge) {
       const int iv1 = element.find_scalar("vertex1"), iv2 = element.find_scalar("vertex2");
       for_int(k, element.properties.num()) {
         if (k != iv1 && k != iv2) ignored.push("edge property '" + element.properties[k].name + "'");
       }
-      mesh.edge_vertices.init(element.count);
+      ply.edge_vertices.init(element.count);
       read_scalar_element(reader, element, [&](int e, int k, double value) {
-        if (k == iv1 || k == iv2) mesh.edge_vertices[e][k == iv1 ? 0 : 1] = checked_index(value, nv, "edge vertex");
+        if (k == iv1 || k == iv2) ply.edge_vertices[e][k == iv1 ? 0 : 1] = checked_index(value, nv, "edge vertex");
       });
     } else if (element.name == "tristrips") {
-      read_tristrips(reader, element, nv, mesh, ignored);
+      read_tristrips(reader, element, nv, ply, ignored);
     } else if (element.name == "wedge_vertex" && element.properties.num() == 1 &&
                element.properties[0].name == "vertex") {
       check_count(nv);
-      mesh.wedge_vertex.init(nv);
+      ply.wedge_vertex.init(nv);
       read_scalar_element(reader, element, [&](int w, int, double value) {
-        mesh.wedge_vertex[w] = checked_index(value, nv, "wedge vertex");
+        ply.wedge_vertex[w] = checked_index(value, nv, "wedge vertex");
       });
     } else if (element.name == "face_material" && element.properties.num() == 1 &&
                element.properties[0].name == "matid") {
       if (iface < 0) assertnever("ply: element face_material without a face element");
       check_count(elements[iface].count);
-      mesh.face_matids.init(element.count);
+      ply.face_matids.init(element.count);
       read_scalar_element(reader, element, [&](int f, int, double value) {
-        mesh.face_matids[f] = checked_index(value, 65536, "face matid");
+        ply.face_matids[f] = checked_index(value, 65536, "face matid");
       });
     } else if ((element.name == "vertex_id" || element.name == "face_id") && element.properties.num() == 1 &&
                element.properties[0].name == "id") {
-      Array<int>& ids = element.name == "vertex_id" ? mesh.vertex_ids : mesh.face_ids;
+      Array<int>& ids = element.name == "vertex_id" ? ply.vertex_ids : ply.face_ids;
       ids.init(element.count);
       read_scalar_element(reader, element, [&](int k, int, double value) {
         ids[k] = checked_index(value, std::numeric_limits<int>::max(), "id");
@@ -923,9 +923,9 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
       if (family_index < 0)
         assertnever("ply: element '" + element.name + "' without a usable " + family_name + " element");
       check_count(elements[family_index].count);
-      Array<PlyMesh::Key>& keys = family == EKeyFamily::wedge  ? mesh.wedge_keys
-                                  : family == EKeyFamily::edge ? mesh.edge_keys
-                                                               : mesh.face_keys;
+      Array<PlyMesh::Key>& keys = family == EKeyFamily::wedge  ? ply.wedge_keys
+                                  : family == EKeyFamily::edge ? ply.edge_keys
+                                                               : ply.face_keys;
       keys.push(PlyMesh::Key{element.name.substr(family_name.size() + 1), dim, {}});
       PlyMesh::Key& key = keys.last();
       const int stride = max(dim, 1);
@@ -938,24 +938,24 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
       skip_element(reader, element);
     }
   }
-  if (mesh.face_matids.num() && mesh.face_matids.num() != mesh.num_faces())
+  if (ply.face_matids.num() && ply.face_matids.num() != ply.num_faces())
     assertnever("ply: element face_material together with tristrips");
-  if ((mesh.face_keys.num() || mesh.face_colors.num()) && elements[iface].count != mesh.num_faces())
+  if ((ply.face_keys.num() || ply.face_colors.num()) && elements[iface].count != ply.num_faces())
     assertnever("ply: face colors or face keys together with tristrips");
-  if (mesh.face_ids.num() && mesh.face_ids.num() != mesh.num_faces())
+  if (ply.face_ids.num() && ply.face_ids.num() != ply.num_faces())
     assertnever("ply: element face_id has the wrong number of instances");
-  if (mesh.vertex_ids.num() && mesh.vertex_ids.num() != mesh.num_mesh_vertices())
+  if (ply.vertex_ids.num() && ply.vertex_ids.num() != ply.num_mesh_vertices())
     assertnever("ply: element vertex_id has the wrong number of instances");
-  if (mesh.face_matids.num()) {
-    const int max_matid = max(mesh.face_matids);
-    if (max_matid >= mesh.materials.num()) mesh.materials.resize(max_matid + 1);
+  if (ply.face_matids.num()) {
+    const int max_matid = max(ply.face_matids);
+    if (max_matid >= ply.materials.num()) ply.materials.resize(max_matid + 1);
   }
   if (!ignored.empty()) {
     string s;
     for (const string& item : ignored) s += (s == "" ? "" : ", ") + item;
     showdf("ply: ignoring %s\n", s.c_str());
   }
-  return mesh;
+  return ply;
 }
 
 PlyMesh read_ply(std::istream& is) {
@@ -1027,6 +1027,185 @@ Array<string> ply_header_comments(CArrayView<string> header_lines) {
   return lines;
 }
 
+// ** Modification of the elements.
+
+void PlyMesh::ensure_wedge_vertex() {
+  if (wedge_vertex.empty()) wedge_vertex = Array<int>(range(points.num()));
+}
+
+void PlyMesh::ensure_vertex_ids() {
+  if (vertex_ids.empty()) vertex_ids = Array<int>(range(1, num_mesh_vertices() + 1));
+}
+
+void PlyMesh::ensure_face_ids() {
+  if (face_ids.empty()) face_ids = Array<int>(range(1, num_faces() + 1));
+}
+
+int PlyMesh::max_vertex_id() const { return vertex_ids.num() ? max(vertex_ids) : num_mesh_vertices(); }
+
+int PlyMesh::max_face_id() const { return face_ids.num() ? max(face_ids) : num_faces(); }
+
+void PlyMesh::remove_faces(CArrayView<bool> remove) {
+  const int nf = num_faces();
+  assertx(remove.num() == nf);
+  if (!contains(remove, true)) return;
+  ensure_face_ids();
+  Array<int> new_face_vertices, new_face_start{0};
+  Array<int> kept;
+  for_int(f, nf) {
+    if (remove[f]) continue;
+    kept.push(f);
+    new_face_vertices.push_array(face(f));
+    new_face_start.push(new_face_vertices.num());
+  }
+  face_vertices = std::move(new_face_vertices);
+  face_start = std::move(new_face_start);
+  const auto gather = [&](auto& array) {
+    if (array.num()) array = transformed(kept, [&](int f) { return array[f]; });
+  };
+  gather(face_matids);
+  gather(face_ids);
+  gather(face_colors);
+  for (Key& key : face_keys) {
+    const int stride = max(key.dim, 1);
+    Array<float> values;
+    for (const int f : kept) values.push_array(key.values.segment(f * stride, stride));
+    key.values = std::move(values);
+  }
+}
+
+void PlyMesh::remove_edges(CArrayView<bool> remove) {
+  if (!contains(remove, true)) return;
+  Array<int> kept;
+  for_int(i, remove.num()) if (!remove[i]) kept.push(i);
+  edge_vertices = transformed(kept, [&](int i) { return edge_vertices[i]; });
+  for (Key& key : edge_keys) {
+    const int stride = max(key.dim, 1);
+    Array<float> values;
+    for (const int i : kept) values.push_array(key.values.segment(i * stride, stride));
+    key.values = std::move(values);
+  }
+}
+
+void PlyMesh::replace_wedges(CArrayView<int> source, CArrayView<int> corner_wedge) {
+  ensure_wedge_vertex();
+  const int nv = num_mesh_vertices();
+  const Array<Vec2<int>> edges = transformed(
+      edge_vertices, [&](const Vec2<int>& edge) { return V(wedge_vertex[edge[0]], wedge_vertex[edge[1]]); });
+  const auto gather = [&](auto& array) {
+    if (array.num()) array = transformed(source, [&](int w) { return array[w]; });
+  };
+  gather(points);
+  gather(normals);
+  gather(colors);
+  gather(uvs);
+  gather(wedge_vertex);
+  for (Key& key : wedge_keys) {
+    const int stride = max(key.dim, 1);
+    Array<float> values(source.num() * stride);
+    for_int(i, source.num()) for_int(c, stride) values[i * stride + c] = key.values[source[i] * stride + c];
+    key.values = std::move(values);
+  }
+  for_int(k, face_vertices.num()) {
+    face_vertices[k] = corner_wedge[k];
+    assertx(corner_wedge[k] >= 0);
+  }
+  Array<int> first_wedge(nv, -1);
+  for_int(w, points.num()) {
+    int& fw = first_wedge[wedge_vertex[w]];
+    if (fw < 0) fw = w;
+  }
+  Array<bool> remove_edge(edges.num(), false);
+  for_int(i, edges.num()) {
+    for_int(j, 2) edge_vertices[i][j] = first_wedge[edges[i][j]];
+    remove_edge[i] = edge_vertices[i][0] < 0 || edge_vertices[i][1] < 0;
+  }
+  remove_edges(remove_edge);
+}
+
+void PlyMesh::select_wedges(CArrayView<int> kept) {
+  Array<int> new_index(points.num(), -1);
+  for_int(i, kept.num()) new_index[kept[i]] = i;
+  replace_wedges(kept, transformed(face_vertices, [&](int w) { return new_index[w]; }));
+}
+
+void PlyMesh::remove_vertices(CArrayView<bool> remove) {
+  if (!contains(remove, true)) return;
+  ensure_wedge_vertex();
+  ensure_vertex_ids();
+  const int nv = num_mesh_vertices();
+  Array<int> kept;
+  for_int(w, points.num()) if (!remove[wedge_vertex[w]]) kept.push(w);
+  select_wedges(kept);
+  Array<int> new_vertex(nv, -1), new_vertex_ids;
+  for_int(v, nv) {
+    if (remove[v]) continue;
+    new_vertex[v] = new_vertex_ids.num();
+    new_vertex_ids.push(vertex_ids[v]);
+  }
+  for (int& v : wedge_vertex) v = new_vertex[v];
+  vertex_ids = std::move(new_vertex_ids);
+}
+
+int PlyMesh::append_wedge_copy(int w, int v) {
+  ensure_wedge_vertex();
+  const int neww = points.num();
+  points.push(Point(points[w]));
+  if (normals.num()) normals.push(Vector(normals[w]));
+  if (colors.num()) colors.push(Pixel(colors[w]));
+  if (uvs.num()) uvs.push(Uv(uvs[w]));
+  wedge_vertex.push(v);
+  for (Key& key : wedge_keys) {
+    const int stride = max(key.dim, 1);
+    for_int(c, stride) key.values.push(float(key.values[w * stride + c]));
+  }
+  return neww;
+}
+
+bool PlyMesh::same_wedge_attributes(int w1, int w2) const {
+  const auto same = [](const auto& a, const auto& b) {
+    for_int(c, a.num()) if (std::bit_cast<uint32_t>(a[c]) != std::bit_cast<uint32_t>(b[c])) return false;
+    return true;
+  };
+  if (normals.num() && !same(normals[w1], normals[w2])) return false;
+  if (colors.num()) {
+    for_int(c, 3) if (colors[w1][c] != colors[w2][c]) return false;
+  }
+  if (uvs.num() && !same(uvs[w1], uvs[w2])) return false;
+  for (const Key& key : wedge_keys) {
+    const int stride = max(key.dim, 1);
+    if (std::memcmp(&key.values[w1 * stride], &key.values[w2 * stride], stride * sizeof(float)) != 0) return false;
+  }
+  return true;
+}
+
+void PlyMesh::check_wedges() const {
+  Array<int> first_wedge(num_mesh_vertices(), -1);
+  for_int(w, points.num()) {
+    const int v = mesh_vertex(w);
+    int& fw = first_wedge[v];
+    if (fw < 0) fw = w;
+    if (points[w] != points[fw])
+      assertnever(sform("ply: the wedges %d and %d of vertex %d have different positions", fw, w, v));
+  }
+  for_int(v, first_wedge.num()) if (first_wedge[v] < 0) assertnever(sform("ply: vertex %d has no wedges", v));
+}
+
+void PlyMesh::fold_corner_uvs() {
+  if (corner_uvs.empty()) return;
+  ensure_wedge_vertex();
+  const int nw = points.num(), nc = face_vertices.num();
+  Key uv{"uv", 2, Array<float>(2 * (nw + nc), std::numeric_limits<float>::quiet_NaN())};
+  if (uvs.num()) for_int(w, nw) for_int(c, 2) uv.values[w * 2 + c] = uvs[w][c];
+  for_int(k, nc) {
+    const int w = face_vertices[k];
+    const int neww = append_wedge_copy(w, wedge_vertex[w]);
+    for_int(c, 2) uv.values[neww * 2 + c] = corner_uvs[k][c];
+    face_vertices[k] = neww;
+  }
+  set_attribute(EElement::wedge, std::move(uv));  // It also clears uvs and corner_uvs.
+}
+
 void PlyMesh::add_comment_lines(std::string_view text) {
   while (text != "") {
     const size_t i = text.find('\n');
@@ -1036,53 +1215,53 @@ void PlyMesh::add_comment_lines(std::string_view text) {
   }
 }
 
-void write_ply(std::ostream& os, const PlyMesh& mesh) {
+void write_ply(std::ostream& os, const PlyMesh& ply) {
   const bool binary = getenv_bool("PLY_BINARY", true);
-  const int nv = mesh.points.num(), nf = mesh.num_faces();
-  assertx(mesh.normals.empty() || mesh.normals.num() == nv);
-  assertx(mesh.colors.empty() || mesh.colors.num() == nv);
-  assertx(mesh.uvs.empty() || mesh.uvs.num() == nv);
-  assertx(mesh.corner_uvs.empty() || mesh.corner_uvs.num() == mesh.face_vertices.num());
-  assertx(mesh.wedge_vertex.empty() || mesh.wedge_vertex.num() == nv);
-  assertx(mesh.face_matids.empty() || mesh.face_matids.num() == nf);
-  assertx(mesh.vertex_ids.empty() || mesh.vertex_ids.num() == mesh.num_mesh_vertices());
-  assertx(mesh.face_ids.empty() || mesh.face_ids.num() == nf);
-  assertx(mesh.face_colors.empty() || mesh.face_colors.num() == nf);
-  const bool has_alpha = ranges::any_of(mesh.colors, [](const Pixel& pixel) { return pixel[3] != 255; });
+  const int nv = ply.points.num(), nf = ply.num_faces();
+  assertx(ply.normals.empty() || ply.normals.num() == nv);
+  assertx(ply.colors.empty() || ply.colors.num() == nv);
+  assertx(ply.uvs.empty() || ply.uvs.num() == nv);
+  assertx(ply.corner_uvs.empty() || ply.corner_uvs.num() == ply.face_vertices.num());
+  assertx(ply.wedge_vertex.empty() || ply.wedge_vertex.num() == nv);
+  assertx(ply.face_matids.empty() || ply.face_matids.num() == nf);
+  assertx(ply.vertex_ids.empty() || ply.vertex_ids.num() == ply.num_mesh_vertices());
+  assertx(ply.face_ids.empty() || ply.face_ids.num() == nf);
+  assertx(ply.face_colors.empty() || ply.face_colors.num() == nf);
+  const bool has_alpha = ranges::any_of(ply.colors, [](const Pixel& pixel) { return pixel[3] != 255; });
   int max_face_size = 0;
-  for_int(f, nf) max_face_size = max(max_face_size, mesh.face_start[f + 1] - mesh.face_start[f]);
+  for_int(f, nf) max_face_size = max(max_face_size, ply.face_start[f + 1] - ply.face_start[f]);
   const bool int_count = max_face_size > 255;
   os << "ply\n";
   os << "format " << (binary ? "binary_big_endian" : "ascii") << " 1.0\n";
-  for (const string& comment : mesh.comments) {
+  for (const string& comment : ply.comments) {
     assertx(!comment.contains('\n'));
     os << "comment" << (comment == "" ? "" : comment.starts_with("material ") ? "  " : " ") << comment << "\n";
   }
-  for_int(matid, mesh.materials.num()) {
-    assertx(!mesh.materials[matid].contains('\n'));
-    const string& material = mesh.materials[matid];
+  for_int(matid, ply.materials.num()) {
+    assertx(!ply.materials[matid].contains('\n'));
+    const string& material = ply.materials[matid];
     os << "comment material " << matid << (material == "" ? "" : " ") << material << "\n";
   }
   os << "element vertex " << nv << "\n";
   for (const char* name : {"x", "y", "z"}) os << "property float " << name << "\n";
-  if (mesh.normals.num())
+  if (ply.normals.num())
     for (const char* name : {"nx", "ny", "nz"}) os << "property float " << name << "\n";
-  if (mesh.colors.num())
+  if (ply.colors.num())
     for (const char* name : {"red", "green", "blue", "alpha"})
       if (name != std::string_view("alpha") || has_alpha) os << "property uchar " << name << "\n";
-  if (mesh.uvs.num())
+  if (ply.uvs.num())
     for (const char* name : {"s", "t"}) os << "property float " << name << "\n";
   os << "element face " << nf << "\n";
   os << "property list " << (int_count ? "int" : "uchar") << " int vertex_indices\n";
-  if (mesh.corner_uvs.num()) os << "property list " << (int_count ? "int" : "uchar") << " float texcoord\n";
-  if (mesh.face_colors.num())
+  if (ply.corner_uvs.num()) os << "property list " << (int_count ? "int" : "uchar") << " float texcoord\n";
+  if (ply.face_colors.num())
     for (const char* name : {"red", "green", "blue"}) os << "property uchar " << name << "\n";
-  const int ne = mesh.edge_vertices.num();
+  const int ne = ply.edge_vertices.num();
   if (ne) os << "element edge " << ne << "\nproperty int vertex1\nproperty int vertex2\n";
-  if (mesh.wedge_vertex.num()) os << "element wedge_vertex " << nv << "\nproperty int vertex\n";
-  if (mesh.face_matids.num()) os << "element face_material " << nf << "\nproperty ushort matid\n";
-  if (mesh.vertex_ids.num()) os << "element vertex_id " << mesh.vertex_ids.num() << "\nproperty int id\n";
-  if (mesh.face_ids.num()) os << "element face_id " << nf << "\nproperty int id\n";
+  if (ply.wedge_vertex.num()) os << "element wedge_vertex " << nv << "\nproperty int vertex\n";
+  if (ply.face_matids.num()) os << "element face_material " << nf << "\nproperty ushort matid\n";
+  if (ply.vertex_ids.num()) os << "element vertex_id " << ply.vertex_ids.num() << "\nproperty int id\n";
+  if (ply.face_ids.num()) os << "element face_id " << nf << "\nproperty int id\n";
   const auto write_key_headers = [&](CArrayView<PlyMesh::Key> keys, const char* family, int count) {
     for (const PlyMesh::Key& key : keys) {
       assertx(key.name != "" && key.name.find_first_of(" \t\n") == string::npos);
@@ -1092,18 +1271,18 @@ void write_ply(std::ostream& os, const PlyMesh& mesh) {
       for_int(k, key.dim) os << "property float c" << k << "\n";
     }
   };
-  for (const PlyMesh::Key& key : mesh.wedge_keys) assertx(key.name != "vertex");
-  for (const PlyMesh::Key& key : mesh.face_keys) assertx(key.name != "material" && key.name != "id");
-  write_key_headers(mesh.wedge_keys, "wedge", nv);
-  write_key_headers(mesh.edge_keys, "edge", ne);
-  write_key_headers(mesh.face_keys, "face", nf);
+  for (const PlyMesh::Key& key : ply.wedge_keys) assertx(key.name != "vertex");
+  for (const PlyMesh::Key& key : ply.face_keys) assertx(key.name != "material" && key.name != "id");
+  write_key_headers(ply.wedge_keys, "wedge", nv);
+  write_key_headers(ply.edge_keys, "edge", ne);
+  write_key_headers(ply.face_keys, "face", nf);
   os << "end_header\n";
   PlyValueWriter writer(os, binary);
   for_int(v, nv) {
-    for_int(c, 3) writer.put(mesh.points[v][c]);
-    if (mesh.normals.num()) for_int(c, 3) writer.put(mesh.normals[v][c]);
-    if (mesh.colors.num()) for_int(c, has_alpha ? 4 : 3) writer.put_int(mesh.colors[v][c]);
-    if (mesh.uvs.num()) for_int(c, 2) writer.put(mesh.uvs[v][c]);
+    for_int(c, 3) writer.put(ply.points[v][c]);
+    if (ply.normals.num()) for_int(c, 3) writer.put(ply.normals[v][c]);
+    if (ply.colors.num()) for_int(c, has_alpha ? 4 : 3) writer.put_int(ply.colors[v][c]);
+    if (ply.uvs.num()) for_int(c, 2) writer.put(ply.uvs[v][c]);
     writer.end_instance();
   }
   const auto put_count = [&](int count) {
@@ -1114,39 +1293,39 @@ void write_ply(std::ostream& os, const PlyMesh& mesh) {
     }
   };
   for_int(f, nf) {
-    const CArrayView<int> face = mesh.face(f);
+    const CArrayView<int> face = ply.face(f);
     put_count(face.num());
     for (const int v : face) {
       assertx(v >= 0 && v < nv);
       writer.put_int(int32_t{v});
     }
-    if (mesh.corner_uvs.num()) {
+    if (ply.corner_uvs.num()) {
       put_count(2 * face.num());
-      for_int(k, face.num()) for_int(c, 2) writer.put(mesh.corner_uvs[mesh.face_start[f] + k][c]);
+      for_int(k, face.num()) for_int(c, 2) writer.put(ply.corner_uvs[ply.face_start[f] + k][c]);
     }
-    if (mesh.face_colors.num()) for_int(c, 3) writer.put_int(mesh.face_colors[f][c]);
+    if (ply.face_colors.num()) for_int(c, 3) writer.put_int(ply.face_colors[f][c]);
     writer.end_instance();
   }
-  for (const Vec2<int>& edge : mesh.edge_vertices) {
+  for (const Vec2<int>& edge : ply.edge_vertices) {
     for (const int v : edge) {
       assertx(v >= 0 && v < nv);
       writer.put_int(int32_t{v});
     }
     writer.end_instance();
   }
-  for (const int v : mesh.wedge_vertex) {
+  for (const int v : ply.wedge_vertex) {
     writer.put_int(int32_t{v});
     writer.end_instance();
   }
-  for (const int matid : mesh.face_matids) {
+  for (const int matid : ply.face_matids) {
     writer.put_int(assert_narrow_cast<uint16_t>(matid));
     writer.end_instance();
   }
-  for (const int id : mesh.vertex_ids) {
+  for (const int id : ply.vertex_ids) {
     writer.put_int(int32_t{id});
     writer.end_instance();
   }
-  for (const int id : mesh.face_ids) {
+  for (const int id : ply.face_ids) {
     writer.put_int(int32_t{id});
     writer.end_instance();
   }
@@ -1162,9 +1341,9 @@ void write_ply(std::ostream& os, const PlyMesh& mesh) {
       }
     }
   };
-  write_key_values(mesh.wedge_keys, nv);
-  write_key_values(mesh.edge_keys, ne);
-  write_key_values(mesh.face_keys, nf);
+  write_key_values(ply.wedge_keys, nv);
+  write_key_values(ply.edge_keys, ne);
+  write_key_values(ply.face_keys, nf);
   writer.flush();
   assertx(os.flush());
 }

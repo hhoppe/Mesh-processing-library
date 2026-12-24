@@ -76,6 +76,7 @@
     <ClCompile Include="Mklib.cpp" />
     <ClCompile Include="PMesh.cpp" />
     <ClCompile Include="Ply.cpp" />
+    <ClCompile Include="PlyOp.cpp" />
     <ClCompile Include="PointsInput.cpp" />
     <ClCompile Include="Polygon.cpp" />
     <ClCompile Include="Principal.cpp" />
@@ -165,6 +166,7 @@
     <ClInclude Include="ParallelCoords.h" />
     <ClInclude Include="Pixel.h" />
     <ClInclude Include="Ply.h" />
+    <ClInclude Include="PlyOp.h" />
     <ClInclude Include="PointSpatial.h" />
     <ClInclude Include="PointsInput.h" />
     <ClInclude Include="Polygon.h" />

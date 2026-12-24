@@ -40,67 +40,67 @@ bool same_meshes(const PlyMesh& m1, const PlyMesh& m2) {
          m1.face_ids == m2.face_ids && m1.materials == m2.materials && m1.comments == m2.comments;
 }
 
-void show_summary(const PlyMesh& mesh) {
+void show_summary(const PlyMesh& ply) {
   showf(
       "points=%d normals=%d colors=%d uvs=%d faces=%d corner_uvs=%d wedge_vertex=%d face_matids=%d materials=%d"
       " wedge_keys=%d comments=%d mesh_vertices=%d\n",
-      mesh.points.num(), mesh.normals.num(), mesh.colors.num(), mesh.uvs.num(), mesh.num_faces(),
-      mesh.corner_uvs.num(), mesh.wedge_vertex.num(), mesh.face_matids.num(), mesh.materials.num(),
-      mesh.wedge_keys.num(), mesh.comments.num(), mesh.num_mesh_vertices());
+      ply.points.num(), ply.normals.num(), ply.colors.num(), ply.uvs.num(), ply.num_faces(), ply.corner_uvs.num(),
+      ply.wedge_vertex.num(), ply.face_matids.num(), ply.materials.num(), ply.wedge_keys.num(), ply.comments.num(),
+      ply.num_mesh_vertices());
 }
 
-PlyMesh round_trip(const PlyMesh& mesh, bool binary) {
+PlyMesh round_trip(const PlyMesh& ply, bool binary) {
   std::ostringstream oss;
   my_setenv("PLY_BINARY", binary ? "1" : "0");
-  write_ply(oss, mesh);
+  write_ply(oss, ply);
   std::istringstream iss(oss.str());
-  PlyMesh mesh2 = read_ply(iss);
+  PlyMesh ply2 = read_ply(iss);
   assertx(iss.peek() == std::char_traits<char>::eof());  // The reader consumed exactly the PLY data.
-  return mesh2;
+  return ply2;
 }
 
 void test_round_trip() {
   // Two triangles and a quad over 5 wedges of 4 vertices (vertex 1 has 2 wedges), with all the optional data.
-  PlyMesh mesh;
-  mesh.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(0.f, 1.f, 1e-7f),
-                 Point(0.1f, 0.2f, 0.3f)};
-  mesh.normals = {Vector(0.f, 0.f, 1.f), Vector(0.f, 0.f, 1.f), Vector(0.f, 1.f, 0.f), Vector(0.6f, 0.8f, 0.f),
-                  Vector(0.f, 0.f, -1.f)};
-  mesh.colors = {Pixel(255, 0, 0), Pixel(0, 255, 0), Pixel(0, 0, 255), Pixel(1, 2, 3), Pixel(250, 128, 7)};
-  mesh.uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(0.5f, 0.25f), Uv(1.f / 3.f, 2.f / 3.f), Uv(0.f, 1.f)};
-  mesh.face_vertices = {0, 1, 3, 2, 4, 3, 0, 3, 4, 1};
-  mesh.face_start = {0, 3, 6, 10};
-  mesh.wedge_vertex = {0, 1, 1, 2, 3};
-  mesh.face_matids = {0, 2, 1};
-  mesh.vertex_ids = {1, 3, 4, 7};
-  mesh.face_ids = {2, 5, 9};
-  mesh.materials = {"matid=0", "matid=1 rgb=(0.5 0.25 0.125)", ""};
+  PlyMesh ply;
+  ply.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(0.f, 1.f, 1e-7f),
+                Point(0.1f, 0.2f, 0.3f)};
+  ply.normals = {Vector(0.f, 0.f, 1.f), Vector(0.f, 0.f, 1.f), Vector(0.f, 1.f, 0.f), Vector(0.6f, 0.8f, 0.f),
+                 Vector(0.f, 0.f, -1.f)};
+  ply.colors = {Pixel(255, 0, 0), Pixel(0, 255, 0), Pixel(0, 0, 255), Pixel(1, 2, 3), Pixel(250, 128, 7)};
+  ply.uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(0.5f, 0.25f), Uv(1.f / 3.f, 2.f / 3.f), Uv(0.f, 1.f)};
+  ply.face_vertices = {0, 1, 3, 2, 4, 3, 0, 3, 4, 1};
+  ply.face_start = {0, 3, 6, 10};
+  ply.wedge_vertex = {0, 1, 1, 2, 3};
+  ply.face_matids = {0, 2, 1};
+  ply.vertex_ids = {1, 3, 4, 7};
+  ply.face_ids = {2, 5, 9};
+  ply.materials = {"matid=0", "matid=1 rgb=(0.5 0.25 0.125)", ""};
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  mesh.wedge_keys.push(PlyMesh::Key{"Ouv", 2, {0.f, 0.f, 0.5f, 0.125f, nan, nan, 1.f, 1.f, 0.25f, 0.75f}});
-  mesh.wedge_keys.push(PlyMesh::Key{"global", 0, {1.f, 0.f, 0.f, 1.f, 0.f}});
-  mesh.comments = {"Created by Ply_test", ""};
-  show_summary(mesh);
+  ply.wedge_keys.push(PlyMesh::Key{"Ouv", 2, {0.f, 0.f, 0.5f, 0.125f, nan, nan, 1.f, 1.f, 0.25f, 0.75f}});
+  ply.wedge_keys.push(PlyMesh::Key{"global", 0, {1.f, 0.f, 0.f, 1.f, 0.f}});
+  ply.comments = {"Created by Ply_test", ""};
+  show_summary(ply);
   for (const bool binary : {true, false}) {
-    const PlyMesh mesh2 = round_trip(mesh, binary);
-    showf("binary=%d same=%d\n", binary, same_meshes(mesh, mesh2));
+    const PlyMesh ply2 = round_trip(ply, binary);
+    showf("binary=%d same=%d\n", binary, same_meshes(ply, ply2));
   }
   {  // Corner uvs and a color alpha, without the trailing elements.
-    PlyMesh mesh3;
-    mesh3.points = mesh.points;
-    mesh3.face_vertices = mesh.face_vertices;
-    mesh3.face_start = mesh.face_start;
-    for_int(i, mesh3.face_vertices.num()) mesh3.corner_uvs.push(Uv(float(i), 0.5f));
-    mesh3.colors = mesh.colors;
-    mesh3.colors[2][3] = 100;
+    PlyMesh ply3;
+    ply3.points = ply.points;
+    ply3.face_vertices = ply.face_vertices;
+    ply3.face_start = ply.face_start;
+    for_int(i, ply3.face_vertices.num()) ply3.corner_uvs.push(Uv(float(i), 0.5f));
+    ply3.colors = ply.colors;
+    ply3.colors[2][3] = 100;
     for (const bool binary : {true, false}) {
-      const PlyMesh mesh4 = round_trip(mesh3, binary);
-      showf("corner_uvs binary=%d same=%d\n", binary, same_meshes(mesh3, mesh4));
+      const PlyMesh ply4 = round_trip(ply3, binary);
+      showf("corner_uvs binary=%d same=%d\n", binary, same_meshes(ply3, ply4));
     }
   }
   {
     std::ostringstream oss;
     my_setenv("PLY_BINARY", "0");
-    write_ply(oss, mesh);
+    write_ply(oss, ply);
     showf("%s", oss.str().c_str());
     // Read the PLY file as a GMesh, whose vertex 1 (with two wedges) gets corner strings.
     std::istringstream iss(oss.str());
@@ -119,10 +119,10 @@ void test_tristrips() {
       "0 0 0\n1 0 0\n0 1 0\n1 1 0\n2 1 0\n"
       "8 0 1 2 3 -1 2 3 4\n";
   std::istringstream iss(str);
-  const PlyMesh mesh = read_ply(iss);
-  for_int(f, mesh.num_faces()) {
+  const PlyMesh ply = read_ply(iss);
+  for_int(f, ply.num_faces()) {
     showf("tristrips face %d:", f);
-    for (const int v : mesh.face(f)) showf(" %d", v);
+    for (const int v : ply.face(f)) showf(" %d", v);
     showf("\n");
   }
 }
@@ -152,18 +152,18 @@ void test_wmesh() {
   my_setenv("PLY_BINARY", "1");
   wmesh.write_ply(oss, pminfo);
   std::istringstream iss(oss.str());
-  const PlyMesh mesh = read_ply(iss);
-  show_summary(mesh);
+  const PlyMesh ply = read_ply(iss);
+  show_summary(ply);
   showf("wedge_vertex:");
-  for (const int v : mesh.wedge_vertex) showf(" %d", v);
-  showf("\nface_matids: %d %d  materials: '%s' '%s'\n", mesh.face_matids[0], mesh.face_matids[1],
-        mesh.materials[0].c_str(), mesh.materials[1].c_str());
+  for (const int v : ply.wedge_vertex) showf(" %d", v);
+  showf("\nface_matids: %d %d  materials: '%s' '%s'\n", ply.face_matids[0], ply.face_matids[1],
+        ply.materials[0].c_str(), ply.materials[1].c_str());
   bool same_attribs = true;
   for_int(w, wmesh._wedges.num()) {
     const PmWedge& wedge = wmesh._wedges[w];
-    same_attribs = same_attribs && mesh.points[w] == wmesh._vertices[wedge.vertex].attrib.point &&
-                   mesh.normals[w] == wedge.attrib.normal && mesh.uvs[w] == wedge.attrib.uv &&
-                   mesh.wedge_vertex[w] == wedge.vertex;
+    same_attribs = same_attribs && ply.points[w] == wmesh._vertices[wedge.vertex].attrib.point &&
+                   ply.normals[w] == wedge.attrib.normal && ply.uvs[w] == wedge.attrib.uv &&
+                   ply.wedge_vertex[w] == wedge.vertex;
   }
   SHOW(same_attribs);
 }
@@ -184,10 +184,10 @@ void test_gmesh_to_ply() {
   std::istringstream iss(str);
   GMesh gmesh;
   gmesh.read(iss);
-  const PlyMesh mesh = gmesh.to_ply();
+  const PlyMesh ply = gmesh.to_ply();
   std::ostringstream oss;
   my_setenv("PLY_BINARY", "0");
-  write_ply(oss, mesh);
+  write_ply(oss, ply);
   showf("%s", oss.str().c_str());
   std::istringstream iss2(oss.str());
   GMesh gmesh2;
@@ -199,38 +199,38 @@ void test_gmesh_to_ply() {
 
 void test_edge_face_keys() {
   // Two triangles with two listed edges, per-edge keys (a flag and a 2-float vector), a per-face key, and face colors.
-  PlyMesh mesh;
-  mesh.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
-  mesh.face_vertices = {0, 1, 2, 0, 2, 3};
-  mesh.face_start = {0, 3, 6};
-  mesh.edge_vertices = {V(0, 2), V(1, 2)};
+  PlyMesh ply;
+  ply.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
+  ply.face_vertices = {0, 1, 2, 0, 2, 3};
+  ply.face_start = {0, 3, 6};
+  ply.edge_vertices = {V(0, 2), V(1, 2)};
   const float nan = std::numeric_limits<float>::quiet_NaN();
-  mesh.edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 0.f}});
-  mesh.edge_keys.push(PlyMesh::Key{"filletr", 2, {nan, nan, 0.5f, 0.25f}});
-  mesh.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
-  mesh.face_colors = {Pixel(255, 0, 0), Pixel(1, 2, 3)};
-  mesh.face_matids = Array<int>{0, 1};
-  mesh.materials = {"matid=0", "matid=1 mat=\"x y\""};
+  ply.edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 0.f}});
+  ply.edge_keys.push(PlyMesh::Key{"filletr", 2, {nan, nan, 0.5f, 0.25f}});
+  ply.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
+  ply.face_colors = {Pixel(255, 0, 0), Pixel(1, 2, 3)};
+  ply.face_matids = Array<int>{0, 1};
+  ply.materials = {"matid=0", "matid=1 mat=\"x y\""};
   for (const bool binary : {true, false}) {
-    const PlyMesh mesh2 = round_trip(mesh, binary);
-    showf("edge_face_keys binary=%d same=%d\n", binary, same_meshes(mesh, mesh2));
+    const PlyMesh ply2 = round_trip(ply, binary);
+    showf("edge_face_keys binary=%d same=%d\n", binary, same_meshes(ply, ply2));
   }
   std::ostringstream oss;
   my_setenv("PLY_BINARY", "0");
-  write_ply(oss, mesh);
+  write_ply(oss, ply);
   showf("%s", oss.str().c_str());
-  for_int(f, mesh.num_faces()) showf("face_string(%d)='%s'\n", f, mesh.face_string(f).c_str());
-  for_int(i, mesh.edge_vertices.num()) showf("edge_string(%d)='%s'\n", i, mesh.edge_string(i).c_str());
+  for_int(f, ply.num_faces()) showf("face_string(%d)='%s'\n", f, ply.face_string(f).c_str());
+  for_int(i, ply.edge_vertices.num()) showf("edge_string(%d)='%s'\n", i, ply.edge_string(i).c_str());
   {  // Float face colors with alpha, as written by other programs.
     const string str =
         "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
         "element face 1\nproperty list uchar int vertex_indices\nproperty float red\nproperty float green\n"
         "property float blue\nproperty float alpha\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2 1 0.5 0 0.25\n";
     std::istringstream iss(str);
-    const PlyMesh mesh3 = read_ply(iss);
-    const Pixel& pixel = mesh3.face_colors[0];
+    const PlyMesh ply3 = read_ply(iss);
+    const Pixel& pixel = ply3.face_colors[0];
     showf("float face color: %d %d %d %d  face_string='%s'\n", pixel[0], pixel[1], pixel[2], pixel[3],
-          mesh3.face_string(0).c_str());
+          ply3.face_string(0).c_str());
   }
 }
 
@@ -354,16 +354,16 @@ void test_gmesh_strings() {
 using EElement = PlyMesh::EElement;
 
 // Show the attributes of the element: the storage and the values of the numeric ones, as "-" where absent.
-void show_attributes(const PlyMesh& mesh, EElement element) {
+void show_attributes(const PlyMesh& ply, EElement element) {
   const bool is_wedge = element == EElement::wedge, is_face = element == EElement::face;
-  const Array<PlyMesh::Key>& keys = is_wedge ? mesh.wedge_keys : is_face ? mesh.face_keys : mesh.edge_keys;
+  const Array<PlyMesh::Key>& keys = is_wedge ? ply.wedge_keys : is_face ? ply.face_keys : ply.edge_keys;
   showf(" %s attributes:%s\n",
         is_wedge  ? "wedge"
         : is_face ? "face"
                   : "edge",
-        mesh.attribute_names(element).empty() ? " none" : "");
-  for (const string& name : mesh.attribute_names(element)) {
-    const std::optional<PlyMesh::Key> key = mesh.get_attribute(element, name);
+        ply.attribute_names(element).empty() ? " none" : "");
+  for (const string& name : ply.attribute_names(element)) {
+    const std::optional<PlyMesh::Key> key = ply.get_attribute(element, name);
     if (!key) {
       showf("  %s: only in the material strings\n", name.c_str());
       continue;
@@ -380,116 +380,122 @@ void show_attributes(const PlyMesh& mesh, EElement element) {
     showf("  %s: dim=%d in %s:%s\n", name.c_str(), key->dim, in_keys ? "keys" : "array", str.c_str());
   }
   if (is_face)
-    for (const string& material : mesh.materials) showf("  material '%s'\n", material.c_str());
+    for (const string& material : ply.materials) showf("  material '%s'\n", material.c_str());
+}
+
+// Returns two triangles over 4 wedges, with two listed edges.
+PlyMesh create_mesh_with_attributes() {
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  PlyMesh ply;
+  ply.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
+  ply.normals = {Vector(0.f, 0.f, 1.f), Vector(0.f, 1.f, 0.f), Vector(1.f, 0.f, 0.f), Vector(0.f, 0.f, -1.f)};
+  ply.colors = {Pixel(255, 0, 128), Pixel(1, 2, 3), Pixel(0, 0, 0), Pixel(255, 255, 255)};
+  ply.uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(1.f, 1.f), Uv(0.f, 1.f)};
+  ply.wedge_keys.push(PlyMesh::Key{"sph", 2, {1.f, 0.f, nan, nan, nan, 0.5f, 0.25f, 0.125f}});
+  ply.wedge_keys.push(PlyMesh::Key{"cusp", 0, {0.f, 1.f, 0.f, 0.f}});
+  ply.wedge_keys.push(PlyMesh::Key{"nowhere", 1, {nan, nan, nan, nan}});
+  ply.face_vertices = {0, 1, 2, 0, 2, 3};
+  ply.face_start = {0, 3, 6};
+  ply.face_matids = Array<int>{0, 1};
+  ply.materials = {"matid=0 mat=\"a b\"", "matid=1 hole", "matid=2 unused=5"};
+  ply.edge_vertices = {V(0, 2), V(1, 2)};
+  ply.edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 0.f}});
+  return ply;
 }
 
 void test_named_attributes() {
   const float nan = std::numeric_limits<float>::quiet_NaN();
   const EElement wedge = EElement::wedge, face = EElement::face, edge = EElement::edge;
-  // Two triangles over 4 wedges, with two listed edges.
-  PlyMesh mesh0;
-  mesh0.points = {Point(0.f, 0.f, 0.f), Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f)};
-  mesh0.normals = {Vector(0.f, 0.f, 1.f), Vector(0.f, 1.f, 0.f), Vector(1.f, 0.f, 0.f), Vector(0.f, 0.f, -1.f)};
-  mesh0.colors = {Pixel(255, 0, 128), Pixel(1, 2, 3), Pixel(0, 0, 0), Pixel(255, 255, 255)};
-  mesh0.uvs = {Uv(0.f, 0.f), Uv(1.f, 0.f), Uv(1.f, 1.f), Uv(0.f, 1.f)};
-  mesh0.wedge_keys.push(PlyMesh::Key{"sph", 2, {1.f, 0.f, nan, nan, nan, 0.5f, 0.25f, 0.125f}});
-  mesh0.wedge_keys.push(PlyMesh::Key{"cusp", 0, {0.f, 1.f, 0.f, 0.f}});
-  mesh0.wedge_keys.push(PlyMesh::Key{"nowhere", 1, {nan, nan, nan, nan}});
-  mesh0.face_vertices = {0, 1, 2, 0, 2, 3};
-  mesh0.face_start = {0, 3, 6};
-  mesh0.face_matids = Array<int>{0, 1};
-  mesh0.materials = {"matid=0 mat=\"a b\"", "matid=1 hole", "matid=2 unused=5"};
-  mesh0.edge_vertices = {V(0, 2), V(1, 2)};
-  mesh0.edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 0.f}});
+  const PlyMesh ply0 = create_mesh_with_attributes();
   showf("named attributes: initial\n");
-  for (const EElement element : {wedge, face, edge}) show_attributes(mesh0, element);
-  assertx(!mesh0.get_attribute(wedge, "absent") && !mesh0.get_attribute(face, "hole"));
+  for (const EElement element : {wedge, face, edge}) show_attributes(ply0, element);
+  assertx(!ply0.get_attribute(wedge, "absent") && !ply0.get_attribute(face, "hole"));
   {
-    PlyMesh mesh = mesh0;
+    PlyMesh ply = create_mesh_with_attributes();
     showf("remove\n");
-    for (const char* name : {"normal", "rgb", "sph", "absent"}) mesh.remove_attribute(wedge, name);
-    mesh.corner_uvs.init(mesh.face_vertices.num(), Uv(0.f, 0.f));
-    mesh.remove_attribute(wedge, "uv");
-    assertx(mesh.normals.empty() && mesh.colors.empty() && mesh.uvs.empty() && mesh.corner_uvs.empty());
-    mesh.remove_attribute(face, "matid");
-    mesh.remove_attribute(face, "hole");
-    mesh.remove_attribute(edge, "sharp");
-    for (const EElement element : {wedge, face, edge}) show_attributes(mesh, element);
+    for (const char* name : {"normal", "rgb", "sph", "absent"}) ply.remove_attribute(wedge, name);
+    ply.corner_uvs.init(ply.face_vertices.num(), Uv(0.f, 0.f));
+    ply.remove_attribute(wedge, "uv");
+    assertx(ply.normals.empty() && ply.colors.empty() && ply.uvs.empty() && ply.corner_uvs.empty());
+    ply.remove_attribute(face, "matid");
+    ply.remove_attribute(face, "hole");
+    ply.remove_attribute(edge, "sharp");
+    for (const EElement element : {wedge, face, edge}) show_attributes(ply, element);
   }
   {
-    PlyMesh mesh = mesh0;
+    PlyMesh ply = create_mesh_with_attributes();
     showf("set: an array becomes a key if a value is absent or if the dimension differs\n");
-    mesh.set_attribute(wedge, PlyMesh::Key{"normal", 3, {0.f, 0.f, 1.f, nan, nan, nan, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f}});
-    mesh.set_attribute(wedge, PlyMesh::Key{"uv", 1, {1.f, 2.f, 3.f, 4.f}});
-    mesh.set_attribute(wedge, PlyMesh::Key{"cusp", 0, {0.f, 0.f, 0.f, 0.f}});  // No instance has a value.
+    ply.set_attribute(wedge, PlyMesh::Key{"normal", 3, {0.f, 0.f, 1.f, nan, nan, nan, 0.f, 1.f, 0.f, 1.f, 0.f, 0.f}});
+    ply.set_attribute(wedge, PlyMesh::Key{"uv", 1, {1.f, 2.f, 3.f, 4.f}});
+    ply.set_attribute(wedge, PlyMesh::Key{"cusp", 0, {0.f, 0.f, 0.f, 0.f}});  // No instance has a value.
     // The colors are clamped to [0, 1] and quantized to 8 bits.
-    mesh.set_attribute(wedge, PlyMesh::Key{"rgb", 3, {-1.f, 2.f, 0.5f, 0.f, 1.f, 0.2f, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f}});
-    assertx(mesh.normals.empty() && mesh.uvs.empty() && mesh.colors[0] == Pixel(0, 255, 128));
-    show_attributes(mesh, wedge);
+    ply.set_attribute(wedge, PlyMesh::Key{"rgb", 3, {-1.f, 2.f, 0.5f, 0.f, 1.f, 0.2f, 0.f, 0.f, 0.f, 1.f, 1.f, 1.f}});
+    assertx(ply.normals.empty() && ply.uvs.empty() && ply.colors[0] == Pixel(0, 255, 128));
+    show_attributes(ply, wedge);
     showf("set: a key becomes an array again\n");
-    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "normal"));
-    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "uv"));
-    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "rgb"));
-    mesh.set_attribute(wedge, *mesh0.get_attribute(wedge, "cusp"));
-    assertx(mesh.normals == mesh0.normals && mesh.uvs == mesh0.uvs && mesh.colors == mesh0.colors);
-    show_attributes(mesh, wedge);
+    ply.set_attribute(wedge, *ply0.get_attribute(wedge, "normal"));
+    ply.set_attribute(wedge, *ply0.get_attribute(wedge, "uv"));
+    ply.set_attribute(wedge, *ply0.get_attribute(wedge, "rgb"));
+    ply.set_attribute(wedge, *ply0.get_attribute(wedge, "cusp"));
+    assertx(ply.normals == ply0.normals && ply.uvs == ply0.uvs && ply.colors == ply0.colors);
+    show_attributes(ply, wedge);
   }
   {
-    PlyMesh mesh = mesh0;
+    PlyMesh ply = create_mesh_with_attributes();
     showf("set: faces, replacing the attribute within the material strings\n");
-    mesh.materials[0] += " rgb=(1 1 1)";
-    mesh.set_attribute(face, PlyMesh::Key{"rgb", 3, {1.f, 0.f, 0.f, 0.f, 0.f, 1.f}});
-    mesh.set_attribute(face, PlyMesh::Key{"hole", 0, {1.f, 0.f}});
-    assertx(mesh.face_colors.num() == 2);
-    show_attributes(mesh, face);
-    mesh.set_attribute(face, PlyMesh::Key{"rgb", 3, {nan, nan, nan, 0.f, 0.f, 1.f}});
-    assertx(mesh.face_colors.empty());
-    show_attributes(mesh, face);
+    ply.materials[0] += " rgb=(1 1 1)";
+    ply.set_attribute(face, PlyMesh::Key{"rgb", 3, {1.f, 0.f, 0.f, 0.f, 0.f, 1.f}});
+    ply.set_attribute(face, PlyMesh::Key{"hole", 0, {1.f, 0.f}});
+    assertx(ply.face_colors.num() == 2);
+    show_attributes(ply, face);
+    ply.set_attribute(face, PlyMesh::Key{"rgb", 3, {nan, nan, nan, 0.f, 0.f, 1.f}});
+    assertx(ply.face_colors.empty());
+    show_attributes(ply, face);
   }
   {
-    PlyMesh mesh = mesh0;
+    PlyMesh ply = create_mesh_with_attributes();
     showf("copy\n");
     for (const auto& [old_name, new_name] :
          {std::pair{"normal", "normal2"}, std::pair{"rgb", "rgb2"}, std::pair{"sph", "uv"},
           std::pair{"absent", "cusp"}, std::pair{"sph", "sph"}})
-      mesh.copy_attribute(wedge, old_name, new_name);
-    show_attributes(mesh, wedge);
-    mesh.copy_attribute(wedge, "normal2", "normal");
-    mesh.copy_attribute(wedge, "rgb2", "rgb");  // The 3 decimals suffice to recover the 8-bit colors.
-    assertx(mesh.normals == mesh0.normals && mesh.colors == mesh0.colors);
-    mesh.copy_attribute(face, "mat", "mat2");  // Non-numeric, and absent in the second face.
-    mesh.copy_attribute(face, "hole", "matid");
-    mesh.copy_attribute(edge, "sharp", "crease");
-    for (const EElement element : {face, edge}) show_attributes(mesh, element);
+      ply.copy_attribute(wedge, old_name, new_name);
+    show_attributes(ply, wedge);
+    ply.copy_attribute(wedge, "normal2", "normal");
+    ply.copy_attribute(wedge, "rgb2", "rgb");  // The 3 decimals suffice to recover the 8-bit colors.
+    assertx(ply.normals == ply0.normals && ply.colors == ply0.colors);
+    ply.copy_attribute(face, "mat", "mat2");  // Non-numeric, and absent in the second face.
+    ply.copy_attribute(face, "hole", "matid");
+    ply.copy_attribute(edge, "sharp", "crease");
+    for (const EElement element : {face, edge}) show_attributes(ply, element);
   }
   {
-    PlyMesh mesh = mesh0;
+    PlyMesh ply = create_mesh_with_attributes();
     showf("assign\n");
-    mesh.assign_attribute(wedge, "flag", "");
-    mesh.assign_attribute(wedge, "sph", "2.5");
-    mesh.assign_attribute(wedge, "uv", "(0.5 0.25)");
-    assertx(mesh.uvs.num() == 4);
-    mesh.assign_attribute(edge, "sharp", "");
-    mesh.assign_attribute(face, "mat", "\"c d\"");
-    mesh.assign_attribute(face, "size", "3");
-    for (const EElement element : {wedge, face, edge}) show_attributes(mesh, element);
+    ply.assign_attribute(wedge, "flag", "");
+    ply.assign_attribute(wedge, "sph", "2.5");
+    ply.assign_attribute(wedge, "uv", "(0.5 0.25)");
+    assertx(ply.uvs.num() == 4);
+    ply.assign_attribute(edge, "sharp", "");
+    ply.assign_attribute(face, "mat", "\"c d\"");
+    ply.assign_attribute(face, "size", "3");
+    for (const EElement element : {wedge, face, edge}) show_attributes(ply, element);
     showf("assign: faces with keys\n");
-    mesh.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
-    mesh.assign_attribute(face, "size", "(4 5)");
-    mesh.assign_attribute(face, "mat", "\"e f\"");
-    show_attributes(mesh, face);
+    ply.face_keys.push(PlyMesh::Key{"oldfid", 1, {7.f, nan}});
+    ply.assign_attribute(face, "size", "(4 5)");
+    ply.assign_attribute(face, "mat", "\"e f\"");
+    show_attributes(ply, face);
     showf("assign: faces without materials\n");
-    mesh.materials.init(0), mesh.face_matids.init(0), mesh.face_keys.init(0);
-    mesh.assign_attribute(face, "mat", "\"g h\"");
-    show_attributes(mesh, face);
+    ply.materials.init(0), ply.face_matids.init(0), ply.face_keys.init(0);
+    ply.assign_attribute(face, "mat", "\"g h\"");
+    show_attributes(ply, face);
   }
   {  // The results of these functions are valid contents of a file.
-    PlyMesh mesh = mesh0;
-    mesh.remove_attribute(wedge, "nowhere");
-    mesh.copy_attribute(wedge, "rgb", "rgb2");
-    mesh.assign_attribute(edge, "width", "0.5");
+    PlyMesh ply = create_mesh_with_attributes();
+    ply.remove_attribute(wedge, "nowhere");
+    ply.copy_attribute(wedge, "rgb", "rgb2");
+    ply.assign_attribute(edge, "width", "0.5");
     for (const bool binary : {true, false})
-      showf("named attributes binary=%d same=%d\n", binary, same_meshes(mesh, round_trip(mesh, binary)));
+      showf("named attributes binary=%d same=%d\n", binary, same_meshes(ply, round_trip(ply, binary)));
   }
 }
 

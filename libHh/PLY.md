@@ -73,6 +73,9 @@ The member functions `attribute_names()`, `get_attribute()`, `set_attribute()`, 
 `copy_attribute()`, and `assign_attribute()` access the attributes of the wedges, faces, and edges by name, as in the
 strings of a `GMesh`: the attributes `normal`, `rgb`, and `uv` are in their dedicated arrays when every instance has
 them, the others in keys, and the face attributes may also be within the material strings.
+Other member functions remove faces, edges, and vertices, and modify the wedges.
+[`PlyOp.h`](PlyOp.h) declares the adjacency `PlyAdjacency` and `canonicalize()`, which regroups the wedges as
+`GMesh::to_ply()` does, for the programs that modify a `PlyMesh` directly (`Filterply` and `SphereParam`).
 
 ## Filterply
 

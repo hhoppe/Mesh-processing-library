@@ -25,6 +25,9 @@ namespace hh {
 //   (properties float "c0", "c1", ...) the numeric vector value of attribute <key>, with NaN in all components for
 //   an absent value, or (property uchar "flag") whether the instance has the valueless attribute <key>.
 struct PlyMesh {
+  PlyMesh() = default;
+  PlyMesh(PlyMesh&&) = default;  // Movable but not copyable, to avoid the unintended copy of a large mesh.
+  PlyMesh& operator=(PlyMesh&&) = default;
   // An attribute of the PLY vertices, edges, or faces, stored in a trailing element "wedge_<name>", "edge_<name>", or
   // "face_<name>".
   struct Key {
@@ -57,6 +60,7 @@ struct PlyMesh {
   Array<Key> face_keys;            // Per-face attributes.
   Array<Pixel> face_colors;        // Per face (red, green, blue[, alpha]; float colors scaled by 255), or empty.
   Array<string> comments;          // The header comments other than the materials (without the leading "comment ").
+
   // Append each line of text (e.g., diagnostics_transcript(), to record the provenance) as a comment.
   void add_comment_lines(std::string_view text);
   [[nodiscard]] int num_faces() const { return max(face_start.num() - 1, 0); }
@@ -96,6 +100,41 @@ struct PlyMesh {
   // parenthesized list of numbers.  For the faces, it is assigned within the material strings (where it may be
   // non-numeric) unless the faces have keys or colors.  Dies on a non-numeric value for the wedges or edges.
   void assign_attribute(EElement element, std::string_view name, std::string_view value);
+
+  // ** Modification of the elements.  Here, a "wedge" is a PLY vertex, and a "vertex" is a mesh vertex.
+
+  // Returns the mesh vertex of wedge w.
+  [[nodiscard]] int mesh_vertex(int w) const { return wedge_vertex.num() ? wedge_vertex[w] : w; }
+  // Make the optional array wedge_vertex, vertex_ids, or face_ids explicit.
+  void ensure_wedge_vertex();
+  void ensure_vertex_ids();
+  void ensure_face_ids();
+  [[nodiscard]] int max_vertex_id() const;
+  [[nodiscard]] int max_face_id() const;
+  // Remove the faces f for which remove[f] is true; the other faces keep their order and ids.
+  void remove_faces(CArrayView<bool> remove);
+  // Remove the edges i (of the element "edge") for which remove[i] is true.
+  void remove_edges(CArrayView<bool> remove);
+  // Remove the vertices v for which remove[v] is true, with all their wedges (which no face may use); the other
+  // vertices keep their order and ids.
+  void remove_vertices(CArrayView<bool> remove);
+  // Keep only the wedges kept[0], kept[1], ..., which become the wedges 0, 1, ..., and update the faces and edges
+  // accordingly.  Every wedge used by a face must be kept.  An edge is removed if one of its vertices has no more
+  // wedge.
+  void select_wedges(CArrayView<int> kept);
+  // More generally, make each new wedge i a copy of the old wedge source[i] (at the same vertex), and make each face
+  // corner k (an index into face_vertices) refer to the new wedge corner_wedge[k].
+  void replace_wedges(CArrayView<int> source, CArrayView<int> corner_wedge);
+  // Append a copy of wedge w as a wedge of vertex v; returns its index.
+  [[nodiscard]] int append_wedge_copy(int w, int v);
+  // Returns true if the two wedges have the same attributes (comparing the bits of the values, as GMesh::to_ply()
+  // compares its records).
+  [[nodiscard]] bool same_wedge_attributes(int w1, int w2) const;
+  // Die unless each vertex has wedges, all at the same position, as GMesh::from_ply() requires.
+  void check_wedges() const;
+  // Convert the uv values of the face corners (corner_uvs, the only attribute that is stored per corner), if any, to
+  // those of wedges, by giving each corner its own copy of its wedge.
+  void fold_corner_uvs();
 };
 
 // Read the header lines of a PLY file, from "ply" through "end_header", without any trailing whitespace or '\r'.
@@ -118,7 +157,7 @@ struct PlyMesh {
 // Write a PLY file, in the format binary_big_endian (network order) or else, if the environment variable PLY_BINARY
 // is 0 (read at each call), ascii, including the trailing elements above for the nonempty arrays.  A comment that
 // would read as a material definition is indented by a space.
-void write_ply(std::ostream& os, const PlyMesh& mesh);
+void write_ply(std::ostream& os, const PlyMesh& ply);
 
 }  // namespace hh
 

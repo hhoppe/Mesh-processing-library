@@ -103,10 +103,13 @@ $(deepclean_dirs):
 	$(MAKE) -C $(call dir_of,$(@:deepclean_%=%)) -s deepclean
 
 depend_dirs = $(foreach n,$(dirs+test+all),depend_$(n))  # Pseudo-dep. to enable "make -j depend" parallelism.
+# Directories that this CONFIG does not build may lack their system headers, so just delete their $(make_dep);
+# the next build that uses them recreates it.
+depend_later = $(filter-out $(dirs+test),$(dirs+test+all))
 depend: $(depend_dirs)
 $(depend_dirs):                 # Enables "make -j" parallelism.
 	rm -f $(call dir_of,$(@:depend_%=%))/$(make_dep)
-	$(MAKE) -C $(call dir_of,$(@:depend_%=%)) $(make_dep)
+	$(if $(filter $(depend_later),$(@:depend_%=%)),,$(MAKE) -C $(call dir_of,$(@:depend_%=%)) $(make_dep))
 
 debug:
 #	$(info LDLIBS=$(LDLIBS) value(LDLIBS)=$(value LDLIBS))

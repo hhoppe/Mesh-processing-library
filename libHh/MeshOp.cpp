@@ -99,17 +99,21 @@ Set<Face> gather_component_v(const Mesh& mesh, Face f) {
   return setf;
 }
 
-Array<Set<Face>> gather_components(const Mesh& mesh) {
-  Array<Set<Face>> components;
-  Set<Face> setfvis;  // Faces already considered.
+Array<Array<Face>> gather_components(const Mesh& mesh) {
+  // Flagging the visited faces is several times faster than recording them in a Set<Face>.
+  Mesh& mesh2 = const_cast<Mesh&>(mesh);
+  for (Face f : mesh.faces()) mesh2.flags(f).flag(fflag_visited) = false;
+  Array<Array<Face>> components;
   for (Face f : mesh.faces()) {
-    if (setfvis.contains(f)) continue;
-    components.push(gather_component(mesh, f));
-    const Set<Face>& setf = components.last();
-    if (setf.num() == mesh.num_faces()) return components;  // Shortcut for single component.
-    for (Face ff : setf) setfvis.enter(ff);
+    if (mesh2.flags(f).flag(fflag_visited).set(true)) continue;
+    Array<Face> component{f};
+    // The component also serves as the queue of its breadth-first traversal, so it grows within the loop.
+    for (int i = 0; i < component.num(); i++)
+      for (Face f2 : mesh.faces(component[i]))
+        if (!mesh2.flags(f2).flag(fflag_visited).set(true)) component.push(f2);
+    components.push(std::move(component));
   }
-  const auto by_increasing_size = [](const Set<Face>& a, const Set<Face>& b) { return a.num() < b.num(); };
+  const auto by_increasing_size = [](const Array<Face>& a, const Array<Face>& b) { return a.num() < b.num(); };
   sort(components, by_increasing_size);
   return components;
 }

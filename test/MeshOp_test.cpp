@@ -101,7 +101,7 @@ void test_topology() {
     }
     const Face f = tm.mesh.create_face(va);
     SHOW(mesh_genus_string(tm.mesh));
-    const Array<Set<Face>> components = gather_components(tm.mesh);
+    const Array<Array<Face>> components = gather_components(tm.mesh);
     SHOW(components.num(), components[0].num(), components[1].num());  // In order of increasing size.
     assertx(gather_component(tm.mesh, f).num() == 1);
     assertx(gather_component_v(tm.mesh, f).num() == 1);

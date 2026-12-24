@@ -23,7 +23,7 @@ namespace hh {
 [[nodiscard]] Set<Face> gather_component_v(const Mesh& mesh, Face f);
 
 // Gather all connected components (connected through Face-Edge-Face), in order of increasing size.
-[[nodiscard]] Array<Set<Face>> gather_components(const Mesh& mesh);
+[[nodiscard]] Array<Array<Face>> gather_components(const Mesh& mesh);
 
 // Returns statistics on the number of edges in each gather_boundary() loop.
 [[nodiscard]] Stat mesh_stat_boundaries(const Mesh& mesh);

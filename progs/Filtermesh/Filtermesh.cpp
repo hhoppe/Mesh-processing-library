@@ -1876,9 +1876,9 @@ void do_quadodddiag() {
 
 // *** rmcomponents
 
-void remove_component(const Set<Face>& setf) {
+void remove_component(CArrayView<Face> component) {
   Set<Vertex> setv;
-  for (Face f : setf) {
+  for (Face f : component) {
     for (Vertex v : mesh.vertices(f)) setv.add(v);  // May already be there.
     mesh.destroy_face(f);
   }
@@ -1897,13 +1897,13 @@ void remove_isolated_vertices() {
 void do_rmcomp(Args& args) {
   HH_TIMER("_rmcomp");
   const int maxnumf = args.get_int();
-  const Array<Set<Face>> components = gather_components(mesh);
+  const Array<Array<Face>> components = gather_components(mesh);
   HH_STAT(Sfacesrem);
-  for (const Set<Face>& setf : components) {
-    const int nf = setf.num();
-    if (nf >= maxnumf) continue;
+  for (const Array<Face>& component : components) {
+    const int nf = component.num();
+    if (nf >= maxnumf) break;  // The components are in order of increasing size.
     Sfacesrem.enter(nf);
-    remove_component(setf);
+    remove_component(component);
   }
   showdf("Removed %d out of %d mesh components\n", Sfacesrem.inum(), components.num());
   remove_isolated_vertices();
@@ -1913,13 +1913,11 @@ void do_rmcompn(Args& args) {
   HH_TIMER("_rmcompn");
   const int ncomp = args.get_int();
   HH_STAT(Sfacesrem);
-  const Array<Set<Face>> components = gather_components(mesh);
+  const Array<Array<Face>> components = gather_components(mesh);
   const int num_to_remove = max(components.num() - ncomp, 0);
   for_int(i, num_to_remove) {
-    const Set<Face>& setf = components[i];
-    const int nf = setf.num();
-    Sfacesrem.enter(nf);
-    remove_component(setf);
+    Sfacesrem.enter(components[i].num());
+    remove_component(components[i]);
   }
   showdf("Removed %d out of %d mesh components\n", Sfacesrem.inum(), components.num());
   remove_isolated_vertices();

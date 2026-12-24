@@ -83,7 +83,8 @@ cxx_disable_all_warnings = -w
 #	$(COMPILE.cpp) $(OUTPUT_OPTION) $<
 %.o : %.cpp
 #	@echo $(CXX) $<
-	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(ccache) $(COMPILE.cpp) -o $@ $(foreach f,$<,$(call drive_abspath,$(f)))
+	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(ccache) $(COMPILE.cpp) -o $@ \
+	  $(foreach f,$<,$(call drive_abspath,$(f)))
 
 # Use absolute pathnames for source files, to get these in warnings and errors.
 # %.o : %.c

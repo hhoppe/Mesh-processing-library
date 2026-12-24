@@ -221,7 +221,8 @@ cmd_cached_exe = $(ccache) $(COMPILE.cpp) $(call obj_output,$(tmp_obj)) $(foreac
 # The "rm -f $@" is introduced to delete any Unix executable "$@" in the same location if building "$@.exe", to avoid
 # having that Unix executable being considered when running a *_test.script.
 % : %.cpp
-	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(if $(is_mswin:0=),rm -f $@; )$(if $(cache_exe),$(cmd_cached_exe),$(cmd_exe))
+	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(if $(is_mswin:0=),rm -f $@; ) \
+	  $(if $(cache_exe),$(cmd_cached_exe),$(cmd_exe))
 
 % : %.c
 	$(if $(want_plain_compiler:0=)$(DEBUG_MAKE),,@)$(if $(is_mswin:0=),rm -f $@; )$(CC) \

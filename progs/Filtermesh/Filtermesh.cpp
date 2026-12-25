@@ -1676,7 +1676,10 @@ void do_fillholes(Args& args) {
       for (Face f : setf) mesh.update_string(f, "hole", "");
     if (hole_sharp && ne >= hole_sharp)
       for (Face f : setf)
-        for (Edge ee : mesh.edges(f)) mesh.update_string(ee, "sharp", "");
+        for (Edge ee : mesh.edges(f)) {
+          mesh.update_string(ee, "sharp", "");
+          mesh.flags(ee).flag(GMesh::eflag_sharp) = true;  // E.g., for -assign_normals.
+        }
     if (0)
       for (Face f : setf) showdf(" filling in hole with %d sides\n", mesh.num_vertices(f));
   }

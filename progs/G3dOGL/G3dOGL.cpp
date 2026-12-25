@@ -3626,7 +3626,7 @@ bool PmState::flat_shaded() const { return !lsmooth && !pmesh->_info._has_rgb; }
 // The walk could instead run in the background: fill_buffers() would upload the unordered triangles and launch
 // std::async(std::launch::async, ...) to compute the reordered triangles, which then calls hw.wake_up(); draw()
 // would test the std::future with wait_for(0s) and, once it is ready, upload its result into buffers[2].  Because the
-// walk reads pmi._faces and pmi._fnei, update_lod() would first set a std::atomic<bool> that the walk polls to stop
+// walk reads pmi._faces and pmi._opp, update_lod() would first set a std::atomic<bool> that the walk polls to stop
 // early, and wait for the future, before changing the mesh.
 constexpr bool k_reorder_pm_faces = false;
 
@@ -3681,7 +3681,7 @@ void PmState::fill_buffers(bool reorder) {
       order.push(f);
       int fnext = -1;
       for_int(k, 3) {
-        const int jj = mod3(j + k), fn = wmesh._fnei[f].faces[jj];
+        const int jj = mod3(j + k), fn = wmesh.opp_face(f, jj);
         if (fn >= 0 && !visited[fn] && matid_of(fn) == matid_of(f)) {
           fnext = fn;
           j = mod3(jj + 1);
@@ -3732,7 +3732,7 @@ void PmState::fill_edge_buffer() {
       for_int(j, 3) {
         const int w0 = w[j], w1 = w[mod3(j + 1)];
         const int v0 = wmesh._wedges[w0].vertex, v1 = wmesh._wedges[w1].vertex;
-        if (v0 < v1 || wmesh._fnei[f].faces[mod3(j + 2)] < 0) func(V(w0, w1));
+        if (v0 < v1 || wmesh.opp_face(f, mod3(j + 2)) < 0) func(V(w0, w1));
       }
     }
   };
@@ -3828,7 +3828,7 @@ void PmState::draw_edges_in_uv_domain() const {
     const int w0 = w[j], w1 = w[mod3(j + 1)];
     // An edge whose two faces share both wedges is continuous in the uv domain, so draw it from just one face; at
     // a uv seam, the two faces draw their two distinct copies of the edge.
-    if (const int fn = wmesh._fnei[f].faces[mod3(j + 2)]; fn >= 0 && w0 > w1) {
+    if (const int fn = wmesh.opp_face(f, mod3(j + 2)); fn >= 0 && w0 > w1) {
       const Vec3<int>& wn = wmesh._faces[fn].wedges;
       if (contains(wn, w0) && contains(wn, w1)) continue;
     }

@@ -104,7 +104,7 @@ void AWMesh::ogl_render_faces_strips(const PMeshInfo& pminfo, int use_texture) {
       v1n = _wedges[w1n].vertex;
       glVertex3fv(_vertices[v1n].attrib.point.data());
     }
-    int fn = _fnei[f].faces[0];
+    int fn = opp_face(f, 0);
     for (;;) {
       // *** First iteration of loop
       {
@@ -114,18 +114,18 @@ void AWMesh::ogl_render_faces_strips(const PMeshInfo& pminfo, int use_texture) {
           if (_faces[fn].wedges[2] != w1n) break;
           _faces[fn].attrib.matid = matidv;
           w2n = _faces[fn].wedges[1];
-          fn = _fnei[fn].faces[0];
+          fn = opp_face(fn, 0);
         } else if (wrand == w1n) {
           if (_faces[fn].wedges[1] != w2n) break;
           _faces[fn].attrib.matid = matidv;
           w2n = _faces[fn].wedges[2];
-          fn = _fnei[fn].faces[1];
+          fn = opp_face(fn, 1);
         } else {
           if (_faces[fn].wedges[1] != w1n) break;
           if (_faces[fn].wedges[2] != w2n) break;
           _faces[fn].attrib.matid = matidv;
           w2n = wrand;
-          fn = _fnei[fn].faces[2];
+          fn = opp_face(fn, 2);
         }
         if (has_uv) glTexCoord2fv(_wedges[w2n].attrib.uv.data());
         glNormal3fv(_wedges[w2n].attrib.normal.data());
@@ -139,18 +139,18 @@ void AWMesh::ogl_render_faces_strips(const PMeshInfo& pminfo, int use_texture) {
           if (_faces[fn].wedges[2] != w1n) break;
           _faces[fn].attrib.matid = matidv;
           w1n = _faces[fn].wedges[1];
-          fn = _fnei[fn].faces[2];
+          fn = opp_face(fn, 2);
         } else if (wrand == w1n) {
           if (_faces[fn].wedges[1] != w2n) break;
           _faces[fn].attrib.matid = matidv;
           w1n = _faces[fn].wedges[2];
-          fn = _fnei[fn].faces[0];
+          fn = opp_face(fn, 0);
         } else {
           if (_faces[fn].wedges[1] != w1n) break;
           if (_faces[fn].wedges[2] != w2n) break;
           _faces[fn].attrib.matid = matidv;
           w1n = wrand;
-          fn = _fnei[fn].faces[1];
+          fn = opp_face(fn, 1);
         }
         if (has_uv) glTexCoord2fv(_wedges[w1n].attrib.uv.data());
         glNormal3fv(_wedges[w1n].attrib.normal.data());
@@ -182,12 +182,12 @@ void AWMesh::ogl_render_edges() {
     const int v1 = _wedges[w1].vertex;
     const Point& p0 = _vertices[v0].attrib.point;
     const Point& p1 = _vertices[v1].attrib.point;
-    pm_draw_segment(v0, v1, _fnei[f].faces[2], p0, p1);
+    pm_draw_segment(v0, v1, opp_face(f, 2), p0, p1);
     const int w2 = _faces[f].wedges[2];
     const int v2 = _wedges[w2].vertex;
     const Point& p2 = _vertices[v2].attrib.point;
-    pm_draw_segment(v1, v2, _fnei[f].faces[0], p1, p2);
-    pm_draw_segment(v2, v0, _fnei[f].faces[1], p2, p0);
+    pm_draw_segment(v1, v2, opp_face(f, 0), p1, p2);
+    pm_draw_segment(v2, v0, opp_face(f, 1), p2, p0);
   }
   glEnd();
 }

@@ -452,7 +452,7 @@ void create_general_wedges(WorkMesh& mesh, RawMesh& raw) {
     const int n = faces.num();
     const auto corner = [&](int i) { return 3 * faces[i] + mesh.get_jvf(v, faces[i]); };
     const int f_last = faces.last();
-    const bool closed = mesh._fnei[f_last].faces[mod3(mesh.get_jvf(v, f_last) + 1)] == faces[0];
+    const bool closed = mesh.ccw_corner(mesh.corner(v, f_last)).f == faces[0];
     const AttribInfo* vi = vinfo(v);
     const bool has_vertex_normal = vi && vi->normal[0] != k_undefined;
     int num_corner_normals = 0;

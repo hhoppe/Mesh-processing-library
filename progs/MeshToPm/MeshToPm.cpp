@@ -64,7 +64,7 @@ string genus_string() {
     for_int(j, 3) {
       has_face[mesh.vertex(f, j)] = true;
       unite(component, mesh.vertex(f, j), mesh.vertex(f, mod3(j + 1)));
-      if (mesh._fnei[f].faces[j] != AWMesh::k_undefined) continue;
+      if (mesh.opp_face(f, j) >= 0) continue;
       num_boundary_edges++;
       const int v1 = mesh.vertex(f, mod3(j + 1)), v2 = mesh.vertex(f, mod3(j + 2));
       unite(loop, v1, v2);

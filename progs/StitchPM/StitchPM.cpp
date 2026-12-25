@@ -197,7 +197,7 @@ void do_stitch() {
       pmeshes[bx, by]._base_mesh._vertices.clear();
       pmeshes[bx, by]._base_mesh._wedges.clear();
       pmeshes[bx, by]._base_mesh._faces.clear();
-      pmeshes[bx, by]._base_mesh._fnei.clear();
+      pmeshes[bx, by]._base_mesh._opp.clear();
       pmeshes[bx, by]._vsplits.clear();
     }
   }

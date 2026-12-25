@@ -37,18 +37,6 @@ PmWedgeAttribD diff_attrib(const PmWedgeAttrib& a1, const PmWedgeAttrib& a2) {
 
 PmWedgeAttribD diff_zero(const PmWedgeAttrib& a1) { return diff_attrib(a1, PmWedgeAttrib{}); }
 
-// In face f, replace the neighbor fold by fnew (which may be -1).
-void relink(WorkMesh& mesh, int f, int fold, int fnew) {
-  if (f < 0) return;
-  for_int(j, 3) {
-    if (mesh._fnei[f].faces[j] == fold) {
-      mesh._fnei[f].faces[j] = fnew < 0 ? AWMesh::k_undefined : fnew;
-      return;
-    }
-  }
-  assertnever("");
-}
-
 }  // namespace
 
 void start_recording(const WorkMesh& mesh, PmRecorder& recorder) {
@@ -128,21 +116,19 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder) {
       flclw_corner = mesh.get_jvf(vt, fa);
     }
   }
-  // The positions of vs in fl and fr (a face created by a vsplit starts at vs), determined before any wedge of vt
-  // is transferred to vs, after which a face could have two corners whose wedges refer to vs.
+  // The positions of vs and vt in fl and fr (a face created by a vsplit starts at vs), determined before any wedge of
+  // vt is transferred to vs, after which a face could have two corners whose wedges refer to vs.
   const int rotation_fl = mesh.get_jvf(vs, fl), rotation_fr = fr >= 0 ? mesh.get_jvf(vs, fr) : 0;
+  const int jvt_fl = mesh.get_jvf(vt, fl), jvt_fr = fr >= 0 ? mesh.get_jvf(vt, fr) : 0;
   // Perform the collapse.
   mesh._vertices[vs].attrib.point = config.new_point;
   for (const auto& [c, w] : config.corner_wedges) mesh._faces[c / 3].wedges[c % 3] = w;
   for (const auto& [w, wa] : config.wedge_attribs) mesh._wedges[w].attrib = wa;
   for (const auto& [c, w] : config.corner_wedges)
     if (mesh._wedges[w].vertex == vt) mesh._wedges[w].vertex = vs;
-  relink(mesh, fa, fl, fb);
-  relink(mesh, fb, fl, fa);
-  if (fr >= 0) {
-    relink(mesh, fc, fr, fd);
-    relink(mesh, fd, fr, fc);
-  }
+  // Make fa and fb adjacent, and likewise fc and fd.
+  mesh.link_corners(mesh._opp[3 * fl + rotation_fl], mesh._opp[3 * fl + jvt_fl]);
+  if (fr >= 0) mesh.link_corners(mesh._opp[3 * fr + rotation_fr], mesh._opp[3 * fr + jvt_fr]);
   const int num_removed = fr >= 0 ? 2 : 1;
   int pm_index = -1;
   if (record) {
@@ -153,7 +139,7 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder) {
     if (f < 0) continue;
     const int rotation = f == fl ? rotation_fl : rotation_fr;
     mesh._faces[f].wedges = V(WorkMesh::k_face_removed, pm_index < 0 ? -1 : pm_index + (f == fr), rotation);
-    mesh._fnei[f].faces = ntimes<3>(AWMesh::k_undefined);
+    fill(mesh._opp.segment(3 * f, 3), AWMesh::k_undefined);
   }
   mesh._someface[vs] = config.corner_wedges[0].first / 3;
   if (mesh._someface[vl] == fl) {

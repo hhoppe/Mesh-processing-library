@@ -11,13 +11,13 @@ using namespace hh;
 
 namespace {
 
-// The original eager implementations, kept verbatim as the reference.
+// The original eager implementations, kept as the reference.  (They find the vertex again in each face.)
 struct Ref_VF : InlinedArray<int, 10> {
   Ref_VF(const AWMesh& mesh, int v, int f) {
     int ff = f, lastf, stopf;
     do {
       lastf = ff;
-      ff = mesh._fnei[ff].faces[mod3(mesh.get_jvf(v, ff) + 2)];  // Go clw.
+      ff = mesh.opp_face(ff, mod3(mesh.get_jvf(v, ff) + 2));  // Go clw.
     } while (ff >= 0 && ff != f);
     if (ff < 0) {
       stopf = ff;
@@ -27,7 +27,7 @@ struct Ref_VF : InlinedArray<int, 10> {
     }
     for (;;) {
       push(ff);
-      ff = mesh._fnei[ff].faces[mod3(mesh.get_jvf(v, ff) + 1)];  // Go ccw.
+      ff = mesh.opp_face(ff, mod3(mesh.get_jvf(v, ff) + 1));  // Go ccw.
       if (ff == stopf) break;
     }
   }
@@ -38,7 +38,7 @@ struct Ref_VV : InlinedArray<std::pair<int, int>, 10> {
     int ff = f, lastf;
     do {
       lastf = ff;
-      ff = mesh._fnei[ff].faces[mod3(mesh.get_jvf(v, ff) + 2)];  // Go clw.
+      ff = mesh.opp_face(ff, mod3(mesh.get_jvf(v, ff) + 2));  // Go clw.
     } while (ff >= 0 && ff != f);
     if (ff < 0) ff = lastf;
     int j = mesh.get_jvf(v, ff);
@@ -49,7 +49,7 @@ struct Ref_VV : InlinedArray<std::pair<int, int>, 10> {
       push(std::pair{vv, ff});
       vv = nextv;
       lastf = ff;
-      ff = mesh._fnei[ff].faces[mod3(j + 1)];
+      ff = mesh.opp_face(ff, mod3(j + 1));
       if (ff < 0) {
         nextv = -1;
         ff = lastf;
@@ -85,17 +85,16 @@ AWMesh make_mesh(int ny, int nx, bool wrap) {
       mesh._faces.push(face);
     }
   }
-  // Construct the dual adjacency: _fnei[f].faces[j] is across the edge opposite wedges[j].
-  Map<std::pair<int, int>, std::pair<int, int>> edge_map;  // (v1, v2) -> (face, j).
-  mesh._fnei.init(mesh._faces.num());
-  for_int(f, mesh._faces.num()) for_int(j, 3) mesh._fnei[f].faces[j] = AWMesh::k_undefined;
+  // Construct the adjacency: _opp[3 * f + j] is the corner opposite the same edge as corner j of face f.
+  Map<std::pair<int, int>, int> edge_map;  // (v1, v2) -> index of the opposite corner.
+  mesh._opp.init(3 * mesh._faces.num(), AWMesh::k_undefined);
   for_int(f, mesh._faces.num()) for_int(j, 3) {
     const int v1 = mesh._faces[f].wedges[mod3(j + 1)], v2 = mesh._faces[f].wedges[mod3(j + 2)];
-    edge_map.enter(std::pair{v1, v2}, std::pair{f, j});
+    edge_map.enter(std::pair{v1, v2}, 3 * f + j);
   }
   for_int(f, mesh._faces.num()) for_int(j, 3) {
     const int v1 = mesh._faces[f].wedges[mod3(j + 1)], v2 = mesh._faces[f].wedges[mod3(j + 2)];
-    if (const std::pair<int, int>* fj = edge_map.find_ptr(std::pair{v2, v1})) mesh._fnei[f].faces[j] = fj->first;
+    if (const int* c = edge_map.find_ptr(std::pair{v2, v1})) mesh._opp[3 * f + j] = *c;
   }
   return mesh;
 }
@@ -234,8 +233,8 @@ void test_io() {
     for_int(f, mesh._faces.num()) {
       assertx(mesh2._faces[f].wedges == mesh._faces[f].wedges);
       assertx(mesh2._faces[f].attrib.matid == mesh._faces[f].attrib.matid);
-      assertx(mesh2._fnei[f].faces == mesh._fnei[f].faces);
     }
+    assertx(mesh2._opp == mesh._opp);
     SHOW(mesh2._materials.num(), mesh2._materials.get(1));
   }
   {
@@ -278,12 +277,9 @@ void test_awmesh_from_wmesh() {
     WMesh wmesh = ref;  // The WMesh part (a copy, sliced).
     const AWMesh mesh(std::move(wmesh));
     mesh.ok();
-    assertx(mesh._fnei.num() == ref._fnei.num());
+    assertx(mesh._opp == ref._opp);
     int num_boundary = 0;
-    for_int(f, mesh._faces.num()) for_int(j, 3) {
-      assertx(mesh._fnei[f].faces[j] == ref._fnei[f].faces[j]);
-      num_boundary += mesh._fnei[f].faces[j] == AWMesh::k_undefined;
-    }
+    for (const int c : mesh._opp) num_boundary += c == AWMesh::k_undefined;
     SHOW(wrap, mesh._faces.num(), num_boundary);
   }
 }

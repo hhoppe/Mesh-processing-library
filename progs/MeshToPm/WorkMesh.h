@@ -12,19 +12,13 @@ struct PlyMesh;
 struct RawMesh;  // Defined in MeshInput.cpp.
 
 // An edge, identified by the face f and the index j of the face corner opposite the edge, i.e., the edge between
-// the face corners mod3(j + 1) and mod3(j + 2), across which lies the face _fnei[f].faces[j].
+// the face corners mod3(j + 1) and mod3(j + 2), across which lies the face opp_face(f, j).
 struct EdgeHandle {
   int f;
   int j;
 };
 
-// A face corner: the corner j of face f.  It is invalid (f < 0) to denote an absent corner.
-struct MCorner {
-  int f{-1};
-  int j{0};
-  [[nodiscard]] explicit operator bool() const { return f >= 0; }
-  [[nodiscard]] bool operator==(const MCorner&) const = default;
-};
+using MCorner = PmCorner;
 
 // The mesh being simplified: an AWMesh in which removed faces and wedges are tombstoned rather than deleted, plus
 // per-vertex information.  It is created only by its own members (read() or the explicit constructors), which
@@ -33,7 +27,7 @@ struct MCorner {
 class WorkMesh : public AWMesh {
  public:
   WorkMesh() = default;
-  // Take a complete AWMesh (_fnei.num() == _faces.num()), keeping its _fnei; a mesh built from scratch is passed as
+  // Take a complete AWMesh (_opp.num() == 3 * _faces.num()), keeping its _opp; a mesh built from scratch is passed as
   // AWMesh(std::move(wmesh)), and a PMeshIter, which stays in use, is copied as AWMesh(pmi).  The vertex and face ids
   // become the indices plus one.  The wedge normals are normalized, as when reading a file; die if one is zero, since
   // such a mesh could not be simplified.
@@ -66,12 +60,9 @@ class WorkMesh : public AWMesh {
   [[nodiscard]] Bbox<float, 3> bbox() const;  // Over the live vertices.
   [[nodiscard]] bool is_boundary_vertex(int v) const { return _vflags[v] & k_vflag_boundary; }
   [[nodiscard]] int degree(int v) const;  // Number of adjacent edges.
-  // Corners, with the rotations of Mesh: ccw and clw around a vertex (invalid across a boundary), or around a face.
-  [[nodiscard]] MCorner corner(int v, int f) const { return MCorner{f, get_jvf(v, f)}; }
+  // Corners; also see the member functions corner(), ccw_corner(), and clw_corner() of AWMesh.
   [[nodiscard]] int corner_vertex(MCorner c) const { return vertex(c.f, c.j); }
   [[nodiscard]] int corner_wedge(MCorner c) const { return _faces[c.f].wedges[c.j]; }
-  [[nodiscard]] MCorner ccw_corner(MCorner c) const { return adjacent_corner(c, mod3(c.j + 1)); }
-  [[nodiscard]] MCorner clw_corner(MCorner c) const { return adjacent_corner(c, mod3(c.j + 2)); }
   [[nodiscard]] static MCorner ccw_face_corner(MCorner c) { return MCorner{c.f, mod3(c.j + 1)}; }
   [[nodiscard]] static MCorner clw_face_corner(MCorner c) { return MCorner{c.f, mod3(c.j + 2)}; }
   // Returns the face across the edge (a, b) from face f, or -1 if f < 0 or the edge is a boundary.
@@ -80,74 +71,69 @@ class WorkMesh : public AWMesh {
   [[nodiscard]] bool vertex_has_multiple_wedges(int v) const;
 
   // As AWMesh::ccw_faces() and ccw_vertices(), but without the clw walk to find the start for an interior vertex.
-  struct WVF_sentinel {
+  // The range ccw_corners() has the corner of v in each of these faces.
+  struct WVC_sentinel {
     int _stopf;
   };
-  struct WVF_iterator {
+  struct WVC_iterator {
     using iterator_concept = std::forward_iterator_tag;
-    using value_type = int;
+    using value_type = MCorner;
     using difference_type = std::ptrdiff_t;
     const WorkMesh* _mesh{};
-    int _v{}, _ff{k_undefined};
+    MCorner _c;
     bool _beg{};
-    [[nodiscard]] bool operator==(const WVF_iterator& rhs) const { return _ff == rhs._ff && _beg == rhs._beg; }
-    [[nodiscard]] bool operator==(WVF_sentinel s) const { return !_beg && _ff == s._stopf; }
-    [[nodiscard]] int operator*() const noexcept { return _ff; }
-    WVF_iterator& operator++() {
+    [[nodiscard]] bool operator==(const WVC_iterator& rhs) const { return _c.f == rhs._c.f && _beg == rhs._beg; }
+    [[nodiscard]] bool operator==(WVC_sentinel s) const { return !_beg && _c.f == s._stopf; }
+    [[nodiscard]] MCorner operator*() const noexcept { return _c; }
+    WVC_iterator& operator++() {
       _beg = false;
-      _ff = _mesh->_fnei[_ff].faces[mod3(_mesh->get_jvf(_v, _ff) + 1)];
+      _c = _mesh->ccw_corner(_c);
       return *this;
     }
-    WVF_iterator operator++(int) {
+    WVC_iterator operator++(int) {
       auto t = *this;
       ++*this;
       return t;
     }
   };
-  struct WVF_range : std::ranges::view_interface<WVF_range> {
+  struct WVC_range : std::ranges::view_interface<WVC_range> {
     const WorkMesh* _mesh;
-    int _v, _startf, _stopf;
-    [[nodiscard]] WVF_iterator begin() const noexcept { return WVF_iterator{_mesh, _v, _startf, true}; }
-    [[nodiscard]] WVF_sentinel end() const noexcept { return WVF_sentinel{_stopf}; }
+    MCorner _start;
+    int _stopf;
+    [[nodiscard]] WVC_iterator begin() const noexcept { return WVC_iterator{_mesh, _start, true}; }
+    [[nodiscard]] WVC_sentinel end() const noexcept { return WVC_sentinel{_stopf}; }
   };
-  [[nodiscard]] int start_face(int v, int f) const {
-    if (!(_vflags[v] & k_vflag_boundary)) return f;
-    int ff = f, lastf;
-    do {
-      lastf = ff;
-      ff = _fnei[ff].faces[mod3(get_jvf(v, ff) + 2)];
-    } while (ff != k_undefined && ff != f);
-    return lastf;
+  [[nodiscard]] MCorner start_corner(int v, int f) const {
+    MCorner c = corner(v, f);
+    if (is_boundary_vertex(v))
+      while (const MCorner c2 = clw_corner(c)) c = c2;  // The most clw corner.
+    return c;
   }
-  [[nodiscard]] WVF_range ccw_faces(int v, int f) const {
-    const bool bnd = _vflags[v] & k_vflag_boundary;
-    return WVF_range{{}, this, v, start_face(v, f), bnd ? k_undefined : f};
+  [[nodiscard]] WVC_range ccw_corners(int v, int f) const {
+    return WVC_range{{}, this, start_corner(v, f), is_boundary_vertex(v) ? k_undefined : f};
+  }
+  [[nodiscard]] auto ccw_faces(int v, int f) const {
+    return ccw_corners(v, f) | views::transform([](MCorner c) { return c.f; });
   }
   struct WVV_iterator {
     using iterator_concept = std::forward_iterator_tag;
     using value_type = std::pair<int, int>;
     using difference_type = std::ptrdiff_t;
     WVV_iterator() = default;
-    WVV_iterator(const WorkMesh& mesh, int v, int ff) : _mesh(&mesh), _v(v), _ff(ff) {
-      _j = mesh.get_jvf(v, ff);
-      _vv = mesh._wedges[mesh._faces[ff].wedges[mod3(_j + 1)]].vertex;
+    WVV_iterator(const WorkMesh& mesh, MCorner c) : _mesh(&mesh), _c(c) {
+      _vv = mesh.vertex(c.f, mod3(c.j + 1));
       _stopv = _vv;
-      _nextv = mesh._wedges[mesh._faces[ff].wedges[mod3(_j + 2)]].vertex;
+      _nextv = mesh.vertex(c.f, mod3(c.j + 2));
     }
-    [[nodiscard]] bool operator==(const WVV_iterator& rhs) const { return _vv == rhs._vv && _ff == rhs._ff; }
+    [[nodiscard]] bool operator==(const WVV_iterator& rhs) const { return _vv == rhs._vv && _c.f == rhs._c.f; }
     [[nodiscard]] bool operator==(std::default_sentinel_t) const { return _vv == k_undefined; }
-    [[nodiscard]] std::pair<int, int> operator*() const noexcept { return std::pair{_vv, _ff}; }
+    [[nodiscard]] std::pair<int, int> operator*() const noexcept { return std::pair{_vv, _c.f}; }
     WVV_iterator& operator++() {
       _vv = _nextv;
-      const int lastf = _ff;
-      _ff = _mesh->_fnei[_ff].faces[mod3(_j + 1)];
-      if (_ff == k_undefined) {
-        _nextv = k_undefined;
-        _ff = lastf;
-      } else {
-        _j = _mesh->get_jvf(_v, _ff);
-        _nextv = _mesh->_wedges[_mesh->_faces[_ff].wedges[mod3(_j + 2)]].vertex;
-        if (_nextv == _stopv) _nextv = k_undefined;
+      _nextv = k_undefined;
+      if (const MCorner c = _mesh->ccw_corner(_c)) {
+        _c = c;
+        if (const int v = _mesh->vertex(c.f, mod3(c.j + 2)); v != _stopv) _nextv = v;
       }
       return *this;
     }
@@ -157,15 +143,16 @@ class WorkMesh : public AWMesh {
       return t;
     }
     const WorkMesh* _mesh{};
-    int _v{}, _ff{k_undefined}, _j{}, _vv{k_undefined}, _nextv{k_undefined}, _stopv{k_undefined};
+    MCorner _c;
+    int _vv{k_undefined}, _nextv{k_undefined}, _stopv{k_undefined};
   };
   struct WVV_range : std::ranges::view_interface<WVV_range> {
     const WorkMesh* _mesh;
-    int _v, _startf;
-    [[nodiscard]] WVV_iterator begin() const noexcept { return WVV_iterator(*_mesh, _v, _startf); }
+    MCorner _start;
+    [[nodiscard]] WVV_iterator begin() const noexcept { return WVV_iterator(*_mesh, _start); }
     [[nodiscard]] std::default_sentinel_t end() const noexcept { return {}; }
   };
-  [[nodiscard]] WVV_range ccw_vertices(int v, int f) const { return WVV_range{{}, this, v, start_face(v, f)}; }
+  [[nodiscard]] WVV_range ccw_vertices(int v, int f) const { return WVV_range{{}, this, start_corner(v, f)}; }
 
   // Write the live mesh in the .m format, as MeshSimplify's write_mesh() does.
   void write(std::ostream& os) const;
@@ -182,18 +169,12 @@ class WorkMesh : public AWMesh {
   void ok() const;
 
  private:
-  // Given a complete _fnei, set _someface and the vertex flags (marking the vertices referenced by no face as
+  // Given a complete _opp, set _someface and the vertex flags (marking the vertices referenced by no face as
   // removed, with a warning).  Die on a vertex whose faces do not form a single fan.
   void build_vertex_adjacency();
   // Common to the reading paths: the wedges and vertex flags, both adjacencies, and the attributes of the wedges.
   void finish_reading(RawMesh& raw, CArrayView<Vector> ply_normals);
   void read_from_ply(PlyMesh& ply);  // Used by read() and WorkMesh(const GMesh&).
-
-  // The corner of the same vertex in the face across the edge opposite corner jopp of c.f.
-  [[nodiscard]] MCorner adjacent_corner(MCorner c, int jopp) const {
-    const int fn = _fnei[c.f].faces[jopp];
-    return fn == k_undefined ? MCorner{} : corner(corner_vertex(c), fn);
-  }
 };
 
 }  // namespace hh

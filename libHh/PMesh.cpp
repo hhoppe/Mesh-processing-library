@@ -22,7 +22,7 @@ constexpr int k_undefined = AWMesh::k_undefined;
 //  PmVertex:   3*4     *1v/v   == 12 bytes/vertex
 //  PmWedge:    9*4     *1w/v   == 36 bytes/vertex (** Assume: 1 wedge/vertex)
 //  PmFace:     4*4     *2f/v   == 32 bytes/vertex
-//  PmFaceN:    3*4     *2f/v   == 24 bytes/vertex
+//  _opp:       3*4     *2f/v   == 24 bytes/vertex
 //
 //  WMesh:      80 bytes/vertex
 //
@@ -485,21 +485,23 @@ int Vsplit::expected_wad_num(const PMeshInfo& pminfo) const {
 // *** AWMesh
 
 int AWMesh::most_clw_face(int v, int f) const {
-  int ff = f, lastf;
+  PmCorner c = corner(v, f);
+  int lastf;
   do {
-    lastf = ff;
-    ff = _fnei[ff].faces[mod3(get_jvf(v, ff) + 2)];
-  } while (ff != k_undefined && ff != f);
-  return (ff == k_undefined) ? lastf : k_undefined;
+    lastf = c.f;
+    c = clw_corner(c);
+  } while (c && c.f != f);
+  return !c ? lastf : k_undefined;
 }
 
 int AWMesh::most_ccw_face(int v, int f) const {
-  int ff = f, lastf;
+  PmCorner c = corner(v, f);
+  int lastf;
   do {
-    lastf = ff;
-    ff = _fnei[ff].faces[mod3(get_jvf(v, ff) + 1)];
-  } while (ff != k_undefined && ff != f);
-  return (ff == k_undefined) ? lastf : k_undefined;
+    lastf = c.f;
+    c = ccw_corner(c);
+  } while (c && c.f != f);
+  return !c ? lastf : k_undefined;
 }
 
 bool AWMesh::is_boundary(int v, int f) const { return most_ccw_face(v, f) != k_undefined; }
@@ -518,14 +520,14 @@ void AWMesh::apply_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo, Ancestry*
   const bool isl = true;
   const bool isr = vspl.vlr_offset1 > 1;
   // Allocate space for new faces now, since ar_pwedges points into _faces array.
-  _faces.add(isr ? 2 : 1), _fnei.add(isr ? 2 : 1);  // Here, !remember _fnei.
+  _faces.add(isr ? 2 : 1), _opp.add(isr ? 6 : 3);  // Here, !remember _opp.
   // Get vertices, faces, and wedges in neighborhood.
   int vs;
   const unsigned code = vspl.code;
   const int ii = (code & Vsplit::II_MASK) >> Vsplit::II_SHIFT;
   const int vs_index = (code & Vsplit::VSINDEX_MASK) >> Vsplit::VSINDEX_SHIFT;
-  int flccw, flclw;                // Either (not both) may be k_undefined.
-  int frccw, frclw;                // Either (or both) may be k_undefined.
+  int flccw, flclw;                // Either (not both) may be negative (undefined).
+  int frccw, frclw;                // Either (or both) may be negative (undefined).
   int wlccw, wlclw, wrccw, wrclw;  // Equals k_undefined if faces do not exist.
   int jlccw, jlclw, jrccw, jrclw;  // Only defined if faces exist.
   dummy_init(jlccw, jlclw, jrccw, jrclw);
@@ -549,11 +551,12 @@ void AWMesh::apply_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo, Ancestry*
     int* pwlclw = &_faces[flclw].wedges[jlclw];
     wlclw = *pwlclw;
     vs = _wedges[wlclw].vertex;
-    flccw = _fnei[flclw].faces[mod3(jlclw + 1)];
-    if (flccw == k_undefined) {
+    const PmCorner clccw = ccw_corner(PmCorner{flclw, jlclw});
+    flccw = clccw.f;
+    if (!clccw) {
       wlccw = k_undefined;
     } else {
-      jlccw = get_jvf(vs, flccw);
+      jlccw = clccw.j;
       wlccw = _faces[flccw].wedges[jlccw];
     }
     if (!isr) {
@@ -563,36 +566,33 @@ void AWMesh::apply_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo, Ancestry*
       wrclw = k_undefined;
       ar_pwedges.push(pwlclw);
       // Rotate around and record all wedges CLW from wlclw.
-      int j0 = jlclw;
-      int f = flclw;
+      PmCorner c{flclw, jlclw};
       for (;;) {
-        f = _fnei[f].faces[mod3(j0 + 2)];
-        if (f < 0) break;
-        ASSERTX(f != flclw && f != flccw);
-        j0 = get_jvf(vs, f);
-        ar_pwedges.push(&_faces[f].wedges[j0]);
+        c = clw_corner(c);
+        if (!c) break;
+        ASSERTX(c.f != flclw && c.f != flccw);
+        ar_pwedges.push(&_faces[c.f].wedges[c.j]);
       }
     } else {
       ar_pwedges.init(vspl.vlr_offset1 - 1);
       ar_pwedges[0] = pwlclw;
       // Rotate around the first x - 1 faces.
-      int j0 = jlclw;
-      int f = flclw;
+      PmCorner c{flclw, jlclw};
       for_int(count, vspl.vlr_offset1 - 2) {
-        f = _fnei[f].faces[mod3(j0 + 2)];
-        ASSERTX(f >= 0 && f != flclw && f != flccw);
-        j0 = get_jvf(vs, f);
-        ar_pwedges[count + 1] = &_faces[f].wedges[j0];
+        c = clw_corner(c);
+        ASSERTX(c && c.f != flclw && c.f != flccw);
+        ar_pwedges[count + 1] = &_faces[c.f].wedges[c.j];
       }
-      frccw = f;
+      frccw = c.f;
       // On the last face, find adjacent faces.
-      jrccw = j0;
+      jrccw = c.j;
       wrccw = _faces[frccw].wedges[jrccw];
-      frclw = _fnei[frccw].faces[mod3(j0 + 2)];
-      if (frclw == k_undefined) {
+      const PmCorner crclw = clw_corner(c);
+      frclw = crclw.f;
+      if (!crclw) {
         wrclw = k_undefined;
       } else {
-        jrclw = get_jvf(vs, frclw);
+        jrclw = crclw.j;
         wrclw = _faces[frclw].wedges[jrclw];
       }
     }
@@ -830,30 +830,25 @@ void AWMesh::apply_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo, Ancestry*
     _faces[fl].wedges[0] = wvsfl;
     _faces[fl].wedges[1] = wvtfl;
     _faces[fl].wedges[2] = wvlfl;
-    if (flccw >= 0) _fnei[flccw].faces[mod3(jlccw + 2)] = fl;
-    if (flclw >= 0) _fnei[flclw].faces[mod3(jlclw + 1)] = fl;
+    link_corners(3 * fl + 0, flclw >= 0 ? 3 * flclw + mod3(jlclw + 1) : k_undefined);
+    link_corners(3 * fl + 1, flccw >= 0 ? 3 * flccw + mod3(jlccw + 2) : k_undefined);
+    link_corners(3 * fl + 2, isr ? 3 * fr + 1 : k_undefined);
     // Could use L_MASK instead of ii for prediction.
     _faces[fl].attrib.matid =
         (((code & Vsplit::FLN_MASK) ? vspl.fl_matid : _faces[face_prediction(flclw, flccw, ii)].attrib.matid) |
          _cur_frame_mask);
     ASSERTX(_materials.ok(_faces[fl].attrib.matid & ~k_Face_visited_mask));
-    _fnei[fl].faces[0] = flclw;
-    _fnei[fl].faces[1] = flccw;
-    _fnei[fl].faces[2] = fr;
   }
   if (isr) {
     _faces[fr].wedges[0] = wvsfr;
     _faces[fr].wedges[1] = wvrfr;
     _faces[fr].wedges[2] = wvtfr;
-    if (frccw >= 0) _fnei[frccw].faces[mod3(jrccw + 2)] = fr;
-    if (frclw >= 0) _fnei[frclw].faces[mod3(jrclw + 1)] = fr;
+    link_corners(3 * fr + 0, 3 * frccw + mod3(jrccw + 2));
+    link_corners(3 * fr + 2, frclw >= 0 ? 3 * frclw + mod3(jrclw + 1) : k_undefined);
     _faces[fr].attrib.matid =
         (((code & Vsplit::FRN_MASK) ? vspl.fr_matid : _faces[face_prediction(frccw, frclw, ii)].attrib.matid) |
          _cur_frame_mask);
     ASSERTX(_materials.ok(_faces[fr].attrib.matid & ~k_Face_visited_mask));
-    _fnei[fr].faces[0] = frccw;
-    _fnei[fr].faces[1] = fl;
-    _fnei[fr].faces[2] = frclw;
   }
   // Update wedge vertices.
   for (; iil <= iir; iil++) {
@@ -989,13 +984,13 @@ void AWMesh::apply_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo, Ancestry*
   // Final check.
 #if defined(HH_DEBUG)
   {
-    const int wvsflo = flccw == k_undefined ? k_undefined : get_wvf(vs, flccw);
-    const int wvsfro = frclw == k_undefined ? k_undefined : get_wvf(vs, frclw);
+    const int wvsflo = flccw < 0 ? k_undefined : get_wvf(vs, flccw);
+    const int wvsfro = frclw < 0 ? k_undefined : get_wvf(vs, frclw);
     assertx((code & Vsplit::S_MASK) ==
             ((wvsfl == wvsflo ? Vsplit::S_LSAME : 0u) | (wvsfr == wvsfro ? Vsplit::S_RSAME : 0u) |
              (wvsfl == wvsfr ? Vsplit::S_CSAME : 0u)));
-    const int wvtflo = flclw == k_undefined ? k_undefined : get_wvf(vt, flclw);
-    const int wvtfro = frccw == k_undefined ? k_undefined : get_wvf(vt, frccw);
+    const int wvtflo = flclw < 0 ? k_undefined : get_wvf(vt, flclw);
+    const int wvtfro = frccw < 0 ? k_undefined : get_wvf(vt, frccw);
     assertx((code & Vsplit::T_MASK) ==
             ((wvtfl == wvtflo ? Vsplit::T_LSAME : 0u) | (wvtfr == wvtfro ? Vsplit::T_RSAME : 0u) |
              (wvtfl == wvtfr ? Vsplit::T_CSAME : 0u)));
@@ -1090,63 +1085,27 @@ void AWMesh::undo_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo) {
   ASSERTX(!isr || _wedges[wvsfr].vertex == vs);
   ASSERTX(!isl || _wedges[wvtfl].vertex == vt);
   ASSERTX(!isr || _wedges[wvtfr].vertex == vt);
-  // Get adjacent faces and wedges on left and right.  Really needed?
-  int flccw, flclw;  // Either (not both) may be k_undefined.
-  int frccw, frclw;  // Either (or both) may be k_undefined.
-  // Also find the index of vs within those adjacent faces.
-  int jlccw, jlclw, jrccw, jrclw;  // Only defined if faces exist.
-  dummy_init(jlccw, jlclw, jrccw, jrclw);
-  int wlccw, wlclw, wrccw, wrclw;  // Equals k_undefined if faces do not exist.
-  if (isl) {
-    flccw = _fnei[fl].faces[1];
-    flclw = _fnei[fl].faces[0];
-    if (flccw == k_undefined) {
-      wlccw = k_undefined;
-    } else {
-      jlccw = get_jvf(vs, flccw);
-      wlccw = _faces[flccw].wedges[jlccw];
-    }
-    ASSERTX((flclw == k_undefined) == (vspl.vlr_offset1 == 0));
-    if (flclw == k_undefined) {
-      wlclw = k_undefined;
-    } else {
-      jlclw = get_jvf(vt, flclw);
-      wlclw = _faces[flclw].wedges[jlclw];
-    }
-  }
-  if (!isr) {
-    frccw = k_undefined;
-    frclw = k_undefined;
-    wrccw = k_undefined;
-    wrclw = k_undefined;
-  } else {
-    frccw = _fnei[fr].faces[0];
-    frclw = _fnei[fr].faces[2];
-    if (frccw == k_undefined) {
-      wrccw = k_undefined;
-    } else {
-      jrccw = get_jvf(vt, frccw);
-      wrccw = _faces[frccw].wedges[jrccw];
-    }
-    if (frclw == k_undefined) {
-      wrclw = k_undefined;
-    } else {
-      jrclw = get_jvf(vs, frclw);
-      wrclw = _faces[frclw].wedges[jrclw];
-    }
-  }
+  // Get the adjacent corners of vs and vt, and their wedges, on the left and right.  A corner is invalid, and its wedge
+  // is k_undefined, if the face does not exist: either (not both) on the left, and either (or both) on the right.
+  const PmCorner clccw = ccw_corner(PmCorner{fl, 0}), clclw = clw_corner(PmCorner{fl, 1});  // At vs and vt.
+  const PmCorner crccw = isr ? ccw_corner(PmCorner{fr, 2}) : PmCorner{};                    // At vt.
+  const PmCorner crclw = isr ? clw_corner(PmCorner{fr, 0}) : PmCorner{};                    // At vs.
+  ASSERTX(!clclw == (vspl.vlr_offset1 == 0));
+  const auto corner_wedge = [&](PmCorner c) { return c ? _faces[c.f].wedges[c.j] : k_undefined; };
+  const int wlccw = corner_wedge(clccw), wlclw = corner_wedge(clclw);
+  const int wrccw = corner_wedge(crccw), wrclw = corner_wedge(crclw);
   const bool thru_l = wlccw == wvsfl && wlclw == wvtfl;
   const bool thru_r = wrclw == wvsfr && wrccw == wvtfr;
 #if defined(HH_DEBUG)
   {
     const int vs_index = (code & Vsplit::VSINDEX_MASK) >> Vsplit::VSINDEX_SHIFT;
-    assertx(vspl.flclw == (vspl.vlr_offset1 == 0 ? flccw : flclw));
+    assertx(vspl.flclw == (vspl.vlr_offset1 == 0 ? clccw : clclw).f);
     if (vspl.vlr_offset1 == 0)
-      assertx(_wedges[_faces[flccw].wedges[vs_index]].vertex == vs);
+      assertx(_wedges[_faces[clccw.f].wedges[vs_index]].vertex == vs);
     else
-      assertx(_wedges[_faces[flclw].wedges[vs_index]].vertex == vt);
-    assertx(fr == _fnei[fl].faces[2]);
-    if (fr >= 0) assertx(_fnei[fr].faces[1] == fl);
+      assertx(_wedges[_faces[clclw.f].wedges[vs_index]].vertex == vt);
+    assertx(_opp[3 * fl + 2] == (isr ? 3 * fr + 1 : k_undefined));
+    if (isr) assertx(_opp[3 * fr + 1] == 3 * fl + 2);
 
     if (!isr) assertx((code & Vsplit::S_RSAME) && !(code & Vsplit::T_CSAME));
     if (!isr) assertx((code & Vsplit::T_RSAME) && !(code & Vsplit::T_CSAME));
@@ -1163,69 +1122,63 @@ void AWMesh::undo_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo) {
   }
 #endif
   // Update adjacency information.
-  if (flccw >= 0) _fnei[flccw].faces[mod3(jlccw + 2)] = flclw;
-  if (flclw >= 0) _fnei[flclw].faces[mod3(jlclw + 1)] = flccw;
-  if (frccw >= 0) _fnei[frccw].faces[mod3(jrccw + 2)] = frclw;
-  if (frclw >= 0) _fnei[frclw].faces[mod3(jrclw + 1)] = frccw;
+  link_corners(_opp[3 * fl + 0], _opp[3 * fl + 1]);
+  if (isr) link_corners(_opp[3 * fr + 0], _opp[3 * fr + 2]);
   // Propagate wedges id's across collapsed faces if can go through.
-  int ffl = flclw, ffr = frccw;
-  int jjl = jlclw, jjr = jrccw;
+  PmCorner cl = clclw, cr = crccw;
   int* pwwl;
   dummy_init(pwwl);
-  if (ffl >= 0)
-    pwwl = &_faces[ffl].wedges[jjl];
+  if (cl)
+    pwwl = &_faces[cl.f].wedges[cl.j];
   else if (k_debug)
     pwwl = reinterpret_cast<int*>(intptr_t{k_undefined});
   if (thru_l) {  // First go clw.
-    ASSERTX(ffl >= 0 && wlccw >= 0 && *pwwl == wlclw);
+    ASSERTX(cl && wlccw >= 0 && *pwwl == wlclw);
     for (;;) {
       *pwwl = wlccw;
-      if (ffl == ffr) {
-        ffl = ffr = k_undefined;  // All wedges seen.
+      if (cl.f == cr.f) {
+        cl = cr = PmCorner{};  // All wedges seen.
         break;
       }
-      ffl = _fnei[ffl].faces[mod3(jjl + 2)];
-      if (ffl < 0) break;
-      jjl = get_jvf(vt, ffl);
-      pwwl = &_faces[ffl].wedges[jjl];
+      cl = clw_corner(cl);
+      if (!cl) break;
+      pwwl = &_faces[cl.f].wedges[cl.j];
       if (*pwwl != wlclw) break;
     }
   }
-  if (ffr >= 0 && thru_r) {  // Now go ccw from the other side.
-    int* pw = &_faces[ffr].wedges[jjr];
+  if (cr && thru_r) {  // Now go ccw from the other side.
+    int* pw = &_faces[cr.f].wedges[cr.j];
     ASSERTX(*pw == wrccw);
     ASSERTX(wrclw >= 0);
     for (;;) {
       *pw = wrclw;
-      if (ffr == ffl) {
-        ffl = ffr = k_undefined;  // All wedges seen.
+      if (cr.f == cl.f) {
+        cl = cr = PmCorner{};  // All wedges seen.
         break;
       }
-      ffr = _fnei[ffr].faces[mod3(jjr + 1)];
-      if (ffr < 0) break;
-      jjr = get_jvf(vt, ffr);
-      pw = &_faces[ffr].wedges[jjr];
+      cr = ccw_corner(cr);
+      if (!cr) break;
+      pw = &_faces[cr.f].wedges[cr.j];
       if (*pw != wrccw) break;
     }
   }
   // Identify those wedges that will need to be updated to vs.
   //  (wmodif may contain some duplicates)
   InlinedArray<int, 10> ar_wmodif;
-  if (ffl >= 0) {
+  if (cl) {
     for (;;) {
       const int w = *pwwl;
       ar_wmodif.push(w);
-      if (ffl == ffr) {
-        ffl = ffr = k_undefined;
+      if (cl.f == cr.f) {
+        cl = cr = PmCorner{};
         break;
       }
-      ffl = _fnei[ffl].faces[mod3(jjl + 2)];
-      if (ffl < 0) break;
-      jjl = get_jvf(vt, ffl);
-      pwwl = &_faces[ffl].wedges[jjl];
+      cl = clw_corner(cl);
+      if (!cl) break;
+      pwwl = &_faces[cl.f].wedges[cl.j];
     }
   }
-  ASSERTX(ffl < 0 && ffr < 0);
+  ASSERTX(!cl && !cr);
   // Update wedge vertices to vs.
   for (const int w : ar_wmodif) _wedges[w].vertex = vs;
   // Update vertex attributes.
@@ -1326,7 +1279,7 @@ void AWMesh::undo_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo) {
   ASSERTX(wrclw < 0 || (attrib_ok(_wedges[wrclw].attrib), true));
 GOTO_UNDO_WAD2:
   // Remove faces.
-  _faces.resize(fl), _fnei.resize(fl);  // Remove 1 or 2; !remember _fnei.
+  _faces.resize(fl), _opp.resize(3 * fl);  // Remove 1 or 2; !remember _opp.
   // Remove vertex.
   _vertices.sub(1);  // Remove 1 vertex (vt).
   // Remove wedges.
@@ -1365,20 +1318,21 @@ GOTO_UNDO_WAD2:
 
 void AWMesh::ok() const {
   WMesh::ok();
-  assertx(_fnei.num() == _faces.num());
+  assertx(_opp.num() == 3 * _faces.num());
   for_int(f, _faces.num()) {
-    Set<int> setfnei;
+    Set<int> set_faces;
     for_int(j, 3) {
-      const int ff = _fnei[f].faces[j];
-      if (ff == k_undefined) continue;
-      assertx(_faces.ok(ff));
-      assertx(setfnei.add(ff));  // No valence_2 vertices.
+      const int c = 3 * f + j;
+      if (_opp[c] == k_undefined) continue;
+      assertx(_opp.ok(_opp[c]) && _opp[_opp[c]] == c);
+      const int ff = opp_face(f, j);
+      assertx(set_faces.add(ff));  // No valence_2 vertices.
       const int v1 = _wedges[_faces[f].wedges[mod3(j + 1)]].vertex;
       const int v2 = _wedges[_faces[f].wedges[mod3(j + 2)]].vertex;
       assertx(v1 != v2);
       const int ov1 = get_jvf(v1, ff);
       const int ov2 = get_jvf(v2, ff);
-      assertx(_fnei[ff].faces[mod3(ov1 + 1)] == f);
+      assertx(_opp[c] == 3 * ff + mod3(ov1 + 1));
       assertx(mod3(ov1 - ov2 + 3) == 1);
     }
   }
@@ -1390,15 +1344,15 @@ void AWMesh::ok() const {
     for_int(f, _faces.num()) for_int(j, 3) {
       const int w = _faces[f].wedges[j];
       const int v = _wedges[w].vertex;
-      const int fclw = _fnei[f].faces[mod3(j + 2)];
+      const int fclw = opp_face(f, mod3(j + 2));
       const bool is_beg_wedge = fclw >= 0 && get_wvf(v, fclw) != w;
       if (is_beg_wedge || mvf[v] == k_undefined) mvf[v] = f;
     }
     for_int(f, _faces.num()) for_int(j, 3) {
       const int w = _faces[f].wedges[j];
       const int v = _wedges[w].vertex;
-      const int fclw = _fnei[f].faces[mod3(j + 2)];
-      const bool is_most_clw = fclw == k_undefined;
+      const int fclw = opp_face(f, mod3(j + 2));
+      const bool is_most_clw = fclw < 0;
       if (is_most_clw) mvf[v] = f;
     }
     for_int(v, _vertices.num()) {
@@ -1413,8 +1367,8 @@ void AWMesh::ok() const {
           wp = w;
         }
         count++;
-        f = _fnei[f].faces[mod3(j + 1)];  // Go ccw.
-        if (f == k_undefined || f == f0) break;
+        f = opp_face(f, mod3(j + 1));  // Go ccw.
+        if (f < 0 || f == f0) break;
       }
     }
     assertx(count == _faces.num() * 3);
@@ -1427,16 +1381,16 @@ void AWMesh::split_edge(int f, int j, float frac1) {
   const int w2 = _faces[f].wedges[mod3(j + 1)];
   const int v1 = _wedges[w1].vertex;
   const int v2 = _wedges[w2].vertex;
-  const int f2 = _fnei[f].faces[mod3(j + 2)];
-  assertx(f2 >= 0);                // Mesh is assumed to have no boundaries.
-  const int j2 = get_jvf(v2, f2);  // Index of v2 within f2; mod3(j2 + 1) is index of v1 within f2.
+  const PmCorner c2 = clw_corner(PmCorner{f, j});  // The corner of v1 across the edge.
+  assertx(c2);                                     // Mesh is assumed to have no boundaries.
+  const int f2 = c2.f, j2 = mod3(c2.j + 2);        // Index of v2 within f2; mod3(j2 + 1) is index of v1 within f2.
   const int ws1 = _faces[f].wedges[mod3(j + 2)];
   const int ws2 = _faces[f2].wedges[mod3(j2 + 2)];
   const int vnew = _vertices.add(1);
   const int wnew = _wedges.add(1);
   const int fnew1 = _faces.add(1);
   const int fnew2 = _faces.add(1);
-  _fnei.add(2);
+  _opp.add(6);
   interp(_vertices[vnew].attrib, _vertices[v1].attrib, _vertices[v2].attrib, frac1);
   _wedges[wnew].vertex = vnew;
   interp(_wedges[wnew].attrib, _wedges[w1].attrib, _wedges[w2].attrib, frac1);
@@ -1446,15 +1400,12 @@ void AWMesh::split_edge(int f, int j, float frac1) {
   _faces[fnew2].attrib = _faces[f2].attrib;
   _faces[f].wedges[mod3(j + 1)] = wnew;
   _faces[f2].wedges[j2] = wnew;
-  const auto fnei1 = _fnei[f].faces;
-  const auto fnei2 = _fnei[f2].faces;
-  const auto replace = [](auto& vec, auto oldval, auto newval) { vec[index(vec, oldval)] = newval; };
-  replace(_fnei[fnei1[j]].faces, f, fnew1);
-  replace(_fnei[fnei2[mod3(j2 + 1)]].faces, f2, fnew2);
-  _fnei[f].faces[j] = fnew1;
-  _fnei[f2].faces[mod3(j2 + 1)] = fnew2;
-  _fnei[fnew1].faces = V(fnei1[j], f, fnew2);
-  _fnei[fnew2].faces = V(f2, fnei2[mod3(j2 + 1)], fnew1);
+  const int cv1f = 3 * f + j, cv1f2 = 3 * f2 + mod3(j2 + 1);  // The corners of v1; their opposite edges have changed.
+  link_corners(3 * fnew1 + 0, _opp[cv1f]);
+  link_corners(3 * fnew2 + 1, _opp[cv1f2]);
+  link_corners(3 * fnew1 + 1, cv1f);
+  link_corners(3 * fnew2 + 0, cv1f2);
+  link_corners(3 * fnew1 + 2, 3 * fnew2 + 2);
 }
 
 void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> face_ids) {
@@ -1473,20 +1424,20 @@ void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> fa
     Array<int> fill(hstart.head(nv));
     for_int(c, nc) hlist[fill[hedge_start(c)]++] = c;
   }
-  constexpr int k_bad_edge = -3;  // Temporary value of _fnei for a non-manifold or inconsistently oriented edge.
+  constexpr int k_bad_edge = -3;  // Temporary value of _opp for a non-manifold or inconsistently oriented edge.
   static_assert(k_bad_edge != k_undefined);
-  _fnei.init(nf);
+  _opp.init(nc);
   parallel_for({.cycles_per_elem = 300}, range(nf), [&](const int f) {
     for_int(j, 3) {
       const int c = 3 * f + j, a = hedge_start(c), b = hedge_end(c);
       int nsame = 0;
       for_intL(i, hstart[a], hstart[a + 1]) nsame += hedge_end(hlist[i]) == b;
-      int fn = k_undefined, nopp = 0;
+      int copp = k_undefined, nopp = 0;
       for_intL(i, hstart[b], hstart[b + 1]) {
         const int c2 = hlist[i];
-        if (hedge_end(c2) == a) fn = c2 / 3, nopp++;
+        if (hedge_end(c2) == a) copp = c2, nopp++;
       }
-      _fnei[f].faces[j] = nsame != 1 || nopp > 1 ? k_bad_edge : fn;
+      _opp[c] = nsame != 1 || nopp > 1 ? k_bad_edge : copp;
     }
   });
   // Report the bad edges deterministically, in the order of the faces.
@@ -1499,9 +1450,9 @@ void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> fa
   };
   constexpr int k_max_reports = 5;
   int num_bad_edges = 0;
-  for_int(f, nf) for_int(j, 3) {
-    if (_fnei[f].faces[j] != k_bad_edge) continue;
-    const int c = 3 * f + j, a = hedge_start(c), b = hedge_end(c);
+  for_int(c, nc) {
+    if (_opp[c] != k_bad_edge) continue;
+    const int a = hedge_start(c), b = hedge_end(c);
     if (num_bad_edges++ < k_max_reports)
       showdf("Edge (%d, %d) is in faces%s, and (%d, %d) in faces%s\n", vertex_id(a), vertex_id(b),
              faces_with_hedge(a, b).c_str(), vertex_id(b), vertex_id(a), faces_with_hedge(b, a).c_str());
@@ -1787,7 +1738,7 @@ PMeshIter::PMeshIter(PMeshRStream& pmrs) : _pmrs(pmrs) { _pmrs.read_base_mesh(th
 
 // Applying or undoing a vsplit visits mesh elements scattered in memory (with a 10M-face mesh, it is limited by the
 // latency of the memory accesses), so prefetch those of the upcoming vsplits in stages.  Several vsplits ahead,
-// prefetch face flclw and its neighbors entry; a few vsplits ahead (when these are likely cached), prefetch its wedges
+// prefetch face flclw and its adjacency; a few vsplits ahead (when these are likely cached), prefetch its wedges
 // and its adjacent faces; and nearer still, prefetch their wedges and the vertex vs.  (The stream must be archived in
 // a PMesh to look ahead.)
 void PMeshIter::prefetch_vsplits(bool forward) {
@@ -1801,20 +1752,22 @@ void PMeshIter::prefetch_vsplits(bool forward) {
   };
   if (const Vsplit* vspl = vsplit_at(d1); vspl && vspl->flclw < _faces.num()) {
     HH_PREFETCH(&_faces[vspl->flclw]);
-    HH_PREFETCH(&_fnei[vspl->flclw]);
+    HH_PREFETCH(&_opp[3 * vspl->flclw]);
   }
   if (const Vsplit* vspl = vsplit_at(d2); vspl && vspl->flclw < _faces.num()) {
     const int f = vspl->flclw;
     for (const int w : _faces[f].wedges) HH_PREFETCH(&_wedges[w]);
-    for (const int fn : _fnei[f].faces) {
+    for_int(j, 3) {
+      const int fn = opp_face(f, j);
       if (fn < 0) continue;
       HH_PREFETCH(&_faces[fn]);
-      HH_PREFETCH(&_fnei[fn]);
+      HH_PREFETCH(&_opp[3 * fn]);
     }
   }
   if (const Vsplit* vspl = vsplit_at(d3); vspl && vspl->flclw < _faces.num()) {
     const int f = vspl->flclw;
-    for (const int fn : _fnei[f].faces) {
+    for_int(j, 3) {
+      const int fn = opp_face(f, j);
       if (fn < 0) continue;
       for (const int w : _faces[fn].wedges) HH_PREFETCH(&_wedges[w]);
     }

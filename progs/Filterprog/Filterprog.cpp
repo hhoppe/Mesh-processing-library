@@ -1403,17 +1403,7 @@ void do_pm_encode() {
         i++;
       }
     }
-    bmesh._fnei.init(mesh.num_faces());
-    for (Face f : mesh.faces()) {
-      const int i = mfrenumber.get(f);
-      int j = 0;
-      for (Corner c : mesh.corners(f)) {
-        Face fn = mesh.opp_face(mesh.corner_vertex(c), f);
-        const int fni = fn ? mfrenumber.get(fn) : -1;
-        bmesh._fnei[i].faces[j] = fni;
-        j++;
-      }
-    }
+    bmesh.build_face_adjacency();
   }
   // Information about the original detailed mesh.
   pmesh._info._tot_nvsplits = pm_nvsplits;

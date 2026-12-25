@@ -83,6 +83,10 @@ struct PmFace {
 // Wedge mesh: faces -> wedges -> vertices.
 class WMesh {
  public:
+  // Sentinel for an absent vertex, wedge, face, or corner index.  Its quotient by 3 is negative (whereas -1 / 3 == 0),
+  // so a corner index can be divided to get its face before testing the sign.
+  static constexpr int k_undefined = std::numeric_limits<int>::min();
+
   void read(std::istream& is, const PMeshInfo& pminfo);  // Must be empty.
   void write(std::ostream& os, const PMeshInfo& pminfo) const;
   // Write a PLY file (see PlyMesh.h) with one PLY vertex per wedge.
@@ -228,13 +232,21 @@ struct Vsplit {
   [[nodiscard]] int expected_wad_num(const PMeshInfo& pminfo) const;
 };
 
-// For each face, what are its 3 neighbors?
-struct PmFaceNeighbors {
-  Vec3<int> faces;  // Here, faces[i] is across the edge opposite wedges[i].  < 0 if no neighbor.
+// A face corner: the corner j of face f.  An absent corner is denoted by an invalid f < 0.
+struct PmCorner {
+  int f{WMesh::k_undefined};
+  int j{0};
+  [[nodiscard]] explicit operator bool() const { return f >= 0; }
+  [[nodiscard]] bool operator==(const PmCorner&) const = default;
+  [[nodiscard]] static PmCorner from_index(int c) {  // From the corner index 3 * f + j.
+    ASSERTXX(c >= 0);
+    const int f = c / 3;
+    return PmCorner{f, c - 3 * f};
+  }
 };
 
 // Wedge mesh augmented with adjacency information.
-// Specifically, dual graph encoding face-face adjacency using PmFaceNeighbors.
+// Specifically, for each face corner, the opposite corner in the face across the edge.
 class AWMesh : public WMesh {
  private:
   struct VF_range;
@@ -260,10 +272,24 @@ class AWMesh : public WMesh {
   void ogl_render_faces_strips(const PMeshInfo& pminfo, int use_texture);
   void ogl_render_edges();
 
-  Array<PmFaceNeighbors> _fnei;  // Must be the same size as _faces!
+  // For the corner with index c = 3 * f + j, whose opposite edge lies between the corners mod3(j + 1) and mod3(j + 2)
+  // of face f, _opp[c] is the index of the corner opposite the same edge in the adjacent face, or k_undefined if the
+  // edge is on a boundary.  (In contrast, PlyAdjacency::opp() identifies an edge by the corner at its origin.)
+  // Every negative entry equals k_undefined.
+  Array<int> _opp;  // Must have 3 times the size of _faces!
 
-  // Sentinel for an absent face or wedge; every negative entry in _fnei equals this value.
-  static constexpr int k_undefined = k_debug ? std::numeric_limits<int>::min() : -1;
+  // Returns the face across the edge opposite corner j of face f, or a negative value (not k_undefined) at a boundary.
+  [[nodiscard]] int opp_face(int f, int j) const { return _opp[3 * f + j] / 3; }
+  // Returns the corner of vertex v in face f.
+  [[nodiscard]] PmCorner corner(int v, int f) const { return PmCorner{f, get_jvf(v, f)}; }
+  // Return the corner of the same vertex in the next face ccw or clw, or an invalid corner across a boundary.
+  [[nodiscard]] PmCorner ccw_corner(PmCorner c) const { return rotated_corner(c, 1); }
+  [[nodiscard]] PmCorner clw_corner(PmCorner c) const { return rotated_corner(c, 2); }
+  // Make the corners with indices c1 and c2 opposite each other; if one is negative, the other is on a boundary.
+  void link_corners(int c1, int c2) {
+    if (c1 >= 0) _opp[c1] = c2;
+    if (c2 >= 0) _opp[c2] = c1;
+  }
 
   [[nodiscard]] int most_clw_face(int v, int f) const;  // Negative if v is an interior vertex.
   [[nodiscard]] int most_ccw_face(int v, int f) const;  // Negative if v is an interior vertex.
@@ -274,7 +300,7 @@ class AWMesh : public WMesh {
   // Split the edge between _faces[f].wedges[j] and _faces[f].wedges[mod3(j + 1)] with interp(v1, v2, frac1).
   void split_edge(int f, int j, float frac1);
 
-  // Fill _fnei from _faces (whose wedges must refer to vertices), by matching each half-edge (a, b) with (b, a).
+  // Fill _opp from _faces (whose wedges must refer to vertices), by matching each half-edge (a, b) with (b, a).
   // Die if any edge is non-manifold or inconsistently oriented, after reporting the first few in face order.  The
   // messages show vertex_ids[v] and face_ids[f] if these are given, and otherwise the indices v and f.
   void build_face_adjacency(CArrayView<int> vertex_ids = CArrayView<int>(nullptr, 0),
@@ -285,6 +311,25 @@ class AWMesh : public WMesh {
                              int wvsfl, int wvsfr, int wvtfl, int wvtfr);
   Array<Pixel> _ogl_mat_byte_rgba;  // For rendering using OpenGL; size is _materials.num().
 
+  // The corner of the same vertex in the face across the edge opposite corner mod3(c.j + dj).
+  [[nodiscard]] PmCorner rotated_corner(PmCorner c, int dj) const {
+    const int c2 = _opp[3 * c.f + mod3(c.j + dj)];
+    if (c2 < 0) return PmCorner{};
+    const auto [f2, j2] = PmCorner::from_index(c2);
+    return PmCorner{f2, mod3(j2 + dj)};
+  }
+
+  // Returns the corner at which to start a ccw walk about the vertex of corner c, i.e., the most clw corner if the
+  // vertex lies on a boundary, or else c itself; and whether the vertex lies on a boundary.
+  [[nodiscard]] std::pair<PmCorner, bool> start_corner(PmCorner c) const {
+    PmCorner cc = c, last;
+    do {
+      last = cc;
+      cc = clw_corner(cc);
+    } while (cc && cc.f != c.f);
+    return cc ? std::pair{c, false} : std::pair{last, true};
+  }
+
   struct VF_sentinel {
     int _stopf{k_undefined};  // The face closing the ccw cycle, or k_undefined if v lies on a boundary.
   };
@@ -294,40 +339,36 @@ class AWMesh : public WMesh {
     using iterator_concept = std::forward_iterator_tag;
     using value_type = int;
     using difference_type = std::ptrdiff_t;
-    VF_iterator(const AWMesh& mesh, int v, int ff) : _mesh(&mesh), _v(v), _ff(ff), _beg(true) {}
+    VF_iterator(const AWMesh& mesh, PmCorner c) : _mesh(&mesh), _c(c), _beg(true) {}
     VF_iterator() = default;
-    [[nodiscard]] bool operator==(const type& rhs) const { return _ff == rhs._ff && _beg == rhs._beg; }
+    [[nodiscard]] bool operator==(const type& rhs) const { return _c.f == rhs._c.f && _beg == rhs._beg; }
     // The faces form a cycle, so only the initial position distinguishes begin() from the end of an interior cycle.
-    [[nodiscard]] bool operator==(VF_sentinel s) const { return !_beg && _ff == s._stopf; }
-    [[nodiscard]] int operator*() const noexcept { return ASSERTXX(_ff >= 0), _ff; }
+    [[nodiscard]] bool operator==(VF_sentinel s) const { return !_beg && _c.f == s._stopf; }
+    [[nodiscard]] int operator*() const noexcept { return ASSERTXX(_c.f >= 0), _c.f; }
     type& operator++() {
       _beg = false;
-      _ff = _mesh->_fnei[_ff].faces[mod3(_mesh->get_jvf(_v, _ff) + 1)];  // Go ccw.
+      const auto [f, j] = _mesh->ccw_corner(_c);
+      _c.f = f, _c.j = j;  // With MSVC, assigning the members separately makes the walk much faster than "_c = ...".
       return *this;
     }
     type operator++(int) { return postfix_increment(*this); }
     const AWMesh* _mesh{};
-    int _v{};
-    int _ff{k_undefined};
+    PmCorner _c;
     bool _beg{};  // True only for begin(), to distinguish it from the end of the cycle.
   };
 
   struct VF_range : ranges::view_interface<VF_range> {
-    VF_range(const AWMesh& mesh, int v, int f) : _mesh(&mesh), _v(v) {
-      int ff = f, lastf;
-      do {
-        lastf = ff;
-        ff = mesh._fnei[ff].faces[mod3(mesh.get_jvf(v, ff) + 2)];  // Go clw.
-      } while (ff != k_undefined && ff != f);
-      const bool is_boundary = ff == k_undefined;
-      _startf = is_boundary ? lastf : f;       // Start at the most clw face if v lies on a boundary.
+    VF_range(const AWMesh& mesh, int v, int f) : _mesh(&mesh) {
+      const auto [start, is_boundary] = mesh.start_corner(mesh.corner(v, f));
+      _start = start;
       _stopf = is_boundary ? k_undefined : f;  // On a boundary, the ccw walk instead falls off the edge.
     }
-    [[nodiscard]] VF_iterator begin() const noexcept { return VF_iterator(*_mesh, _v, _startf); }
+    [[nodiscard]] VF_iterator begin() const noexcept { return VF_iterator(*_mesh, _start); }
     [[nodiscard]] VF_sentinel end() const noexcept { return VF_sentinel{_stopf}; }
     // Note that size() is not trivially computable.
     const AWMesh* _mesh;
-    int _v, _startf, _stopf;
+    PmCorner _start;
+    int _stopf;
   };
 
   struct VV_iterator {
@@ -335,52 +376,41 @@ class AWMesh : public WMesh {
     using iterator_concept = std::forward_iterator_tag;
     using value_type = std::pair<int, int>;
     using difference_type = std::ptrdiff_t;
-    VV_iterator(const AWMesh& mesh, int v, int ff) : _mesh(&mesh), _v(v), _ff(ff) {
-      _j = mesh.get_jvf(v, ff);
-      _vv = mesh._wedges[mesh._faces[ff].wedges[mod3(_j + 1)]].vertex;
+    VV_iterator(const AWMesh& mesh, PmCorner c) : _mesh(&mesh), _c(c) {
+      _vv = mesh._wedges[mesh._faces[c.f].wedges[mod3(c.j + 1)]].vertex;
       _stopv = _vv;
-      _nextv = mesh._wedges[mesh._faces[ff].wedges[mod3(_j + 2)]].vertex;
+      _nextv = mesh._wedges[mesh._faces[c.f].wedges[mod3(c.j + 2)]].vertex;
     }
     VV_iterator() = default;
-    [[nodiscard]] bool operator==(const type& rhs) const { return _vv == rhs._vv && _ff == rhs._ff; }
+    [[nodiscard]] bool operator==(const type& rhs) const { return _vv == rhs._vv && _c.f == rhs._c.f; }
     // The lookahead _nextv is set to k_undefined once the last neighbor has been reached.
     [[nodiscard]] bool operator==(std::default_sentinel_t) const { return _vv == k_undefined; }
     [[nodiscard]] std::pair<int, int> operator*() const noexcept {
-      return ASSERTXX(_vv != k_undefined), std::pair{_vv, _ff};
+      return ASSERTXX(_vv != k_undefined), std::pair{_vv, _c.f};
     }
     type& operator++() {
       _vv = _nextv;
-      const int lastf = _ff;
-      _ff = _mesh->_fnei[_ff].faces[mod3(_j + 1)];  // Go ccw.
-      if (_ff == k_undefined) {
-        _nextv = k_undefined;
-        _ff = lastf;
-      } else {
-        _j = _mesh->get_jvf(_v, _ff);
-        _nextv = _mesh->_wedges[_mesh->_faces[_ff].wedges[mod3(_j + 2)]].vertex;
-        if (_nextv == _stopv) _nextv = k_undefined;  // The cycle has closed.
+      _nextv = k_undefined;
+      if (const PmCorner c = _mesh->ccw_corner(_c)) {
+        _c = c;
+        const int v = _mesh->_wedges[_mesh->_faces[c.f].wedges[mod3(c.j + 2)]].vertex;
+        if (v != _stopv) _nextv = v;  // Else the cycle has closed.
       }
       return *this;
     }
     type operator++(int) { return postfix_increment(*this); }
     const AWMesh* _mesh{};
-    int _v{}, _ff{k_undefined}, _j{}, _vv{k_undefined}, _nextv{k_undefined}, _stopv{k_undefined};
+    PmCorner _c;
+    int _vv{k_undefined}, _nextv{k_undefined}, _stopv{k_undefined};
   };
 
   struct VV_range : ranges::view_interface<VV_range> {
-    VV_range(const AWMesh& mesh, int v, int f) : _mesh(&mesh), _v(v) {
-      int ff = f, lastf;
-      do {
-        lastf = ff;
-        ff = mesh._fnei[ff].faces[mod3(mesh.get_jvf(v, ff) + 2)];  // Go clw.
-      } while (ff != k_undefined && ff != f);
-      _startf = ff == k_undefined ? lastf : f;  // Start at the most clw face if v lies on a boundary.
-    }
-    [[nodiscard]] VV_iterator begin() const noexcept { return VV_iterator(*_mesh, _v, _startf); }
+    VV_range(const AWMesh& mesh, int v, int f) : _mesh(&mesh), _start(mesh.start_corner(mesh.corner(v, f)).first) {}
+    [[nodiscard]] VV_iterator begin() const noexcept { return VV_iterator(*_mesh, _start); }
     [[nodiscard]] std::default_sentinel_t end() const noexcept { return {}; }
     // Note that size() is not trivially computable.
     const AWMesh* _mesh;
-    int _v, _startf;
+    PmCorner _start;
   };
 
  protected:

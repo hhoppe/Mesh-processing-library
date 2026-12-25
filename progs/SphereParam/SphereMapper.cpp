@@ -325,7 +325,7 @@ class SphereMapper::Implementation {
       v_last = vp;
       f_last = ff;
     }
-    if (_pmi._fnei[f_last].faces[mod3(_pmi.get_jvf(v, f_last) + 1)] == someface)  // Not on boundary.
+    if (_pmi.ccw_corner(_pmi.corner(v, f_last)).f == someface)  // Not on boundary.
       edge_normals.push(normalized_cross(v_last, v_first));
     return edge_normals;
   }

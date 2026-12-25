@@ -444,7 +444,7 @@ void SrMesh::read_pm(PMeshRStream& pmrs) {
         const int pm_wi = bmesh._faces[fi].wedges[j];
         const int pm_vi = bmesh._wedges[pm_wi].vertex;
         fa->vertices[j] = _vertices[pm_vi].avertex;
-        const int pm_fnei = bmesh._fnei[fi].faces[j];
+        const int pm_fnei = bmesh.opp_face(fi, j);
         fa->fnei[j] = pm_fnei < 0 ? &_isolated_aface : _faces[pm_fnei].aface;
       }
     }

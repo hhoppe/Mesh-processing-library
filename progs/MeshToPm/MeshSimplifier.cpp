@@ -19,8 +19,8 @@ Array<EdgeHandle> canonical_edges(const WorkMesh& mesh) {
   for_int(f, mesh._faces.num()) {
     if (!mesh.face_alive(f)) continue;
     for_int(j, 3) {
-      const int fn = mesh._fnei[f].faces[j];
-      if (fn == AWMesh::k_undefined || f < fn) edges.push(EdgeHandle{f, j});
+      const int fn = mesh.opp_face(f, j);
+      if (fn < 0 || f < fn) edges.push(EdgeHandle{f, j});
     }
   }
   return edges;
@@ -89,8 +89,8 @@ void MeshSimplifier::simplify(const Options& options) {
       if (!mesh.face_alive(f)) continue;
       Vec3<int> fn;
       for_int(j, 3) {
-        const int fj = mesh._fnei[f].faces[j];
-        fn[j] = fj == AWMesh::k_undefined ? -1 : fj;
+        const int fj = mesh.opp_face(f, j);
+        fn[j] = fj < 0 ? -1 : fj;
       }
       if (strict_mat_neighbors(mesh, f, fn)) continue;
       if (int(fn[0] < 0) + int(fn[1] < 0) + int(fn[2] < 0) >= 2)
@@ -136,8 +136,8 @@ void MeshSimplifier::simplify(const Options& options) {
     for_int(f, mesh._faces.num()) {  // The canonical edges, as in canonical_edges() (without a separate array).
       if (!mesh.face_alive(f)) continue;
       for_int(j, 3) {
-        const int fn = mesh._fnei[f].faces[j];
-        if (fn == AWMesh::k_undefined || f < fn) edge_costs.push(EdgeCost{EdgeHandle{f, j}, 0.f, {}});
+        const int fn = mesh.opp_face(f, j);
+        if (fn < 0 || f < fn) edge_costs.push(EdgeCost{EdgeHandle{f, j}, 0.f, {}});
       }
     }
     parallel_for(range(edge_costs.num()), [&](const int i) {

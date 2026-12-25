@@ -35,8 +35,8 @@ int WorkMesh::face_across(int f, int a, int b) const {
   for_int(j, 3) {
     const int v = vertex(f, j);
     if (v != a && v != b) {
-      const int fn = _fnei[f].faces[j];
-      return fn == k_undefined ? -1 : fn;
+      const int fn = opp_face(f, j);
+      return fn < 0 ? -1 : fn;
     }
   }
   assertnever("");
@@ -44,11 +44,11 @@ int WorkMesh::face_across(int f, int a, int b) const {
 
 bool WorkMesh::vertex_has_multiple_wedges(int v) const {
   const int w0 = get_wvf(v, _someface[v]);
-  return ranges::any_of(ccw_faces(v, _someface[v]), [&](int f) { return get_wvf(v, f) != w0; });
+  return ranges::any_of(ccw_corners(v, _someface[v]), [&](MCorner c) { return corner_wedge(c) != w0; });
 }
 
 WorkMesh::WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo) : AWMesh(std::move(awmesh)) {
-  assertx(_fnei.num() == _faces.num());
+  assertx(_opp.num() == 3 * _faces.num());
   WMesh::ok();
   if (k_debug) AWMesh::ok();
   const int nv = _vertices.num(), nf = _faces.num();
@@ -75,7 +75,7 @@ WorkMesh::WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo) : AWMesh(std::move(
 void WorkMesh::build_vertex_adjacency() {
   WorkMesh& mesh = *this;
   const int nv = mesh._vertices.num(), nf = mesh._faces.num();
-  assertx(mesh._fnei.num() == nf && mesh._vflags.num() == nv);
+  assertx(mesh._opp.num() == 3 * nf && mesh._vflags.num() == nv);
   // For each vertex, the number of its faces and the first of them.
   Array<int> nfaces_of_vertex(nv, 0);
   mesh._someface.init(nv, -1);
@@ -206,12 +206,14 @@ AWMesh WorkMesh::compact_awmesh() const {
     for_int(j, 3) face.wedges[j] = new_wedge[mesh._faces[f].wedges[j]];
     face.attrib = mesh._faces[f].attrib;
   }
-  awmesh._fnei.init(awmesh._faces.num());
+  awmesh._opp.init(3 * awmesh._faces.num(), k_undefined);
   for_int(f, mesh._faces.num()) {
     if (new_face[f] < 0) continue;
     for_int(j, 3) {
-      const int fn = mesh._fnei[f].faces[j];
-      awmesh._fnei[new_face[f]].faces[j] = fn == AWMesh::k_undefined ? AWMesh::k_undefined : new_face[fn];
+      const int c = mesh._opp[3 * f + j];
+      if (c < 0) continue;
+      const auto [fn, jn] = MCorner::from_index(c);
+      awmesh._opp[3 * new_face[f] + j] = 3 * new_face[fn] + jn;
     }
   }
   return awmesh;
@@ -234,7 +236,7 @@ PMeshInfo WorkMesh::full_mesh_info() const {
 
 void WorkMesh::ok() const {
   const int nv = _vertices.num(), nf = _faces.num();
-  assertx(_fnei.num() == nf && _someface.num() == nv && _vflags.num() == nv);
+  assertx(_opp.num() == 3 * nf && _someface.num() == nv && _vflags.num() == nv);
   assertx(_vertex_original_id.num() == nv && _face_original_id.num() == nf);
   for_int(f, nf) {
     if (!face_alive(f)) continue;
@@ -242,10 +244,13 @@ void WorkMesh::ok() const {
     for_int(j, 3) {
       const int w = _faces[f].wedges[j];
       assertx(_wedges.ok(w) && vertex_alive(_wedges[w].vertex));
-      const int fn = _fnei[f].faces[j];
-      if (fn == k_undefined) continue;
-      assertx(_faces.ok(fn) && face_alive(fn));
-      assertx(face_across(fn, vertex(f, mod3(j + 1)), vertex(f, mod3(j + 2))) == f);
+      const int c = 3 * f + j;
+      if (_opp[c] == k_undefined) continue;
+      assertx(_opp.ok(_opp[c]) && _opp[_opp[c]] == c);
+      const auto [fn, jn] = MCorner::from_index(_opp[c]);
+      assertx(face_alive(fn));
+      assertx(vertex(fn, mod3(jn + 1)) == vertex(f, mod3(j + 2)) &&
+              vertex(fn, mod3(jn + 2)) == vertex(f, mod3(j + 1)));
     }
   }
   for_int(v, nv) {

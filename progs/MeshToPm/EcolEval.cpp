@@ -9,7 +9,7 @@ namespace hh {
 
 namespace {
 
-// The edge (v1, v2) of a collapse, with face f1 = (v1, v2, vo1) and the face f2 = (v2, v1, vo2) or -1 on a
+// The edge (v1, v2) of a collapse, with face f1 = (v1, v2, vo1) and the face f2 = (v2, v1, vo2), or f2 < 0 on a
 // boundary, in the notation of MeshSimplify.
 struct EdgeContext {
   int v1, v2, vo1, vo2, f1, f2;
@@ -22,10 +22,10 @@ EdgeContext edge_context(const WorkMesh& mesh, EdgeHandle e) {
   ec.v1 = mesh.vertex(e.f, mod3(e.j + 1));
   ec.v2 = mesh.vertex(e.f, mod3(e.j + 2));
   ec.vo1 = mesh.vertex(e.f, e.j);
-  const int fn = mesh._fnei[e.f].faces[e.j];
-  ec.f2 = fn == AWMesh::k_undefined ? -1 : fn;
-  ec.vo2 = -1;
-  if (ec.f2 >= 0) for_int(j, 3) if (const int v = mesh.vertex(ec.f2, j); v != ec.v1 && v != ec.v2) ec.vo2 = v;
+  const int c = mesh._opp[3 * e.f + e.j];
+  const MCorner co = c < 0 ? MCorner{} : MCorner::from_index(c);
+  ec.f2 = co.f;
+  ec.vo2 = co ? mesh.corner_vertex(co) : -1;
   return ec;
 }
 
@@ -43,9 +43,8 @@ struct NewMeshNei {
 void gather_ring(const WorkMesh& mesh, const EdgeContext& ec, NewMeshNei& nn) {
   InlinedArray<Vec3<MCorner>, 24> faces;
   for (const int u : {ec.v1, ec.v2}) {
-    for (const int g : mesh.ccw_faces(u, ec.f1)) {
+    for (const auto [g, ju] : mesh.ccw_corners(u, ec.f1)) {
       if (g == ec.f1 || g == ec.f2) continue;
-      const int ju = mesh.get_jvf(u, g);
       faces.push(V(MCorner{g, mod3(ju + 1)}, MCorner{g, mod3(ju + 2)}, MCorner{g, ju}));
     }
   }
@@ -609,20 +608,18 @@ double hh99_face_distance2(CArrayView<float> p0, CArrayView<float> p1, CArrayVie
 }
 
 bool edge_sharp(const WorkMesh& mesh, EdgeHandle e) {
-  const int f2 = mesh._fnei[e.f].faces[e.j];
-  if (f2 == AWMesh::k_undefined) return true;
-  if (mesh._faces[e.f].attrib.matid != mesh._faces[f2].attrib.matid) return true;
-  for (const int jj : {mod3(e.j + 1), mod3(e.j + 2)}) {
-    const int v = mesh.vertex(e.f, jj);
-    if (mesh._faces[e.f].wedges[jj] != mesh.get_wvf(v, f2)) return true;
-  }
-  return false;
+  const int c = mesh._opp[3 * e.f + e.j];
+  if (c < 0) return true;
+  const auto [f2, j2] = MCorner::from_index(c);
+  const PmFace &face1 = mesh._faces[e.f], &face2 = mesh._faces[f2];
+  // The two faces traverse the edge in opposite directions.
+  return (face1.attrib.matid != face2.attrib.matid || face1.wedges[mod3(e.j + 1)] != face2.wedges[mod3(j2 + 2)] ||
+          face1.wedges[mod3(e.j + 2)] != face2.wedges[mod3(j2 + 1)]);
 }
 
 int vertex_num_sharp_edges(const WorkMesh& mesh, int v) {
   int n = mesh.is_boundary_vertex(v);  // The clw boundary edge of the most clw face.
-  for (const int f : mesh.ccw_faces(v, mesh._someface[v]))
-    n += edge_sharp(mesh, EdgeHandle{f, mod3(mesh.get_jvf(v, f) + 1)});
+  for (const auto [f, j] : mesh.ccw_corners(v, mesh._someface[v])) n += edge_sharp(mesh, EdgeHandle{f, mod3(j + 1)});
   return n;
 }
 
@@ -734,8 +731,8 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       const Point& pa = point(mesh.vertex(ee.f, mod3(ee.j + 1)));
       const Point& pb = point(mesh.vertex(ee.f, mod3(ee.j + 2)));
       Vector nor{};
-      for (const int f : {ee.f, mesh._fnei[ee.f].faces[ee.j]}) {
-        if (f == AWMesh::k_undefined) continue;
+      for (const int f : {ee.f, mesh.opp_face(ee.f, ee.j)}) {
+        if (f < 0) continue;
         Vector fnor = get_normal_dir(mesh.face_points(f));
         assertw(fnor.normalize());
         nor += fnor;
@@ -748,11 +745,10 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       sharp_planes.push(std::pair{convert<double>(nor), double(d)});
     };
     for (const int v : {ec.v1, ec.v2}) {
-      for (const int f : mesh.ccw_faces(v, mesh._someface[v])) {
-        const int jv = mesh.get_jvf(v, f);
+      for (const auto [f, jv] : mesh.ccw_corners(v, mesh._someface[v])) {
         const EdgeHandle ee{f, mod3(jv + 1)};  // The edge (v, vertex(f, jv + 2)).
         if (!(v == ec.v2 && mesh.vertex(f, mod3(jv + 2)) == ec.v1)) add_sharp_plane(ee);
-        const bool clw_boundary_edge = mesh._fnei[f].faces[mod3(jv + 2)] == AWMesh::k_undefined;
+        const bool clw_boundary_edge = mesh.opp_face(f, mod3(jv + 2)) < 0;
         if (clw_boundary_edge && !(v == ec.v2 && mesh.vertex(f, mod3(jv + 1)) == ec.v1))
           add_sharp_plane(EdgeHandle{f, mod3(jv + 2)});
       }
@@ -855,7 +851,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       if (ec.is_boundary()) {
         if (ii != 2) continue;
         // Reject if the next edge ccw in f1, (v2, vo1), is also a boundary edge.
-        if (mesh._fnei[ec.f1].faces[mod3(e.j + 1)] == AWMesh::k_undefined) continue;
+        if (mesh.opp_face(ec.f1, mod3(e.j + 1)) < 0) continue;
       } else {
         if (mesh.is_boundary_vertex(ec.v1) && ii != 2) continue;
         if (mesh.is_boundary_vertex(ec.v2) && ii != 0) continue;

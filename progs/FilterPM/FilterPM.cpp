@@ -88,7 +88,7 @@ void do_nfaces(Args& args) {
 
 int count_nedges(const AWMesh& mesh) {
   int nedges_t2 = 0;  // Twice the number of edges.
-  for_int(i, mesh._faces.num()) for_int(j, 3) nedges_t2 += mesh._fnei[i].faces[j] >= 0 ? 1 : 2;
+  for_int(i, mesh._faces.num()) for_int(j, 3) nedges_t2 += mesh.opp_face(i, j) >= 0 ? 1 : 2;
   assertx(nedges_t2 % 2 == 0);
   return nedges_t2 / 2;
 }
@@ -739,7 +739,7 @@ void do_gcompression() {
       // Along a boundary.  Use vs and the next vertex along the boundary.
       for (;;) {  // Rotate clw.
         const int j = pmi->get_jvf(vs, f);
-        const int fn = pmi->_fnei[f].faces[mod3(j + 2)];
+        const int fn = pmi->opp_face(f, mod3(j + 2));
         if (fn < 0) break;
         f = fn;
       }
@@ -759,7 +759,7 @@ void do_gcompression() {
         const int j = pmi->get_jvf(vs, f);
         const int vo = pmi->_wedges[pmi->_faces[f].wedges[mod3(j + 1)]].vertex;
         poly.push(pmi->_vertices[vo].attrib.point);
-        f = pmi->_fnei[f].faces[mod3(j + 2)];
+        f = pmi->opp_face(f, mod3(j + 2));
       }
     }
     // SHOW(poly.num());
@@ -998,7 +998,7 @@ auto gather_faces(int vs, int f0) {
     f = f0;
     for (;;) {
       const int j = pmi->get_jvf(vs, f);
-      f = pmi->_fnei[f].faces[mod3(j + 2)];
+      f = pmi->opp_face(f, mod3(j + 2));
       if (f < 0 || f == f0) break;
       faces.push(f);
     }
@@ -1008,7 +1008,7 @@ auto gather_faces(int vs, int f0) {
     f = f0;
     for (;;) {
       const int j = pmi->get_jvf(vs, f);
-      f = pmi->_fnei[f].faces[mod3(j + 1)];
+      f = pmi->opp_face(f, mod3(j + 1));
       assertx(f != f0);
       if (f < 0) break;
       faces.push(f);
@@ -1444,7 +1444,7 @@ void do_polystream() {
           }
           ws.write(el);
         }
-        f = pmi->_fnei[f].faces[mod3(j0 + 2)];
+        f = pmi->opp_face(f, mod3(j0 + 2));
         if (f == fl) break;
       }
     }

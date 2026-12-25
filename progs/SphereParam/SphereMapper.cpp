@@ -102,7 +102,6 @@ class SphereMapper::Implementation {
     initialize_param(_optim_movetol, "optim_movetol", V(1e-2f, 5e-3f, 1e-3f, 1e-3f, 5e-4f, 3e-4f)[effort]);
     initialize_param(_optim_nv_ratio, "optim_nv_ratio", V(1.7f, 1.25f, 1.2f, 1.1f, 1.05f, 1.04f)[effort]);
 
-    _conformal_weight = _options.conformal_weight;
     _num_fixed_vertices = _options.fix_base ? _pmi._vertices.num() : 0;
 
     const Materials& materials = _pmi._materials;
@@ -119,7 +118,8 @@ class SphereMapper::Implementation {
     showdf("effort=%d optim_line_search_iter=%d optim_vsplit_vt_iter=%d optim_vsplit_nei_iter=%d\n",  //
            _options.effort, _optim_line_search_iter, _optim_vsplit_vt_iter, _optim_vsplit_nei_iter);
     showdf("optim_global_iter=%d optim_movetol=%g optim_nv_ratio=%g stretch_precision=%s conformal_weight=%g\n",  //
-           _optim_global_iter, _optim_movetol, _optim_nv_ratio, type_name<Precision>().c_str(), _conformal_weight);
+           _optim_global_iter, _optim_movetol, _optim_nv_ratio, type_name<Precision>().c_str(),
+           _options.conformal_weight);
   }
 
   CArrayView<Point> compute(CArrayView<Point> base_sphmap) {
@@ -137,7 +137,6 @@ class SphereMapper::Implementation {
   }
 
   void show_total_stretch() {
-    const float old_conformal_weight = std::exchange(_conformal_weight, 0.f);
     set_stretch_scaling();
     Stat stat_tri_stretch;
     for_int(f, _pmi._faces.num()) stat_tri_stretch.enter(stretch_for_face(f));
@@ -151,7 +150,6 @@ class SphereMapper::Implementation {
     const int num_faces = _pmi._faces.num();
     showdf("faces=%-7d area=%-11g  rms_stretch=%-7g  l2_efficiency=%.6f\n",  //
            num_faces, area, rms_stretch, l2_efficiency);
-    _conformal_weight = old_conformal_weight;
   }
 
   [[nodiscard]] Frame frame_aligning_sphmap_to_surface_normals() const {
@@ -207,7 +205,6 @@ class SphereMapper::Implementation {
   float _optim_movetol;
   float _optim_nv_ratio;
 
-  float _conformal_weight;  // Modifiable copy of _options.conformal_weight.
   int _num_fixed_vertices;
   Array<bool> _matid_is_hole;
   Array<Point> _sphmap;
@@ -722,14 +719,16 @@ class SphereMapper::Implementation {
     // In both naive_stretch() and naive_inverse_stretch(), that term is conformal_weight times the stretch term for
     // a uniform scaling.
     return {Precision(.5 / _surface_area * (2 * D_TAU) * .5),
-            Precision(_conformal_weight * pow(1.f / (2 * D_TAU) * _surface_area, 3.) * .5),
+            Precision(_options.conformal_weight * pow(1.f / (2 * D_TAU) * _surface_area, 3.) * .5),
             Precision(.5 / (2 * D_TAU) * _surface_area),
-            Precision(_conformal_weight * pow((2 * D_TAU) / _surface_area, 3.))};
+            Precision(_options.conformal_weight * pow((2 * D_TAU) / _surface_area, 3.))};
   }
 
   void set_stretch_scaling() { _scaling = stretch_scaling(); }
 
-  // Measure the squared stretch from the spherical domain "d" to the surface mesh "s".
+  // Measure the squared stretch from the spherical domain "d" to the surface mesh "s", including the anti-cruft term
+  // (weighted by _options.conformal_weight) if use_anti_cruft.
+  template <bool use_anti_cruft = true>
   [[nodiscard]] Precision naive_stretch(const Vec3<Precision>& pd0, const Vec3<Precision>& pd1,
                                         const Vec3<Precision>& pd2, const Vec3<Precision>& ps0,
                                         const Vec3<Precision>& ps1, const Vec3<Precision>& ps2,
@@ -758,7 +757,7 @@ class SphereMapper::Implementation {
     //  L2 stretch^2 = mean(gamma2) = (a + c ) / (2 * det).
 
     Precision stretch = (a + c) * scaling.s1;  // * .5f / _surface_area * (2 * D_TAU).
-    if (1 || _conformal_weight) {
+    if constexpr (use_anti_cruft) {
       // Anti-cruft : power 6 of the inverse L^infinity stretch.
       // Formula for \Gamma^2 on M^-1, as described in SIGGRAPH 2003 paper:
       // const Precision inv_gamma2 = ((a + c) + sqrt(square(a - c) + 4 * b * b)) / (2 * (a * c - b * b));
@@ -769,7 +768,8 @@ class SphereMapper::Implementation {
     return stretch * s_area;
   }
 
-  // Measure the squared stretch from the surface mesh "s" to the spherical domain "d".
+  // Measure the squared stretch from the surface mesh "s" to the spherical domain "d"; see naive_stretch().
+  template <bool use_anti_cruft = true>
   [[nodiscard]] Precision naive_inverse_stretch(const Vec3<Precision>& pd0, const Vec3<Precision>& pd1,
                                                 const Vec3<Precision>& pd2, const Vec3<Precision>& ps0,
                                                 const Vec3<Precision>& ps1, const Vec3<Precision>& ps2,
@@ -792,19 +792,22 @@ class SphereMapper::Implementation {
     // Anti-cruft, as in naive_stretch(): power 6 of the inverse L^infinity stretch.  Without it, the energy of a
     // spherical triangle vanishes as the triangle collapses, so a collapse lowers the objective.  On the tetra domain,
     // coarse-level triangles then collapsed to area ratios of 1e-7, with their vertices pinned at kernel boundaries.
-    const Precision inv_gamma2 = 1.f / min(a, c);
-    stretch += inv_gamma2 * inv_gamma2 * inv_gamma2 * scaling.s4;
+    if constexpr (use_anti_cruft) {
+      const Precision inv_gamma2 = 1.f / min(a, c);
+      stretch += inv_gamma2 * inv_gamma2 * inv_gamma2 * scaling.s4;
+    }
     const Precision d_area = spherical_triangle_area(pd0, pd1, pd2);
     return stretch * d_area;
   }
 
-  // Measure the squared stretch from the spherical domain "d" to the surface mesh "s".
+  // Measure the squared stretch from the spherical domain "d" to the surface mesh "s"; see naive_stretch().
+  template <bool use_anti_cruft = true>
   [[nodiscard]] Precision accurate_stretch_for_spherical_triangle(const Vec3<Vec3<Precision>>& pd,
                                                                   const Vec3<Vec3<Precision>>& ps,
                                                                   const StretchScaling& scaling) const {
     if (0)
-      return naive_stretch(pd[0], pd[1], pd[2], ps[0], ps[1], ps[2],
-                           scaling);  // "-no_perp_split" -> accordion effect.
+      return naive_stretch<use_anti_cruft>(pd[0], pd[1], pd[2], ps[0], ps[1], ps[2],
+                                           scaling);  // "-no_perp_split" -> accordion effect.
     // Split the triangle to avoid the "accordion" effect (sliver spherical triangles not being penalized
     // because the area of the corresponding subtended linear triangle does not go to zero as it rotates).
     const Vec3<Precision> elen(mag2(pd[1] - pd[2]), mag2(pd[2] - pd[0]), mag2(pd[0] - pd[1]));
@@ -826,11 +829,11 @@ class SphereMapper::Implementation {
     const Vec3<Precision> perp_s = ps[j] * tkj + ps[k] * (1.f - tkj);  // interp(ps[j], ps[k], float(tkj));
     Precision stretch1, stretch2;
     if (_options.optimize_inverse) {
-      stretch1 = naive_inverse_stretch(perp_d, pd[i], pd[j], perp_s, ps[i], ps[j], scaling);
-      stretch2 = naive_inverse_stretch(perp_d, pd[k], pd[i], perp_s, ps[k], ps[i], scaling);
+      stretch1 = naive_inverse_stretch<use_anti_cruft>(perp_d, pd[i], pd[j], perp_s, ps[i], ps[j], scaling);
+      stretch2 = naive_inverse_stretch<use_anti_cruft>(perp_d, pd[k], pd[i], perp_s, ps[k], ps[i], scaling);
     } else {
-      stretch1 = naive_stretch(perp_d, pd[i], pd[j], perp_s, ps[i], ps[j], scaling);
-      stretch2 = naive_stretch(perp_d, pd[k], pd[i], perp_s, ps[k], ps[i], scaling);
+      stretch1 = naive_stretch<use_anti_cruft>(perp_d, pd[i], pd[j], perp_s, ps[i], ps[j], scaling);
+      stretch2 = naive_stretch<use_anti_cruft>(perp_d, pd[k], pd[i], perp_s, ps[k], ps[i], scaling);
     }
     Precision total_stretch = stretch1 + stretch2;
     if (!std::isfinite(total_stretch)) {
@@ -847,11 +850,12 @@ class SphereMapper::Implementation {
     return total_stretch;
   }
 
+  // Returns the stretch of face f without the anti-cruft term, which is infinite for a degenerate surface triangle.
   [[nodiscard]] Precision stretch_for_face(int f) const {
     const Vec3<int> vertices = _pmi.face_vertices(f);
     const auto pd = transformed(vertices, [&](int v) { return convert<Precision>(_sphmap[v]); });
     const auto ps = transformed(_pmi.face_points(f), [&](const Point& p) { return convert<Precision>(p); });
-    return accurate_stretch_for_spherical_triangle(pd, ps, _scaling);
+    return accurate_stretch_for_spherical_triangle<false>(pd, ps, _scaling);
   }
 
   // *** Visualizer

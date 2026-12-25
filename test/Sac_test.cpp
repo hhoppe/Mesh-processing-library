@@ -6,10 +6,10 @@ using namespace hh;
 
 namespace {
 
-class A {
+class A : public Sac<A> {
  public:
   A() = default;
-  HH_MAKE_SAC(A);  // Must be the last entry of the class!
+  HH_MAKE_SAC(A);
 };
 
 class B {
@@ -26,10 +26,10 @@ class B {
 };
 HH_SACABLE(B);
 
-class A2 {
+class A2 : public Sac<A2> {
  public:
   A2() = default;
-  HH_MAKE_POOLED_SAC(A2);  // Must be the last entry of the class!
+  HH_MAKE_POOLED_SAC(A2);
 };
 HH_SAC_ALLOCATE_FUNC(A2, Point, point);
 HH_ALLOCATE_POOL(A2);
@@ -48,10 +48,10 @@ struct alignas(16) Aligned16 {
   float v[4];
 };
 
-class C {
+class C : public Sac<C> {
  public:
   C() = default;
-  HH_MAKE_SAC(C);  // Must be the last entry of the class!
+  HH_MAKE_SAC(C);
 };
 HH_SAC_ALLOCATE_CD_FUNC(C, Counted, c_counted);
 HH_SAC_ALLOCATE_FUNC(C, Aligned16, c_aligned);
@@ -84,7 +84,7 @@ int main() {
   }
   {
     // The fields are laid out in order of allocation, each at its required alignment.
-    SHOW(Sac<C>::get_size(), Sac<C>::get_max_align());
+    SHOW(Sac<C>::sac_size(), Sac<C>::sac_max_align());
     Array<unique_ptr<C>> objects;
     for_int(i, 3) objects.push(make_unique<C>());
     assertx(g_num_live == 3);  // The constructor is called for each object.

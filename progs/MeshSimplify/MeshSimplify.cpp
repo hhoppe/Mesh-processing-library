@@ -72,7 +72,7 @@ namespace {
 //  #fpts == 3* #vertices (if random face sampling + vertices)
 //  #epts == ?1.5 * #vertices (based on cessna etc...)
 //
-//  GMesh: 360 bytes/vertex (as for all the sizes below, with 32-bit pointers; now 960 bytes, see Mesh.cpp)
+//  GMesh: 360 bytes/vertex (as for all the sizes below, with 32-bit pointers; now 672 bytes, see Mesh.cpp)
 //
 //  Sacs:
 //   f_setpts: (4+5+3.0/2*2)*4 *2f/v == 96 bytes/vertex

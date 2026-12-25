@@ -87,7 +87,7 @@ const float SrVsplit::sin2alpha = 0.f;
 //  SrAFace     2m      72      == 144m bytes
 //  SrVertexMorph g     56      == 56g  bytes
 //  Total:                      == 136n + 208m + 56g bytes
-//  (Compare with GMesh: 960n bytes;  WMesh: 80n bytes;  AWMesh: 104n bytes)
+//  (Compare with GMesh: 672n bytes;  WMesh: 80n bytes;  AWMesh: 104n bytes)
 //
 // PAPER: same if defined(SR_NOR001) (no normals, no uni_error, no sin2alpha)
 //           and defined(SR_PREDICT_MATID)

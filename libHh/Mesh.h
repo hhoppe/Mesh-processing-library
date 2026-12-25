@@ -559,37 +559,37 @@ class Mesh : noncopyable {
   };
 
  public:  // Should be private but uses Pool.
-  struct MEdge {
+  struct MEdge : Sac<MEdge> {
     HEdge _herep;
     Flags _flags;
     unique_ptr<char[]> _string;
     MEdge(HEdge herep) : _herep(herep) {}
-    HH_MAKE_POOLED_SAC(Mesh::MEdge);  // Must be the last entry of the struct!
+    HH_MAKE_POOLED_SAC(Mesh::MEdge);
     friend std::ostream& operator<<(std::ostream& os, Edge e);
   };
 
-  struct MVertex {
+  struct MVertex : Sac<MVertex> {
     InlinedArray<HEdge, 8> _arhe;  // Hedges he such that he->_prev->_vert == this.
     int _id;
     Flags _flags;
     unique_ptr<char[]> _string;
     Point _point;
     MVertex(int id) : _id(id) {}
-    HH_MAKE_POOLED_SAC(Mesh::MVertex);  // Must be the last entry of the struct!
+    HH_MAKE_POOLED_SAC(Mesh::MVertex);
     friend std::ostream& operator<<(std::ostream& os, Vertex v);
   };
 
-  struct MFace {
+  struct MFace : Sac<MFace> {
     HEdge _herep;
     int _id;
     Flags _flags;
     unique_ptr<char[]> _string;
     MFace(int id) : _id(id) {}
-    HH_MAKE_POOLED_SAC(MFace);  // Must be the last entry of the struct!
+    HH_MAKE_POOLED_SAC(MFace);
     friend std::ostream& operator<<(std::ostream& os, Face f);
   };
 
-  struct MHEdge {
+  struct MHEdge : Sac<MHEdge> {
     HEdge _prev;   // The previous HEdge in the ring around the face.
     HEdge _next;   // The next HEdge in the ring around the face.
     HEdge _sym;    // Pointer to the symmetric HEdge (or 0).
@@ -598,7 +598,7 @@ class Mesh : noncopyable {
     Edge _edge;    // The Edge to which this HEdge belongs.
     unique_ptr<char[]> _string;
     MHEdge() = default;
-    HH_MAKE_POOLED_SAC(MHEdge);  // Must be the last entry of the struct!
+    HH_MAKE_POOLED_SAC(MHEdge);
     friend std::ostream& operator<<(std::ostream& os, HEdge he);
   };
 

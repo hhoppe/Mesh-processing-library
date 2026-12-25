@@ -19,16 +19,16 @@ HH_ALLOCATE_POOL(Mesh::MHEdge);
 
 // Analysis of memory requirement (with 64-bit pointers, for a closed triangle mesh):
 //
-//  MVertex:   144      *1v/v   == 144 bytes/vertex
-//  MFace:     48       *2f/v   == 96 bytes/vertex
-//  MEdge:     48       *3e/v   == 144 bytes/vertex
-//  MHEdge:    80       *6h/v   == 480 bytes/vertex
+//  MVertex:   120      *1v/v   == 120 bytes/vertex
+//  MFace:     24       *2f/v   == 48 bytes/vertex
+//  MEdge:     24       *3e/v   == 72 bytes/vertex
+//  MHEdge:    56       *6h/v   == 336 bytes/vertex
 //  id2vertex: 32+      *1v/v   == 32+ bytes/vertex  (16 per entry and 8 per slot; at least 2 slots per entry)
 //  id2face:   32+      *2f/v   == 64+ bytes/vertex
 //
-//  Total:                      == 960+ bytes/vertex (+ Sac fields and strings)
+//  Total:                      == 672+ bytes/vertex (+ Sac fields and strings)
 //
-//  Example: mojave_sq600 (360k vertices): 346 MBytes.
+//  Example: mojave_sq600 (360k vertices): 242 MBytes.
 //
 // (Compare with WMesh: 80 bytes/vertex;  AWMesh: 104 bytes/vertex
 //  without wedge attributes: WMesh: 48 bytes/vertex;  AWMesh: 72 bytes/vertex)

@@ -133,8 +133,10 @@ bool SparseLls::do_cg(ArrayView<float> x, CArrayView<float> h, double* prssb, do
   const double rssb = mag2(rc);
   gc = mult_mt_v(rc);
   for_int(i, _n) gc[i] = -gc[i];
+  // In exact arithmetic, the iteration converges within _n steps.  With rounding errors, an ill-conditioned system
+  // (e.g., the thin-plate energy in fair_triangulate_face()) was observed to need up to 4 * _n steps.
   const int fudge_for_small_systems = 20;
-  const int kmax = _n + fudge_for_small_systems;
+  const int kmax = 5 * _n + fudge_for_small_systems;
   float gm2;
   int k;
   for (k = 0;; k++) {

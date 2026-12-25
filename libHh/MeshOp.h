@@ -44,9 +44,10 @@ namespace hh {
 struct FairTriangulateOptions {
   bool refine{true};     // Refine the triangulation to the density of the surrounding mesh (step 2 below).
   bool fair{true};       // Fair the new vertices (step 3 below).
-  int fairing_order{0};  // 1 = membrane (Laplacian), 2 = thin plate (bi-Laplacian), 0 = automatic (below).
+  int fairing_order{0};  // 1 = membrane, 2 = thin plate, 0 = 2 unless the loop is on a mesh boundary (step 3 below).
   float density_factor{1.41421356f};  // Liepa's alpha (sqrt(2)): a larger value splits more, giving smaller triangles.
-  int max_dp_vertices{1000};          // A larger loop is first triangulated as a fan around a new center vertex.
+  float size_growth{.25f};            // Slope of the desired edge length versus the distance from the loop (step 2).
+  int max_dp_vertices{1000};          // For a larger loop, step 1 is just a fan around a new center vertex.
 };
 
 struct FairTriangulateResult {
@@ -60,8 +61,10 @@ struct FairTriangulateResult {
 // (1) a triangulation of its vertex loop that minimizes the largest dihedral angle (including the angles with the
 //     adjacent mesh faces across its edges) and then the total area, found by dynamic programming in O(n^3) time (for
 //     a loop of more than options.max_dp_vertices vertices, a fan around a new center vertex instead);
-// (2) a refinement that splits each triangle larger than the local density (the mean edge length of the mesh at the
-//     loop vertices, interpolated inward), alternated with edge swaps toward a Delaunay triangulation;
+// (2) a refinement that splits each triangle larger than the local density (the desired edge length: at the loop
+//     vertices, the mean length of their mesh edges, which increases inward at the rate options.size_growth, so that
+//     the interior of a large hole gets few, large triangles; or, if that is 0, interpolated inward as in the paper),
+//     alternated with edge swaps toward a Delaunay triangulation;
 // (3) a fairing of the new vertices that minimizes the scale-dependent umbrella energy, with the loop vertices and
 //     their outer neighbors fixed: by default, the thin-plate (bi-Laplacian) energy, or the membrane (Laplacian)
 //     energy if a loop vertex lies on the mesh boundary.

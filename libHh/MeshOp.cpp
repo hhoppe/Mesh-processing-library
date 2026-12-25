@@ -232,6 +232,7 @@ float dihedral_angle_between(const Vector& n1, const Vector& n2) {
 
 FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTriangulateOptions& options) {
   assertx(options.fairing_order >= 0 && options.fairing_order <= 2 && options.density_factor > 0.f);
+  assertx(options.size_growth >= 0.f);
   FairTriangulateResult result;
   Array<Vertex> va;
   mesh.get_vertices(f, va);
@@ -265,6 +266,14 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     for (Edge e : mesh.edges(v)) sum += mesh.length(e), num++;
     density.enter(v, sum / float(max(num, 1)));
   }
+  // The density at a new point p, given nearby vertices: the largest one that respects the growth rate from each of
+  // them (so the density at p is at most that at the loop plus the growth rate times the distance to the loop).
+  const auto density_at = [&](const Point& p, CArrayView<Vertex> vertices) {
+    if (!options.size_growth) return float(mean(transformed(vertices, [&](Vertex v) { return density.get(v); })));
+    float d = BIGFLOAT;
+    for (Vertex v : vertices) d = min(d, density.get(v) + options.size_growth * dist(p, mesh.point(v)));
+    return d;
+  };
 
   // (1) Triangulate the loop.
   Array<Vec3<int>> triangles;  // Indices into va.
@@ -373,7 +382,7 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     set_corner_strings(fn);
     const Vertex vn = mesh.center_split_face(fn);
     for (Face ff : mesh.faces(vn)) patch.enter(ff);
-    density.enter(vn, float(mean(density.values())));
+    density.enter(vn, density_at(mesh.point(vn), va));
   }
   if (fstring != "")
     for (Face ff : patch) mesh.set_string(ff, fstring.c_str());
@@ -390,7 +399,7 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     for (Face ff : Array<Face>(patch)) {
       const Vec3<Vertex> tv = mesh.triangle_vertices(ff);
       const Point center = mean(V(mesh.point(tv[0]), mesh.point(tv[1]), mesh.point(tv[2])));
-      const float center_density = (density.get(tv[0]) + density.get(tv[1]) + density.get(tv[2])) / 3.f;
+      const float center_density = density_at(center, tv);
       const bool split = ranges::all_of(tv, [&](Vertex v) {
         const float d = alpha * dist(center, mesh.point(v));
         return d > center_density && d > density.get(v);
@@ -429,6 +438,10 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     };
     const int nn = added_vertices.num();
     unique_ptr<Lls> lls = Lls::make(nn, nn, 3, min(1.f, 40.f / float(nn)));
+    // Solve in a local frame, because the tolerance of SparseLls assumes coordinates of magnitude 1.  (The equations
+    // are invariant to translation, since the coefficients of each row sum to zero.)
+    const Point origin = mean(pa);
+    const float scale = max(transformed(pa, [&](const Point& p) { return dist(p, origin); })) + 1e-30f;
     for_int(r, nn) {
       const Vertex v = added_vertices[r];
       Map<Vertex, float> row;
@@ -444,16 +457,16 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
         if (const int* pi = index.find_ptr(x)) {
           lls->enter_a_rc(r, *pi, c);
         } else {
-          rhs -= c * Vector(mesh.point(x));
+          rhs -= c * ((mesh.point(x) - origin) / scale);
         }
       }
       lls->enter_b_r(r, rhs);
-      lls->enter_xest_r(r, mesh.point(v));
+      lls->enter_xest_r(r, (mesh.point(v) - origin) / scale);
     }
     if (assertw(lls->solve())) {
       for_int(i, nn) {
         Point p;
-        for_int(c, 3) p[c] = lls->get_x_rc(i, c);
+        for_int(c, 3) p[c] = origin[c] + scale * lls->get_x_rc(i, c);
         mesh.set_point(added_vertices[i], p);
       }
     }

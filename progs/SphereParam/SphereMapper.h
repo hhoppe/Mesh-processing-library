@@ -24,7 +24,7 @@ class SphereMapper {
     bool fix_base{false};             // Never update the sph values of the base mesh vertices.
     bool optimize_inverse{false};     // Minimize inverse stretch (from sph to surface) instead of regular stretch.
     float conformal_weight{1e-4f};    // Anti-cruft term; small (1e-4) regularizes; large (1e3) gives ~conformal.
-    float hole_weight{1e-5f};         // Weight for faces marked with "hole" string.
+    float hole_weight{.1f};           // Weight for "hole" faces; if too small (1e-3), hole outlines become irregular.
     bool respect_sharp_edges{false};  // Optimize only tangentially along wedge discontinuities.
     bool flatten_to_x0{false};        // Override surface coordinate x = 0 (for flat octahedron domain surface).
 

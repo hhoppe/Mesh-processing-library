@@ -79,9 +79,10 @@ Other member functions remove faces, edges, and vertices, and modify the wedges.
 
 ## Filterply
 
-`Filterply` applies some operations of `Filtermesh` directly to a PLY file, without building the mesh data structure
-of `Filtermesh` or converting the attributes to and from strings, which makes it much faster and leaner on large
-meshes, e.g. `Filterply mesh.ply -removekey normal -removekey rgb >geometry.ply`.
+`Filterply` applies some operations of `Filtermesh` directly to a PLY file (or a Wavefront
+[OBJ file](../progs/README.md#wavefront-obj-obj)), without building the mesh data structure of `Filtermesh` or
+converting the attributes to and from strings, which makes it much faster and leaner on large meshes, e.g.
+`Filterply mesh.ply -removekey normal -removekey rgb >geometry.ply`.
 Its operations include `-removekey`, `-renamekey`, `-copykey`, `-assignkey`, `-removeinfo`, `-rmfaces`, `-renumber`,
 `-bbox`, `-genus`, `-info`, `-stat`, `-nice`, `-transf`, `-normaltransf`, `-uvtopos`, `-flip`, `-triangulate`,
 `-splitcorners`, `-merge`, `-fixvertices`, `-fixfaces`, `-rmcomp`, `-rmcompn`, and `-gmerge` (see `Filterply --help`).
@@ -90,7 +91,7 @@ On a 6.4-million-face mesh (an AMD Ryzen 9 5900X under WSL, with a clang release
 instead of 14.4 s.
 
 Its PLY output is that of `Filtermesh ... -toply`, apart from the header comments, except as follows:
-- It reads only PLY files, and writes a PLY file unless `-tomesh` (a `*.m` mesh file) or `-nooutput` is given.
+- It reads only PLY and OBJ files, and writes a PLY file unless `-tomesh` (a `*.m` mesh file) or `-nooutput` is given.
   The attribute values must be numeric (or flags), except within the material strings of the faces.
 - `-rmfaces key` removes the faces having the key (e.g., `-rmfaces filled` does what
   `Filtermesh -proc remove_filled_faces` does).
@@ -98,7 +99,7 @@ Its PLY output is that of `Filtermesh ... -toply`, apart from the header comment
   `Filtermesh`; `-cornermerge` is rejected, since it would have no effect on a PLY file.
 - The elements `v` and `c` of `-renamekey`, `-copykey`, and `-assignkey` both refer to the wedges.
 - The faces that `Filtermesh` skips when reading (e.g., one that repeats a directed edge of an earlier face) are
-  removed, with the same warning, only by the first operation that needs the face adjacency (e.g., `-genus`).
+  removed, with a similar warning, only by the first operation that needs the face adjacency (e.g., `-genus`).
 - `-flip` keeps the face attributes and ids, and the edge attributes;
   `-splitcorners` keeps the face ids, and gives the id of each split vertex to its first new vertex (rather than new
   ids, or those of its `Ovi` keys), which can also change the order of the vertices;

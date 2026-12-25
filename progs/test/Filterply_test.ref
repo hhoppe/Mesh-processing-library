@@ -41,3 +41,10 @@ same: c_merge
 same: c_octa_tmp2
 same: c_gmerge_genus
 same: c_tomesh
+same: obj_a_genus
+same: obj_a_removekeys
+same: obj_b_genus
+same: obj_b_removekeys
+same: obj_a_genus_line
+same: obj_b_sharp_edges
+same: m_input_rejected

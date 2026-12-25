@@ -2,12 +2,15 @@
 #include "libHh/PlyMesh.h"
 
 #include <bit>       // bit_cast(), byteswap(), endian
+#include <cctype>    // isxdigit()
 #include <charconv>  // to_chars()
 #include <cstring>   // memcmp(), memcpy(), memmove()
 #include <sstream>
 
 #include "libHh/GMesh.h"  // GMesh::string_update(), for_cstring_key_value_ptr()
 #include "libHh/LineWriter.h"
+#include "libHh/Map.h"
+#include "libHh/PlyMeshOp.h"
 
 namespace hh {
 
@@ -965,6 +968,217 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
 PlyMesh read_ply(std::istream& is) {
   const Array<string> header_lines = read_ply_header(is);
   return read_ply_body(is, header_lines);
+}
+
+bool is_obj_line(std::string_view line) {
+  if (line.starts_with("#MRGB ")) return true;  // ZBrush vertex colors, which precede the vertices.
+  const size_t end = line.find_first_of(" \t");
+  const std::string_view token = line.substr(0, end);
+  if (token == "o") {  // Unless it is the object line "o 1 1 0" of an a3d/mesh stream.
+    std::istringstream iss{string(line.substr(1))};
+    int i1, i2, i3;
+    string rest;
+    if (iss >> i1 >> i2 >> i3 && !(iss >> rest)) return false;
+  }
+  for (const char* keyword : {"v", "vt", "vn", "vp", "f", "l", "g", "s", "o", "usemtl", "mtllib"})
+    if (token == keyword) return true;
+  return false;
+}
+
+PlyMesh read_obj(std::istream& is) {
+  constexpr int k_no_smoothing = 0, k_default_smoothing = 1;  // Smoothing is "on" by default.
+  Map<string, int> smoothing_ids;
+  smoothing_ids.enter("off", k_no_smoothing);
+  smoothing_ids.enter("1", k_default_smoothing);
+  int smoothing = k_default_smoothing;
+  Array<int> face_smoothing;
+  string groups = "default", material = "nomaterial";
+  Map<string, int> matid_of_string;
+  int matid = -1;  // The index of the current material and groups, or -1 if not yet known.
+  Array<Point> points;
+  Array<Uv> uvs;
+  Array<Vector> normals, colors;
+  // The attributes that are given per vertex (rather than per face corner), because at the first face after the
+  // vertex, there are as many of them as vertices.
+  struct VertexInfo {
+    int first_wedge{-1};  // The wedges of a vertex form a linked list.
+    bool has_uv, has_normal, has_color;
+  };
+  Array<VertexInfo> vertex_infos;  // Only for the vertices that precede some face; the others are omitted.
+  struct Wedge {
+    int vertex;
+    int uv, normal;  // Indices, or -1 if absent.
+    int next;        // The next wedge of the same vertex, or -1.
+  };
+  Array<Wedge> wedges;
+  PlyMesh ply;
+  ply._face_start.push(0);
+  const auto more_values = [](const char*& s) {  // Skips whitespace and returns true if a value follows.
+    while (*s == ' ' || *s == '\t' || *s == '\r') s++;
+    return *s != '\0';
+  };
+  const auto rest_of_line = [](const char* s) {  // Without any trailing whitespace.
+    string str = s;
+    while (str != "" && (str.back() == ' ' || str.back() == '\t' || str.back() == '\r')) str.pop_back();
+    return str;
+  };
+  const auto hex_color = [](const char* s) {  // Parses "rrggbb".
+    Vector rgb;
+    for_int(c, 3) rgb[c] = float(std::stoi(string(s, 6).substr(size_t{2} * c, 2), nullptr, 16)) / 255.f;
+    return rgb;
+  };
+  const auto parse_index = [](const char*& s, int n, const string& line) {  // Returns a 0-based index.
+    const int i = int_from_chars(s);
+    if (i == 0 || i > n || i < -n) assertnever("obj: index out of range in line '" + line + "'");
+    return i > 0 ? i - 1 : n + i;  // A negative index is relative to the end.
+  };
+  const auto find_wedge = [&](int v, int uv, int normal) {
+    int& first_wedge = vertex_infos[v].first_wedge;
+    for (int w = first_wedge; w >= 0; w = wedges[w].next)
+      if (wedges[w].uv == uv && wedges[w].normal == normal) return w;
+    wedges.push(Wedge{v, uv, normal, first_wedge});
+    first_wedge = wedges.num() - 1;
+    return first_wedge;
+  };
+  bool seen_data = false;
+  int num_ignored = 0;
+  for (string line; my_getline(is, line, false);) {
+    if (!seen_data) {
+      const size_t i = line.find_first_not_of(" \t\r");
+      if (i == string::npos || (line[i] == '#' && !line.starts_with("#MRGB "))) continue;
+      seen_data = true;
+      if (!is_obj_line(line)) assertnever("obj: the file starts with '" + line + "', unlike a Wavefront OBJ file");
+    }
+    const char* const s0 = line.c_str();
+    if (const char* s = after_prefix(s0, "v ")) {
+      Point p;
+      for_int(c, 3) p[c] = float_from_chars(s);
+      points.push(p);
+      if (!more_values(s)) continue;
+      if (*s == '#') {  // The color format of Phil Dench's ply2obj: "#rrggbb".
+        colors.push(hex_color(s + 1));
+        continue;
+      }
+      Array<float> values;
+      while (more_values(s)) values.push(float_from_chars(s));
+      const int n = values.num();
+      if (n == 3 || n == 4) {  // Colors "r g b", possibly after the weight w.
+        colors.push(Vector(values[n - 3], values[n - 2], values[n - 1]));
+      } else if (n != 1) {  // A lone value is the weight w, which is ignored.
+        assertnever("obj: cannot parse line '" + line + "'");
+      }
+    } else if (const char* svt = after_prefix(s0, "vt ")) {
+      Uv uv;
+      for_int(c, 2) uv[c] = float_from_chars(svt);  // An optional third coordinate is ignored.
+      uvs.push(uv);
+    } else if (const char* svn = after_prefix(s0, "vn ")) {
+      Vector normal;
+      for_int(c, 3) normal[c] = float_from_chars(svn);
+      normals.push(normal);
+    } else if (const char* sf = after_prefix(s0, "f ")) {
+      const int nv = points.num();
+      const bool vertex_uvs = uvs.num() == nv, vertex_normals = normals.num() == nv;
+      while (vertex_infos.num() < nv) vertex_infos.push({-1, vertex_uvs, vertex_normals, colors.num() == nv});
+      while (more_values(sf)) {
+        const int v = parse_index(sf, nv, line);
+        int uv = vertex_infos[v].has_uv ? v : -1, normal = vertex_infos[v].has_normal ? v : -1;
+        const auto at_value = [&] { return *sf != '/' && *sf != ' ' && *sf != '\t' && *sf != '\r' && *sf; };
+        if (*sf == '/') {
+          sf++;
+          if (at_value()) {
+            uv = parse_index(sf, uvs.num(), line);
+            if (vertex_uvs && uv != v)
+              assertnever("obj: per-vertex texture coordinate index differs in line '" + line + "'");
+          }
+          if (*sf == '/') {
+            sf++;
+            if (at_value()) {
+              normal = parse_index(sf, normals.num(), line);
+              if (vertex_normals && normal != v)
+                assertnever("obj: per-vertex normal index differs in line '" + line + "'");
+            }
+          }
+        }
+        ply._face_vertices.push(find_wedge(v, uv, normal));
+      }
+      ply._face_start.push(ply._face_vertices.num());
+      if (matid < 0) {
+        const string str = sform(R"(mat="%s" groups="%s")", material.c_str(), groups.c_str());
+        bool is_new;
+        matid = matid_of_string.enter(str, matid_of_string.num(), is_new);
+        if (is_new) ply._materials.push(str);
+      }
+      ply._face_matids.push(matid);
+      face_smoothing.push(smoothing);
+    } else if (line == "s" || line.starts_with("s ")) {
+      string name = rest_of_line(s0 + min(line.size(), size_t{2}));
+      if (name == "") name = "1";
+      if (name == "0") name = "off";
+      bool is_new;
+      smoothing = smoothing_ids.enter(name, smoothing_ids.num(), is_new);
+    } else if (line == "g" || line.starts_with("g ")) {
+      groups = rest_of_line(s0 + min(line.size(), size_t{2}));
+      if (groups == "") groups = "default";
+      matid = -1;
+    } else if (const char* smtl = after_prefix(s0, "usemtl ")) {
+      material = rest_of_line(smtl);
+      matid = -1;
+    } else if (const char* smrgb = after_prefix(s0, "#MRGB ")) {  // ZBrush colors: MMRRGGBB per vertex (MM is a mask).
+      for (; std::isxdigit(static_cast<unsigned char>(smrgb[0])) && strlen(smrgb) >= 8; smrgb += 8)
+        colors.push(hex_color(smrgb + 2));
+    } else {
+      const size_t i = line.find_first_not_of(" \t\r");
+      if (i == string::npos || line[i] == '#') continue;  // A blank line or a comment.
+      if (GMesh::recognize_line(line)) assertnever("obj: unexpected mesh line '" + line + "'");
+      // Lines "mtllib" (whose material colors are not read), "o", "l", "vp", etc. are ignored.
+      num_ignored++;
+    }
+  }
+  if (!seen_data) assertnever("obj: the file is empty");
+  showdf("obj: vertices v=%d vt=%d vn=%d vrgb=%d, faces=%d\n", points.num(), uvs.num(), normals.num(), colors.num(),
+         ply.num_faces());
+  if (num_ignored) showdf("obj: ignored %d lines (e.g., mtllib, o, l)\n", num_ignored);
+  // Each vertex without any face also gets a wedge.
+  for_int(v, vertex_infos.num()) {
+    const VertexInfo& info = vertex_infos[v];
+    if (info.first_wedge < 0) (void)find_wedge(v, info.has_uv ? v : -1, info.has_normal ? v : -1);
+  }
+  const int nw = wedges.num();
+  ply._wedge_vertex = transformed(wedges, [](const Wedge& wedge) { return wedge.vertex; });
+  ply._points = transformed(wedges, [&](const Wedge& wedge) { return points[wedge.vertex]; });
+  points.clear();
+  // Set an attribute, given the index of its value for each wedge (or -1).
+  const auto set_wedge_attribute = [&](const char* name, int n, const auto& values, auto index_of) {
+    if (values.empty()) return;
+    PlyMesh::Key key{name, n, Array<float>(nw * n)};
+    for_int(w, nw) {
+      const int i = index_of(wedges[w]);
+      for_int(c, n) key.values[w * n + c] = i >= 0 ? values[i][c] : NAN;
+    }
+    ply.set_attribute(PlyMesh::EElement::wedge, std::move(key));
+  };
+  set_wedge_attribute("uv", 2, uvs, [](const Wedge& wedge) { return wedge.uv; });
+  set_wedge_attribute("normal", 3, normals, [](const Wedge& wedge) { return wedge.normal; });
+  set_wedge_attribute("rgb", 3, colors,
+                      [&](const Wedge& wedge) { return vertex_infos[wedge.vertex].has_color ? wedge.vertex : -1; });
+  // Without normals, the edges between faces of different smoothing groups (or with smoothing off) are sharp.
+  if (normals.empty() && ranges::any_of(face_smoothing, [](int sg) { return sg != k_default_smoothing; })) {
+    ply.ensure_face_ids();
+    remove_illegal_elements(ply);  // (The remaining faces keep their ids.)
+    const PlyAdjacency adj(ply);
+    for_int(k, adj.num_corners()) {
+      const int k2 = adj.opp(k);
+      if (k2 < k) continue;  // Consider each interior edge once.
+      const int sg1 = face_smoothing[ply._face_ids[adj.face(k)] - 1];
+      const int sg2 = face_smoothing[ply._face_ids[adj.face(k2)] - 1];
+      if (sg1 == k_no_smoothing || sg1 != sg2)
+        ply._edge_vertices.push(V(ply._face_vertices[k], ply._face_vertices[adj.next(k)]));
+    }
+    const int ne = ply._edge_vertices.num();
+    if (ne) ply._edge_keys.push(PlyMesh::Key{"sharp", 0, Array<float>(ne, 1.f)});
+    showdf("obj: %d sharp edges\n", ne);
+  }
+  return ply;
 }
 
 namespace {

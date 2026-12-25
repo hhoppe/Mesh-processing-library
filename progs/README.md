@@ -696,8 +696,8 @@ Audio is not currently supported.
 
 ### <a id="prog_Filterply"></a>Filterply
 
-Applies some operations of `Filtermesh` (e.g., `-removekey`, `-rmcomp`, `-genus`) directly to a PLY file, much faster
-and with much less memory on large meshes, with the same output as `Filtermesh ... -toply`, e.g.
+Applies some operations of `Filtermesh` (e.g., `-removekey`, `-rmcomp`, `-genus`) directly to a PLY or OBJ file, much
+faster and with much less memory on large meshes, with the same output as `Filtermesh ... -toply`, e.g.
 `Filterply mesh.ply -removekey normal >geometry.ply` (see [PLY files](../libHh/PLY.md#filterply)).
 
 
@@ -738,6 +738,7 @@ The programs that read a mesh (except `MeshToPm`) also accept a Wavefront `*.obj
 by its first line that is neither blank nor a comment.  The result matches that of the former Perl script
 `obj_to_mesh` (`uv`, `normal`, and `rgb` on vertices or corners, `mat` and `groups` on faces, and sharp edges between
 smoothing groups when the file has no normals), except that the material colors of an `mtllib` file are not read.
+`Filterply mesh.obj >mesh.ply` converts such a file to PLY, much faster and with much less memory.
 Conversely, `Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj` writes an OBJ file with the vertex normals and uv (as
 `vn` and `vt`) that refers to the material file `mesh.mtl`.
 

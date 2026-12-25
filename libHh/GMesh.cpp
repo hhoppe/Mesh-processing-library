@@ -3,7 +3,6 @@
 
 #include <cctype>   // isalnum()
 #include <cstring>  // strncmp(), strlen(), memmove(), etc.
-#include <sstream>  // std::istringstream
 #include <vector>
 
 #include "libHh/A3dStream.h"
@@ -375,23 +374,6 @@ void GMesh::update_string(Corner c, const char* key, const char* val) {
 // I/O
 
 namespace {
-
-// Returns true if the line (the first one that is neither blank nor a comment) belongs to a Wavefront OBJ file
-// rather than a mesh file.
-bool is_obj_line(std::string_view line) {
-  if (line.starts_with("#MRGB ")) return true;  // ZBrush vertex colors, which precede the vertices.
-  const size_t end = line.find_first_of(" \t");
-  const std::string_view token = line.substr(0, end);
-  if (token == "o") {  // Unless it is the object line "o 1 1 0" of an a3d/mesh stream.
-    std::istringstream iss{string(line.substr(1))};
-    int i1, i2, i3;
-    string rest;
-    if (iss >> i1 >> i2 >> i3 && !(iss >> rest)) return false;
-  }
-  for (const char* keyword : {"v", "vt", "vn", "vp", "f", "l", "g", "s", "o", "usemtl", "mtllib"})
-    if (token == keyword) return true;
-  return false;
-}
 
 // Skips whitespace and returns true if a value follows.
 bool more_values(const char*& s) {

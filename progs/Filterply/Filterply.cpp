@@ -17,8 +17,8 @@
 #include "libHh/Timer.h"
 using namespace hh;
 
-// Filterply applies some operations of Filtermesh directly to a PLY file, without building a GMesh.  Its output is
-// that of "Filtermesh ... -toply" (apart from the header comments), except for the differences documented in
+// Filterply applies some operations of Filtermesh directly to a PLY (or OBJ) file, without building a GMesh.  Its
+// output is that of "Filtermesh ... -toply" (apart from the header comments), except for the differences documented in
 // libHh/PLY.md.
 
 namespace {
@@ -1087,7 +1087,7 @@ int main(int argc, const char** argv) {
   // The PLY output must not be preceded by diagnostics.
   if (!has_option(argc, argv, {"-nooutput", "-tomesh", "-stat", "-bbox"})) keep_diagnostics_out_of_stdout();
   ParseArgs args(argc, argv);
-  HH_ARGSC("A PLY mesh is read from stdin or first arg.  Subsequent options are:");
+  HH_ARGSC("A PLY or OBJ mesh is read from stdin or first arg.  Subsequent options are:");
   HH_ARGSD(toascii, ": write ASCII PLY (as PLY_BINARY=0)");
   HH_ARGSD(tobinary, ": write binary PLY (as PLY_BINARY=1)");
   HH_ARGSF(tomesh, ": write a .m mesh at the end, rather than PLY");
@@ -1128,17 +1128,24 @@ int main(int argc, const char** argv) {
     if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
     const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
     RFile fi(filename);
-    if (fi().peek() != 'p') assertnever("Filterply: the input is not a PLY file (Filtermesh reads other formats)");
-    const Array<string> header_lines = read_ply_header(fi());
-    for (const string& comment : ply_header_comments(header_lines)) showff("|%s\n", comment.c_str());
-    showff("%s", args.header().c_str());
-    {
+    const bool is_ply = fi().peek() == 'p';
+    if (is_ply) {
+      const Array<string> header_lines = read_ply_header(fi());
+      for (const string& comment : ply_header_comments(header_lines)) showff("|%s\n", comment.c_str());
+      showff("%s", args.header().c_str());
       HH_TIMER("_readply");
       g_ply = read_ply_body(fi(), header_lines);
+    } else {
+      for (string line; fi().peek() == '#' && my_getline(fi(), line, false);)
+        if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
+      showff("%s", args.header().c_str());
+      HH_TIMER("_readobj");
+      g_ply = read_obj(fi());  // It dies on another format.
     }
     g_ply._comments.init(0);
     g_ply.check_wedges();
-    keep_wedges = g_ply._wedge_vertex.num() > 0;
+    keep_wedges = is_ply && g_ply._wedge_vertex.num() > 0;
+    if (!is_ply) order_wedges(g_ply, keep_wedges);
     if (g_ply._corner_uvs.num()) {
       g_ply.fold_corner_uvs();
       keep_wedges = false;

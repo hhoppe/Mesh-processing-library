@@ -155,6 +155,17 @@ struct PlyMesh {
 // Read a PLY file (its header and body).
 [[nodiscard]] PlyMesh read_ply(std::istream& is);
 
+// Returns true if the line (the first one that is neither blank nor a comment) belongs to a Wavefront OBJ file
+// rather than a mesh file.
+[[nodiscard]] bool is_obj_line(std::string_view line);
+
+// Read a Wavefront OBJ file, much faster and with much less memory than GMesh::read(), but with the same result: the
+// wedges get the attributes uv, normal, and rgb, the materials are the strings mat="<usemtl>" groups="<g>", and, if
+// the file has no normals, the edges between different smoothing groups are "sharp".  Each wedge is a distinct tuple
+// of indices (v, vt, vn), so some wedges of a vertex may have equal attributes; see order_wedges().  Dies if the file
+// is empty or has another format.
+[[nodiscard]] PlyMesh read_obj(std::istream& is);
+
 // Write a PLY file, in the format binary_big_endian (network order) or else, if the environment variable PLY_BINARY
 // is 0 (read at each call), ascii, including the trailing elements above for the nonempty arrays.  A comment that
 // would read as a material definition is indented by a space.

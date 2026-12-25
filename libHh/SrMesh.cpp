@@ -55,6 +55,7 @@ const float SrVsplit::sin2alpha = 0.f;
 //
 // (Compare with GMesh: 312n bytes + 28n bytes attribs)
 // (Compare with WMesh: 68n bytes;  AWMesh:  92n bytes)
+// (These sizes, and those below except where noted, are for 32-bit pointers.)
 //
 // Obvious compression scheme:
 //  (SrVsplit, no fl field, no materials)
@@ -77,6 +78,16 @@ const float SrVsplit::sin2alpha = 0.f;
 //  SrAFace     2m      9*4     == 72m  bytes
 //  SrAVertexM  g       4+12*4  == 52g  bytes
 //  Total:                      == 92n + 112m + 52g bytes
+//
+// Same (the current implementation) with 64-bit pointers
+//  SrVertex    2n      24      == 48n  bytes
+//  SrFace      2n      8       == 16n  bytes
+//  SrVsplit    n       72      == 72n  bytes
+//  SrAVertex   m       64      == 64m  bytes
+//  SrAFace     2m      72      == 144m bytes
+//  SrVertexMorph g     56      == 56g  bytes
+//  Total:                      == 136n + 208m + 56g bytes
+//  (Compare with GMesh: 960n bytes;  WMesh: 80n bytes;  AWMesh: 104n bytes)
 //
 // PAPER: same if defined(SR_NOR001) (no normals, no uni_error, no sin2alpha)
 //           and defined(SR_PREDICT_MATID)
@@ -445,10 +456,10 @@ void SrMesh::read_pm(PMeshRStream& pmrs) {
   f_pm2sr.init(0);
   for_int(fi, _base_faces.num()) f_pm2sr.push(fi);
 
-  Array<short> f_matid(full_nfaces);  // A temporary back-up.
+  Array<ushort> f_matid(full_nfaces);  // A temporary back-up.
   f_matid.init(0);
   for_int(fi, _base_faces.num()) {
-    f_matid.push(narrow_cast<short>(_faces[fi].aface->matid));
+    f_matid.push(assert_narrow_cast<ushort>(_faces[fi].aface->matid));
     _faces[fi].aface->matid = fi;  // In the next section, matid is temporarily used to store face indices?
   }
 
@@ -525,10 +536,10 @@ void SrMesh::read_pm(PMeshRStream& pmrs) {
 #endif  // !defined(SR_NO_VSGEOM)
 #if !defined(SR_PREDICT_MATID)
     vspl->fl_matid =
-        narrow_cast<short>((code & Vsplit::FLN_MASK) ? pm_vspl.fl_matid : f_matid[vspl->fn[1]->aface->matid]);
-    vspl->fr_matid = narrow_cast<short>(!cr2faces                   ? -1
-                                        : (code & Vsplit::FRN_MASK) ? pm_vspl.fr_matid
-                                                                    : f_matid[vspl->fn[3]->aface->matid]);
+        narrow_cast<ushort>((code & Vsplit::FLN_MASK) ? pm_vspl.fl_matid : f_matid[vspl->fn[1]->aface->matid]);
+    vspl->fr_matid = narrow_cast<ushort>(!cr2faces                   ? 0
+                                         : (code & Vsplit::FRN_MASK) ? pm_vspl.fr_matid
+                                                                     : f_matid[vspl->fn[3]->aface->matid]);
 #else
     assertx(!(code & Vsplit::FLN_MASK));
     assertx(!cr2faces || !(code & Vsplit::FRN_MASK));
@@ -545,15 +556,11 @@ void SrMesh::read_pm(PMeshRStream& pmrs) {
       apply_vspl(vs, n);  // Apply the vsplit on the SrMesh.
     }
     for_int(i, 2) {
+      // With SR_PREDICT_MATID, apply_vspl() has predicted this matid from that of an adjacent face, which is now a face
+      // index, so it is meaningless (as is k_illegal_matid for an absent face).  This is harmless, because the faces
+      // created by vsplits get their correct matids when they are created again after the fully_coarsen() below.
       const int matid = (fl + i)->aface->matid;
-      if (!i || cr2faces) {
-        // 2012-12-12 This section appears to be broken, because aface matid are used to store face_id's,
-        //  and these same matid are used to predict matid for newly introduced faces in apply_vspl().
-        // In summary, support of > 1 material seems broken.
-        if (0) assertw(_materials.ok(matid));
-      }
-      // On 2012-12-12, added mask (_isolated_aface.matid == k_illegal_matid or bad matid).
-      f_matid.push(short(matid & 0xFFFF));
+      f_matid.push(ushort(matid & 0xFFFF));
       if (!i || cr2faces) (fl + i)->aface->matid = _base_faces.num() + 2 * vspli + i;
       if (!i || cr2faces) f_pm2sr.push(_base_faces.num() + 2 * vspli + i);
     }
@@ -915,9 +922,9 @@ void SrMesh::read_srm(std::istream& is) {
       vspl->fn[j] = fni ? &_faces[fni - 1] : &_isolated_face;
     }
     from_std(&buf.fl_matid);
-    const short fl_matid = buf.fl_matid;
+    const ushort fl_matid = buf.fl_matid;
     from_std(&buf.fr_matid);
-    const short fr_matid = buf.fr_matid;
+    const ushort fr_matid = buf.fr_matid;
 #if !defined(SR_PREDICT_MATID)
     vspl->fl_matid = fl_matid;
     vspl->fr_matid = fr_matid;

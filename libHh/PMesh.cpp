@@ -20,24 +20,25 @@ constexpr int k_undefined = AWMesh::k_undefined;
 // Analysis of memory requirement:
 //
 //  PmVertex:   3*4     *1v/v   == 12 bytes/vertex
-//  PmWedge:    6*4     *1w/v   == 24 bytes/vertex (** Assume: 1 wedge/vertex)
+//  PmWedge:    9*4     *1w/v   == 36 bytes/vertex (** Assume: 1 wedge/vertex)
 //  PmFace:     4*4     *2f/v   == 32 bytes/vertex
 //  PmFaceN:    3*4     *2f/v   == 24 bytes/vertex
 //
-//  WMesh:      68 bytes/vertex
+//  WMesh:      80 bytes/vertex
 //
-//  AWMesh:     92 bytes/vertex
+//  AWMesh:     104 bytes/vertex
 //
-//  PmSVertex:  8*4     *1v/v   == 32 bytes/vertex
+//  PmSVertex:  11*4    *1v/v   == 44 bytes/vertex
 //  PmSFace:    4*4     *2f/v   == 32 bytes/vertex
 //
-//  SMesh:      64 bytes/vertex
+//  SMesh:      76 bytes/vertex
 //
-//  Vsplit:     12+2*12+1*20 *1vsp/v    == 56+ bytes/vertex
+//  Vsplit:     12+2*12+16+2*4 (+4 padding) == 64, +1*32 for ar_wad  *1vsp/v == 96+ bytes/vertex
+//   (+ the overhead of allocating ar_wad)
 //
-//   if compacted: 8+2*12+1*20 + fl_matid's + extra wads == 52+ bytes/vertex
+//   if compacted: 8+2*12+1*32 + fl_matid's + extra wads == 64+ bytes/vertex
 //
-//  PMesh:      56 bytes/vertex (smaller than WMesh and SMesh!)
+//  PMesh:      96+ bytes/vertex
 //
 // Optimize:
 // - if redoing it all again, would require ii == 2 always, and remove the vad_small field.
@@ -45,7 +46,7 @@ constexpr int k_undefined = AWMesh::k_undefined;
 // - do the same for fl_matid and fr_matid
 //
 // Using shorts for flclw and all indices, separate matid array, and no
-//  vad_small, we get 38n + 58m bytes for PMesh  (above is 56n + 92m bytes)
+//  vad_small, we get 38n + 58m bytes for PMesh  (versus 56n + 92m bytes when the structs lacked rgb and residuals)
 
 // So practically speaking (1999-05-21):
 //  D3D mesh : 44n bytes

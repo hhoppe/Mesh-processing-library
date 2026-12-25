@@ -17,21 +17,21 @@ HH_ALLOCATE_POOL(Mesh::MHEdge);
 
 // *** MISC
 
-// Analysis of memory requirement:
+// Analysis of memory requirement (with 64-bit pointers, for a closed triangle mesh):
 //
-//  MVertex: (7+6*2)*4  *1v/v   == 76 bytes/vertex
-//  MFace:   4*4        *2f/v   == 32 bytes/vertex
-//  MEdge:   3*4        *3e/v   == 36 bytes/vertex
-//  MHEdge:  7*4        *6h/v   == 168 bytes/vertex
-//  id2vertex: 16       *1v/v   == 16 bytes/vertex
-//  id2face:   16       *2f/v   == 32 bytes/vertex
+//  MVertex:   144      *1v/v   == 144 bytes/vertex
+//  MFace:     48       *2f/v   == 96 bytes/vertex
+//  MEdge:     48       *3e/v   == 144 bytes/vertex
+//  MHEdge:    80       *6h/v   == 480 bytes/vertex
+//  id2vertex: 32+      *1v/v   == 32+ bytes/vertex  (16 per entry and 8 per slot; at least 2 slots per entry)
+//  id2face:   32+      *2f/v   == 64+ bytes/vertex
 //
-//  Total:                      == 360 bytes/vertex (+ string_info{v,f,e,w})
+//  Total:                      == 960+ bytes/vertex (+ Sac fields and strings)
 //
-//  Example: mojave_sq600 (360k vertices): 130 MBytes.
+//  Example: mojave_sq600 (360k vertices): 346 MBytes.
 //
-// (Compare with WMesh: 68 bytes/vertex;  AWMesh:  92 bytes/vertex
-//  no attribs:  WMesh: 40 bytes/vertex;  AWMesh:  64 bytes/vertex)
+// (Compare with WMesh: 80 bytes/vertex;  AWMesh: 104 bytes/vertex
+//  without wedge attributes: WMesh: 48 bytes/vertex;  AWMesh: 72 bytes/vertex)
 
 // *** DRAWING
 

@@ -53,6 +53,7 @@ WorkMesh::WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo) : AWMesh(std::move(
   if (k_debug) AWMesh::ok();
   const int nv = _vertices.num(), nf = _faces.num();
   if (!nf) assertnever("The mesh has no faces");
+  assertx(nf <= std::numeric_limits<int>::max() / 3);  // So that any corner index 3 * f + j fits in an int.
   _vertex_original_id.init(nv);
   for_int(v, nv) _vertex_original_id[v] = v + 1;
   _face_original_id.init(nf);

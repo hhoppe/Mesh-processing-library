@@ -126,8 +126,8 @@ struct SrVsplit {
   // fn[0..3] == {flccw, flclw, frclw, frccw}
   Vec4<SrFace*> fn;  // Set to &_inactive_face if no face is expected.
 #if !defined(SR_PREDICT_MATID)
-  short fl_matid;
-  short fr_matid;
+  ushort fl_matid;
+  ushort fr_matid;  // Unused (zero) if the vsplit creates a single face.
 #endif
 // Refinement criteria information.
 #if !defined(SR_NOR001)

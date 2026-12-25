@@ -12,20 +12,21 @@ using namespace hh;
 
 namespace {
 
-constexpr int k_grid_size = 4;  // The base mesh is a grid of 4 x 4 vertices, over the square [0, 3] x [0, 3].
+constexpr int k_large_matid = 40'000;  // It exceeds the range of a short.
+constexpr int k_grid_size = 4;         // The base mesh is a grid of 4 x 4 vertices, over the square [0, 3] x [0, 3].
 
 // Return a grid of triangles with two materials.
 AWMesh create_base_mesh() {
   WMesh mesh;
   mesh._materials.set(0, "matid=0");
-  mesh._materials.set(1, "matid=1");
+  mesh._materials.set(k_large_matid, sform("matid=%d", k_large_matid));
   const int n = k_grid_size;
   for_int(y, n) for_int(x, n) {
     mesh._vertices.push(PmVertex{{Point(float(x), float(y), 0.f)}});
     mesh._wedges.push(PmWedge{y * n + x, {Vector(0.f, 0.f, 1.f), A3dColor(0.f, 0.f, 0.f), Uv(0.f, 0.f)}});
   }
   for_int(y, n - 1) for_int(x, n - 1) {
-    const int v = y * n + x, matid = x == 0;
+    const int v = y * n + x, matid = x == 0 ? k_large_matid : 0;
     mesh._faces.push(PmFace{V(v, v + 1, v + n + 1), {matid}});
     mesh._faces.push(PmFace{V(v, v + n + 1, v + n), {matid}});
   }

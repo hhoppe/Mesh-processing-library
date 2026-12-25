@@ -284,12 +284,12 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   }
   for_int(f, nf) for_int(j, 3) {
     const int w = ply.face(f)[j], v = mesh._faces[f].wedges[j];
-    if (num_wedges[v] > 1) raw.corners.push(CornerRecord{v, f, wedge_info(w)});
-    if (ply._corner_uvs.num()) {
-      CornerRecord record{v, f, AttribInfo{}};
-      record.info.uv = ply._corner_uvs[3 * f + j];
-      raw.corners.push(record);
-    }
+    const bool has_wedges = num_wedges[v] > 1, has_corner_uvs = ply._corner_uvs.num() > 0;
+    if (!has_wedges && !has_corner_uvs) continue;
+    // A single record, because create_general_wedges() keeps only the last one of each corner.
+    CornerRecord record{v, f, has_wedges ? wedge_info(w) : AttribInfo{}};
+    if (has_corner_uvs) record.info.uv = ply._corner_uvs[3 * f + j];
+    raw.corners.push(record);
   }
   if (global_key) {
     Array<bool> is_global(nv, false);

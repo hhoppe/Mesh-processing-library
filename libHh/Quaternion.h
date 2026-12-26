@@ -217,7 +217,7 @@ inline float Quaternion::half_angle() const { return std::atan2(mag(_c.head<3>()
     const float angn = ango * e;
     const float xyzn = std::sin(angn * .5f);
     const float a = xyzo ? xyzn / xyzo : 1.f;
-    for_int(i, 3) q[i] = qi[i] * a;
+    q._c.head<3>() = qi._c.head<3>() * a;
     const float wn = std::cos(angn * .5f);
     q[3] = xyzo ? wn : sign(wn);  // If the vector part is zero, keep the quaternion unit-length.
   }

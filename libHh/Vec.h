@@ -159,6 +159,8 @@ template <typename T, int n> class Vec : details::VecBase<T, n> {
   // so that the two are layout-compatible.  It is not strictly conforming (no Vec<T, s> object is ever created at
   // that address), which is also why these functions cannot be constexpr; the alternative of returning a copy would
   // lose the ability to write through the result, e.g. frame.head<3>() = ...
+  // Avoid writing elements as a Vec<T, s1>& and reading them as a Vec<T, s2>& through unrelated references with
+  // s1 != s2: by type-based alias analysis, gcc may assume that these do not overlap, and read stale values.
   // V(1, 2, 3).head<2>() == V(1, 2).
   // V(1, 2, 3, 4).segment<1, 2>() == V(2, 3).
   template <int i, int s> [[nodiscard]] auto& segment(this auto&& self) noexcept {
@@ -213,12 +215,13 @@ template <typename T, int n> class Vec : details::VecBase<T, n> {
     return all_aux(e, std::make_index_sequence<n>());
   }
   static constexpr int Num = n;
-  // E.g.: const auto vec = Vec<float, 3>::create([](int i) { return i * .5f; }).
+  // E.g.: const auto vec = Vec<float, 3>::create([](int i) { return i * .5f; }).  The calls are in order of i.
   template <typename Func> requires std::is_invocable_r_v<T, Func, int>
   [[nodiscard]] static constexpr type create(Func func) {
-    return [&]<size_t... Is>(std::index_sequence<Is...>) {
-      return type(func(int{Is})...);
-    }(std::make_index_sequence<n>());
+    if constexpr (n == 0)
+      return type();
+    else
+      return type(func, std::make_index_sequence<n>());
   }
   constexpr bool normalize() requires std::floating_point<T> {
     auto sum2 = mag2(*this);
@@ -238,6 +241,9 @@ template <typename T, int n> class Vec : details::VecBase<T, n> {
   using owns_elements = void;  // Marker for hh::clone().
 
  private:
+  // For create(): the braces guarantee the evaluation order, and each element is constructed in place.
+  template <typename Func, size_t... Is>
+  constexpr Vec(Func& func, std::index_sequence<Is...>) : base{{static_cast<T>(func(int{Is}))...}} {}
   // C++ requires empty classes to have nonzero size to ensure object identity.
   // Therefore, even with an empty struct, it is necessary that sizeof(Vec<T, 0>) > 0.
   // However, using the "empty base class optimization", a class derived from Vec<T, 0> has zero space overhead.
@@ -308,6 +314,12 @@ template <typename T>
 template <int n, typename T>
 [[nodiscard]] constexpr Vec<T, n> ntimes(const T& v) noexcept(std::is_nothrow_copy_constructible_v<T>) {
   return Vec<T, n>::all(v);
+}
+
+// Parse n floats from the string and advance `s` beyond them (see float_from_chars()), or die.
+// E.g.: const Point p = vec_from_chars<3>(s);
+template <int n> [[nodiscard]] Vec<float, n> vec_from_chars(const char*& s) {
+  return Vec<float, n>::create([&](int) { return float_from_chars(s); });
 }
 
 // Given container c, evaluate func() on each element (possibly changing the element type) and return new container.

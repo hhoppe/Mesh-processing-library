@@ -28,11 +28,8 @@ void sort_faces(Array<RFace>& faces) {
 }
 
 float max_abs_diff(const PmWedgeAttrib& a1, const PmWedgeAttrib& a2) {
-  float d = 0.f;
-  for_int(c, 3) d = max(d, abs(a1.normal[c] - a2.normal[c]));
-  for_int(c, 3) d = max(d, abs(a1.rgb[c] - a2.rgb[c]));
-  for_int(c, 2) d = max(d, abs(a1.uv[c] - a2.uv[c]));
-  return d;
+  return max(
+      {max_abs_element(a1.normal - a2.normal), max_abs_element(a1.rgb - a2.rgb), max_abs_element(a1.uv - a2.uv)});
 }
 
 }  // namespace

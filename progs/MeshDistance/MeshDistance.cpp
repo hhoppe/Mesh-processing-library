@@ -191,7 +191,7 @@ void compute_mesh_distance(GMesh& mesh_s, const GMesh& mesh_d, PStats& pastats) 
         fcarea.push(sum_area);
         sum_area += area;
       }
-      for_int(face_index, fface.num()) fcarea[face_index] /= sum_area;
+      fcarea /= sum_area;
       fcarea.push(1.);
     }
     Array<Vec3<double>> randoms(numpts);

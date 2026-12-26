@@ -282,14 +282,14 @@ void read_vertices(PlyValueReader& reader, const PlyElement& element, PlyMesh& p
   Vec<double, k_num_slots> values;
   fill(values, 0.);
   const auto store = [&](int v) {
-    for_int(c, 3) ply._points[v][c] = float(values[k_x + c]);
-    if (has_normals) for_int(c, 3) ply._normals[v][c] = float(values[k_nx + c]);
+    ply._points[v] = convert<float>(values.segment<k_x, 3>());
+    if (has_normals) ply._normals[v] = convert<float>(values.segment<k_nx, 3>());
     if (has_colors) {
       Pixel& pixel = ply._colors[v];
       for_int(c, 3) pixel[c] = color_component(values[k_red + c], slot_type[k_red + c]);
       pixel[3] = has_alpha ? color_component(values[k_alpha], slot_type[k_alpha]) : 255;
     }
-    if (has_uvs) for_int(c, 2) ply._uvs[v][c] = float(values[k_u + c]);
+    if (has_uvs) ply._uvs[v] = convert<float>(values.segment<k_u, 2>());
   };
   if (reader.binary() && !element.has_list()) {  // Fast path: fixed-size records.
     const int record_size = element.min_record_size();
@@ -701,7 +701,7 @@ void PlyMesh::set_attribute(EElement element, Key key) {
           Pixel(quantized_color(value(i, 0)), quantized_color(value(i, 1)), quantized_color(value(i, 2)), 255);
     } else if (key.name == "normal") {
       _normals.init(n);
-      for_int(i, n) _normals[i] = Vector(value(i, 0), value(i, 1), value(i, 2));
+      for_int(i, n) _normals[i] = key.values.segment<3>(i * 3);
     } else if (key.name == "rgb") {
       _colors.init(n);
       for_int(i, n) {
@@ -710,7 +710,7 @@ void PlyMesh::set_attribute(EElement element, Key key) {
       }
     } else {
       _uvs.init(n);
-      for_int(i, n) _uvs[i] = Uv(value(i, 0), value(i, 1));
+      for_int(i, n) _uvs[i] = key.values.segment<2>(i * 2);
     }
     return;
   }
@@ -1051,8 +1051,7 @@ PlyMesh read_obj(std::istream& is) {
     }
     const char* const s0 = line.c_str();
     if (const char* s = after_prefix(s0, "v ")) {
-      Point p;
-      for_int(c, 3) p[c] = float_from_chars(s);
+      const Point p = vec_from_chars<3>(s);
       points.push(p);
       if (!more_values(s)) continue;
       if (*s == '#') {  // The color format of Phil Dench's ply2obj: "#rrggbb".
@@ -1068,12 +1067,10 @@ PlyMesh read_obj(std::istream& is) {
         assertnever("obj: cannot parse line '" + line + "'");
       }
     } else if (const char* svt = after_prefix(s0, "vt ")) {
-      Uv uv;
-      for_int(c, 2) uv[c] = float_from_chars(svt);  // An optional third coordinate is ignored.
+      const Uv uv = vec_from_chars<2>(svt);  // An optional third coordinate is ignored.
       uvs.push(uv);
     } else if (const char* svn = after_prefix(s0, "vn ")) {
-      Vector normal;
-      for_int(c, 3) normal[c] = float_from_chars(svn);
+      const Vector normal = vec_from_chars<3>(svn);
       normals.push(normal);
     } else if (const char* sf = after_prefix(s0, "f ")) {
       const int nv = points.num();
@@ -1386,9 +1383,7 @@ bool PlyMesh::same_wedge_attributes(int w1, int w2) const {
     return true;
   };
   if (_normals.num() && !same(_normals[w1], _normals[w2])) return false;
-  if (_colors.num()) {
-    for_int(c, 3) if (_colors[w1][c] != _colors[w2][c]) return false;
-  }
+  if (_colors.num() && _colors[w1].head<3>() != _colors[w2].head<3>()) return false;
   if (_uvs.num() && !same(_uvs[w1], _uvs[w2])) return false;
   for (const Key& key : _wedge_keys) {
     const int stride = max(key.dim, 1);
@@ -1414,7 +1409,7 @@ void PlyMesh::fold_corner_uvs() {
   ensure_wedge_vertex();
   const int nw = _points.num();
   Key uv{"uv", 2, Array<float>(2 * nw, NAN)};
-  if (_uvs.num()) for_int(w, nw) for_int(c, 2) uv.values[w * 2 + c] = _uvs[w][c];
+  if (_uvs.num()) for_int(w, nw) uv.values.segment<2>(w * 2) = _uvs[w];
   const auto same_uv = [&](int w, const Uv& corner_uv) {  // Comparing the bits, as in same_wedge_attributes().
     for_int(c, 2) {
       if (std::bit_cast<uint32_t>(uv.values[w * 2 + c]) != std::bit_cast<uint32_t>(corner_uv[c])) return false;
@@ -1429,7 +1424,7 @@ void PlyMesh::fold_corner_uvs() {
     int w = _face_vertices[k];
     if (next_copy[w] == k_no_corner) {
       next_copy[w] = k_last;
-      for_int(c, 2) uv.values[w * 2 + c] = corner_uv[c];
+      uv.values.segment<2>(w * 2) = corner_uv;
       continue;
     }
     while (!same_uv(w, corner_uv) && next_copy[w] != k_last) w = next_copy[w];

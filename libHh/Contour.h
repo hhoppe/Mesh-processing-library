@@ -247,13 +247,13 @@ class BaseContour3d : public ContourBase<3, VertexData> {
                   narrow_cast<int>(en & ((1u << 10) - 1)));
   }
   int march_from_i(const DPoint& startp) {
-    for_int(d, D) ASSERTX(startp[d] >= 0.f && startp[d] <= 1.f);
+    ASSERTX(min(startp) >= 0.f && max(startp) <= 1.f);
     IPoint cc;
     for_int(d, D) cc[d] = min(int(startp[d] * _gn), _gn - 1);
     return march_from_aux(cc);
   }
   int march_near_i(const DPoint& startp) {
-    for_int(d, D) ASSERTX(startp[d] >= 0.f && startp[d] <= 1.f);
+    ASSERTX(min(startp) >= 0.f && max(startp) <= 1.f);
     IPoint cc;
     for_int(d, D) cc[d] = min(int(startp[d] * _gn), _gn - 1);
     int ret = 0;
@@ -599,13 +599,13 @@ class Contour2d : public ContourBase<2> {
     return IPoint(narrow_cast<int>(en >> 16), narrow_cast<int>(en & ((1u << 16) - 1)));
   }
   int march_from_i(const DPoint& startp) {
-    for_int(d, D) ASSERTX(startp[d] >= 0.f && startp[d] <= 1.f);
+    ASSERTX(min(startp) >= 0.f && max(startp) <= 1.f);
     IPoint cc;
     for_int(d, D) cc[d] = min(int(startp[d] * _gn), _gn - 1);
     return march_from_aux(cc);
   }
   int march_near_i(const DPoint& startp) {
-    for_int(d, D) ASSERTX(startp[d] >= 0.f && startp[d] <= 1.f);
+    ASSERTX(min(startp) >= 0.f && max(startp) <= 1.f);
     IPoint cc;
     for_int(d, D) cc[d] = min(int(startp[d] * _gn), _gn - 1);
     int ret = 0;

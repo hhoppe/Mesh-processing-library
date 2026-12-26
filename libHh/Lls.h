@@ -46,6 +46,11 @@ class Lls : noncopyable {
     ASSERTX(ar.num() == _nd);
     for_int(c, _nd) ar[c] = get_x_rc(r, c);
   }
+  template <int n> [[nodiscard]] Vec<float, n> get_x_r(int r) {  // Die unless n == _nd.
+    Vec<float, n> ar;
+    get_x_r(r, ar);
+    return ar;
+  }
   void get_x_c(int c, ArrayView<float> ar) {
     ASSERTX(ar.num() == _n);
     for_int(r, _n) ar[r] = get_x_rc(r, c);

@@ -1408,11 +1408,7 @@ void do_desbrunsmooth(Args& args) {
     lls.enter_xest_r(m_vi.get(v), mesh.point(v));
   }
   assertx(lls.solve());
-  for_int(i, a_v.num()) {
-    Point p;
-    lls.get_x_r(i, p);
-    mesh.set_point(a_v[i], p);
-  }
+  for_int(i, a_v.num()) { mesh.set_point(a_v[i], lls.get_x_r<3>(i)); }
 }
 
 // *** LSCM parameterization
@@ -1619,7 +1615,7 @@ void do_poissonparam() {
         const Vector vecs = vector_from_bary(triangle, bary);
         const float len = mag(vecs);
         assertx(len);
-        for_int(k, 3) bary[k] /= len;
+        bary /= len;
         for_int(j, 3) lls.enter_a_rc(i, m_vi.get(va[j]) * 2 + d0, w * bary[j]);
         lls.enter_b_rc(i, 0, w * 1.f * gscale);
         i++;
@@ -2594,7 +2590,7 @@ void do_analyzestretch() {
       uvs[2] = Uv(dot(v02, v01n), mag(v02 - v01n * dot(v02, v01n)));
     } else {
       num_uv += 1;
-      for_int(i, 3) uvs[i] = get_uv(va[i]);
+      uvs = transformed(va, get_uv);
     }
     Vector dfds, dfdt;
     // compute_derivatives(va, uv, dfds, dfdt);
@@ -3211,20 +3207,20 @@ void do_colortransf(Args& args) {
     for (Corner c : mesh.corners(v)) {
       if (parse_key_vec(mesh.get_string(c), "rgb", p)) {
         p = p * frame;
-        for_int(i, 3) p[i] = clamp(p[i], 0.f, 1.f);
+        p = clamp(p, 0.f, 1.f);
         mesh.update_string(c, "rgb", csform_vec(str, p));
       }
     }
     if (parse_key_vec(mesh.get_string(v), "rgb", p)) {
       p = p * frame;
-      for_int(i, 3) p[i] = clamp(p[i], 0.f, 1.f);
+      p = clamp(p, 0.f, 1.f);
       mesh.update_string(v, "rgb", csform_vec(str, p));
     }
   }
   for (Face f : mesh.faces()) {
     if (parse_key_vec(mesh.get_string(f), "rgb", p)) {
       p = p * frame;
-      for_int(i, 3) p[i] = clamp(p[i], 0.f, 1.f);
+      p = clamp(p, 0.f, 1.f);
       mesh.update_string(f, "rgb", csform_vec(str, p));
     }
   }
@@ -3748,7 +3744,7 @@ Point compute_hull_point(Vertex v, float offset) {
       pold += normal * offset;
       if (offset < 0.f) normal = -normal;
       Point pnew = pold * scale + translate;
-      for_int(c, 3) assertx(abs(pnew[c]) < transf_size * .5f + 1e-4f);
+      assertx(max_abs_element(pnew) < transf_size * .5f + 1e-4f);
       ar_lf.push(LinearFunc(normal, pnew));
     }
   }
@@ -3766,10 +3762,8 @@ Point compute_hull_point(Vertex v, float offset) {
   const auto [status, pnew] = maximize_over_halfspaces(-link_normal, ar_lf);
   if (status == ELpStatus::infeasible) assertnever("hull: no point satisfies the constraints");
   if (status == ELpStatus::unbounded) assertnever("hull: objective function is unbounded");
-  for_int(c, 3) {
-    if (pnew[c] < -(transf_border + transf_size * .5f)) assertnever("hull point outside border_min");
-    if (pnew[c] > transf_border + transf_size * .5f) assertnever("hull point outside border_max");
-  }
+  if (min(pnew) < -(transf_border + transf_size * .5f)) assertnever("hull point outside border_min");
+  if (max(pnew) > transf_border + transf_size * .5f) assertnever("hull point outside border_max");
   for (const LinearFunc& lf : ar_lf) assertx(lf.eval(pnew) >= -1e-4f);
   return (pnew - translate) / scale;
 }

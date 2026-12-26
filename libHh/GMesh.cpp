@@ -824,7 +824,7 @@ PlyMesh GMesh::to_ply() const {
   if (all_present("normal", 3)) {
     const int offset = key_infos.get("normal").offset;
     ply._normals.init(nw);
-    for_int(i, nw) for_int(c, 3) ply._normals[i][c] = wedge_record(order[i])[offset + c];
+    for_int(i, nw) ply._normals[i] = wedge_record(order[i]).segment<3>(offset);
     standard_keys.enter("normal");
   }
   if (all_present("rgb", 3)) {
@@ -839,7 +839,7 @@ PlyMesh GMesh::to_ply() const {
   if (all_present("uv", 2)) {
     const int offset = key_infos.get("uv").offset;
     ply._uvs.init(nw);
-    for_int(i, nw) for_int(c, 2) ply._uvs[i][c] = wedge_record(order[i])[offset + c];
+    for_int(i, nw) ply._uvs[i] = wedge_record(order[i]).segment<2>(offset);
     standard_keys.enter("uv");
   }
   for (const string& key : record_keys) {
@@ -1053,8 +1053,7 @@ void GMesh::read_obj(std::istream& is, const string& first_line) {
   const auto process = [&](const string& line) {
     const char* s0 = line.c_str();
     if (const char* s = after_prefix(s0, "v ")) {
-      Point p;
-      for_int(c, 3) p[c] = float_from_chars(s);
+      const Point p = vec_from_chars<3>(s);
       ar_p.push(p);
       if (!more_values(s)) return;
       if (*s == '#') {  // The color format of Phil Dench's ply2obj: "#rrggbb".
@@ -1075,12 +1074,10 @@ void GMesh::read_obj(std::istream& is, const string& first_line) {
         assertnever("obj: cannot parse line '" + line + "'");
       }
     } else if (const char* svt = after_prefix(s0, "vt ")) {
-      Uv uv;
-      for_int(c, 2) uv[c] = float_from_chars(svt);  // An optional third coordinate is ignored.
+      const Uv uv = vec_from_chars<2>(svt);  // An optional third coordinate is ignored.
       ar_vt.push(uv);
     } else if (const char* svn = after_prefix(s0, "vn ")) {
-      Vector nor;
-      for_int(c, 3) nor[c] = float_from_chars(svn);
+      const Vector nor = vec_from_chars<3>(svn);
       ar_vn.push(nor);
     } else if (const char* sf = after_prefix(s0, "f ")) {
       // Create the vertices defined so far, with any attributes that are given per vertex.
@@ -1357,8 +1354,7 @@ void GMesh::read_line(char* sline) {
     case 'V':
       if (const char* s = after_prefix(sline, "Vertex ")) {
         const int vi = int_from_chars(s);
-        Point p;
-        for_int(c, 3) p[c] = float_from_chars(s);
+        const Point p = vec_from_chars<3>(s);
         const char* sinfo = get_sinfo(s);
         Vertex v = create_vertex_private(vi);
         set_point(v, p);
@@ -1460,8 +1456,7 @@ void GMesh::read_line(char* sline) {
     case 'M':
       if (const char* s = after_prefix(sline, "MVertex ")) {
         const int vi = int_from_chars(s);
-        Point p;
-        for_int(c, 3) p[c] = float_from_chars(s);
+        const Point p = vec_from_chars<3>(s);
         const char* sinfo = get_sinfo(s);
         Vertex v = id_vertex(vi);
         set_point(v, p);

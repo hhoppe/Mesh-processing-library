@@ -811,8 +811,7 @@ void global_fit() {
   SparseLls lls(m, n, 3);
   lls.set_max_iter(200);
   // The default tolerance assumes coordinates of magnitude 1, because x is float.
-  float coord_magnitude = 1.f / xform_scale;
-  for_int(i, 2) for_int(c, 3) coord_magnitude = max(coord_magnitude, abs(gbbox[i][c]));
+  const float coord_magnitude = max(1.f / xform_scale, max_abs_element(gbbox.grid_view()));
   lls.set_tolerance(square(SparseLls::k_default_row_error * coord_magnitude) * m);
   // Add point constraints.
   for_int(i, pt.co.num()) {
@@ -842,11 +841,7 @@ void global_fit() {
   // Solve.
   assertx(lls.solve());
   // Update the solution.
-  for_int(i, n) {
-    Point p;
-    lls.get_x_r(i, p);
-    mesh.set_point(gva[i], p);
-  }
+  for_int(i, n) { mesh.set_point(gva[i], lls.get_x_r<3>(i)); }
   record_comment("frame gfit");
 }
 
@@ -1056,7 +1051,7 @@ FlatFgfit::FlatFgfit(int niter) : _niter(niter) {
   _gacc.init(nv);
   _buckets.init(k_point_chunks * k_vertex_blocks);
   _x.init(nx * 3);
-  for_int(v, nv) if (_ix[v] >= 0) for_int(c, 3) _x[_ix[v] * 3 + c] = double(_pos[v][c]) * _scale;
+  for_int(v, nv) if (_ix[v] >= 0) _x.segment<3>(_ix[v] * 3) = convert<double>(_pos[v]) * _scale;
   if (verb >= 2) show_energies("init   ");
 }
 
@@ -1127,8 +1122,7 @@ double FlatFgfit::eval(ArrayView<double> ret_grad) {
       for_intL(v, v0, v1) {
         moved[v] = false;
         if (_ix[v] < 0) continue;
-        Point p;
-        for_int(c, 3) p[c] = float(_x[_ix[v] * 3 + c] / _scale);
+        const Point p = convert<float>(_x.segment<3>(_ix[v] * 3) / _scale);
         if (p != _pos[v]) _pos[v] = p, moved[v] = true;
       }
     });
@@ -1289,16 +1283,12 @@ void do_fgfit(Args& args) {
       pack_vertices();
     }
     void pack_vertices() {
-      for_int(j, _iv.num()) {
-        const Point& p = mesh.point(_iv[j]);
-        for_int(c, 3) _x[j * 3 + c] = double(p[c]) * _scale;
-      }
+      for_int(j, _iv.num()) { _x.segment<3>(j * 3) = convert<double>(mesh.point(_iv[j])) * _scale; }
     }
     void unpack_vertices() const {
       bool vertices_moved = false;
       for_int(j, _iv.num()) {
-        Point p;
-        for_int(c, 3) p[c] = float(_x[j * 3 + c] / _scale);
+        const Point p = convert<float>(_x.segment<3>(j * 3) / _scale);
         if (p != mesh.point(_iv[j])) {
           vertices_moved = true;
           mesh.set_point(_iv[j], p);

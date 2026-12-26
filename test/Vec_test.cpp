@@ -507,6 +507,17 @@ int main() {
     assertx(*vp[1] == 5);
     static_assert(concat(V(1, 2), V<int>(), V(3)) == V(1, 2, 3));
     static_assert(Vec<int, 3>::create([](int i) { return i * i; }) == V(0, 1, 4));
+    static_assert(Vec<int, 0>::create([](int i) { return i; }).num() == 0);
+    // The calls are made in order.
+    int count = 0;
+    assertx(Vec<int, 3>::create([&](int) { return count++; }) == V(0, 1, 2));
+    assertx(Vec<Vec2<int>, 2>::create([&](int) { return twice(count++); }) == V(V(3, 3), V(4, 4)));
+    assertx(transformed(V(10, 20, 30), [&](int e) { return e + count++; }) == V(15, 26, 37));
+    const auto pointers = Vec<unique_ptr<int>, 2>::create([](int i) { return make_unique<int>(i); });
+    assertx(*pointers[0] == 0 && *pointers[1] == 1);
+    const char* s = "1.5 -2 3e2 7";
+    assertx(vec_from_chars<3>(s) == V(1.5f, -2.f, 300.f) && vec_from_chars<1>(s) == V(7.f));
+    assert_no_more_chars(s, "");
     static_assert(Vec3<int>::all(2) == V(2, 2, 2));
     constexpr Vec<int, 0> v0;
     static_assert(v0.empty() && v0.begin() == v0.end());

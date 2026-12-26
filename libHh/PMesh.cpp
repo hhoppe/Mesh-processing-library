@@ -388,10 +388,8 @@ void Vsplit::read(std::istream& is, const PMeshInfo& pminfo) {
   const int bufn = 6 + nwa * wadlength + 2 * pminfo._has_resid;
   assertx(bufn <= buf.num());
   assertx(read_binary_std(is, buf.head(bufn)));
-  Vector& v_large = vad_large.dpoint;
-  for_int(c, 3) v_large[c] = buf[0 + c];
-  Vector& v_small = vad_small.dpoint;
-  for_int(c, 3) v_small[c] = buf[3 + c];
+  vad_large.dpoint = buf.segment<0, 3>();
+  vad_small.dpoint = buf.segment<3, 3>();
   ar_wad.init(nwa);
   for_int(i, nwa) {
     const int bufw = 6 + i * wadlength;
@@ -1564,7 +1562,7 @@ PMeshInfo PMesh::read_header(std::istream& is) {
       continue;
     }
     if (const char* s = after_prefix(sline, "bbox ")) {
-      for_int(i, 2) for_int(j, 3) pminfo._full_bbox[i, j] = float_from_chars(s);
+      for_int(i, 2) pminfo._full_bbox[i] = vec_from_chars<3>(s);
       assert_no_more_chars(s, line);
       continue;
     }
@@ -1958,7 +1956,7 @@ SMesh::SMesh(const WMesh& wmesh)
     _vertices[v].attrib.w = wmesh._wedges[v].attrib;
   }
   for_int(f, _faces.num()) {
-    for_int(j, 3) _faces[f].vertices[j] = wmesh._faces[f].wedges[j];
+    _faces[f].vertices = wmesh._faces[f].wedges;
     _faces[f].attrib = wmesh._faces[f].attrib;
   }
 }

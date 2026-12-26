@@ -81,8 +81,7 @@ LpResult maximize_linear_program(CArrayView<double> c, CMatrixView<double> a_le,
     }
   };
   const auto pivot = [&](int p, int q) {
-    const double inv = 1. / t[p, q];
-    for_int(j, ncols + 1) t[p, j] *= inv;
+    t[p] *= 1. / t[p, q];
     t[p, q] = 1.;
     for_int(i, nrows) {
       if (i == p || t[i, q] == 0.) continue;
@@ -111,12 +110,12 @@ LpResult maximize_linear_program(CArrayView<double> c, CMatrixView<double> a_le,
       for_intL(i, k + 1, nrows) if (abs(bmat[i, k]) > abs(bmat[pr, k])) pr = i;
       if (abs(bmat[pr, k]) < 1e-12) return false;
       if (pr != k) {
-        for_int(j, nrows) std::swap(bmat[k, j], bmat[pr, j]);
-        for_int(j, ncols + 1) std::swap(nt[k, j], nt[pr, j]);
+        swap_elements(bmat[k], bmat[pr]);
+        swap_elements(nt[k], nt[pr]);
       }
       const double inv = 1. / bmat[k, k];
       for_intL(j, k, nrows) bmat[k, j] *= inv;
-      for_int(j, ncols + 1) nt[k, j] *= inv;
+      nt[k] *= inv;
       for_int(i, nrows) {
         if (i == k || bmat[i, k] == 0.) continue;
         const double f = bmat[i, k];
@@ -125,7 +124,7 @@ LpResult maximize_linear_program(CArrayView<double> c, CMatrixView<double> a_le,
       }
     }
     // Row k of the result now corresponds to the basic variable basis[k].
-    for_int(i, nrows) for_int(j, ncols + 1) t[i, j] = nt[i, j];
+    t.assign(nt);
     return true;
   };
   int num_pivots = 0;

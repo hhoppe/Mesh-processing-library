@@ -425,10 +425,10 @@ void quantize_mesh(WMesh& mesh, const PMeshInfo& pminfo) {
   assertx(!pminfo._has_rgb);
   for_int(w, mesh._wedges.num()) {
     Vector& n = mesh._wedges[w].attrib.normal;
-    for_int(c, 3) n[c] = int(n[c] * k_normal_qf) / k_normal_qf;
+    n = convert<float>(convert<int>(n * k_normal_qf)) / k_normal_qf;
     if (pminfo._has_uv) {
       Uv& uv = mesh._wedges[w].attrib.uv;
-      for_int(c, 2) uv[c] = int(uv[c] * k_uv_qf) / k_uv_qf;
+      uv = convert<float>(convert<int>(uv * k_uv_qf)) / k_uv_qf;
     }
   }
 }
@@ -437,15 +437,15 @@ void quantize_mesh_int(WMesh& mesh, const PMeshInfo& pminfo) {
   const float obj_diameter = pmesh._info._full_bbox.max_side();
   for_int(v, mesh._vertices.num()) {
     Point& p = mesh._vertices[v].attrib.point;
-    for_int(c, 3) p[c] = floor((p[c] - pmesh._info._full_bbox[0, c]) / obj_diameter * k_point_qf);
+    p = floor((p - pmesh._info._full_bbox[0]) / obj_diameter * k_point_qf);
   }
   assertx(!pminfo._has_rgb);
   for_int(w, mesh._wedges.num()) {
     Vector& n = mesh._wedges[w].attrib.normal;
-    for_int(c, 3) n[c] = floor(n[c] * k_normal_qf);
+    n = floor(n * k_normal_qf);
     if (pminfo._has_uv) {
       Uv& uv = mesh._wedges[w].attrib.uv;
-      for_int(c, 2) uv[c] = floor(uv[c] * k_uv_qf);
+      uv = floor(uv * k_uv_qf);
     }
   }
 }
@@ -454,19 +454,19 @@ void quantize_vsplit(Vsplit& vspl, const PMeshInfo& pminfo) {
   const float obj_diameter = pmesh._info._full_bbox.max_side();
   {
     Vector& v = vspl.vad_large.dpoint;
-    for_int(c, 3) v[c] = int(v[c] / obj_diameter * k_point_qf) / k_point_qf * obj_diameter;
+    v = convert<float>(convert<int>(v / obj_diameter * k_point_qf)) / k_point_qf * obj_diameter;
   }
   {
     Vector& v = vspl.vad_small.dpoint;
-    for_int(c, 3) v[c] = int(v[c] / obj_diameter * k_point_qf) / k_point_qf * obj_diameter;
+    v = convert<float>(convert<int>(v / obj_diameter * k_point_qf)) / k_point_qf * obj_diameter;
   }
   assertx(!pminfo._has_rgb);
   for_int(i, vspl.ar_wad.num()) {
     Vector& n = vspl.ar_wad[i].dnormal;
-    for_int(c, 3) n[c] = int(n[c] * k_normal_qf) / k_normal_qf;
+    n = convert<float>(convert<int>(n * k_normal_qf)) / k_normal_qf;
     if (pminfo._has_uv) {
       Uv& uv = vspl.ar_wad[i].duv;
-      for_int(c, 2) uv[c] = int(uv[c] * k_uv_qf) / k_uv_qf;
+      uv = convert<float>(convert<int>(uv * k_uv_qf)) / k_uv_qf;
     }
   }
 }
@@ -475,19 +475,19 @@ void quantize_vsplit_int(Vsplit& vspl, const PMeshInfo& pminfo) {
   const float obj_diameter = pmesh._info._full_bbox.max_side();
   {
     Vector& v = vspl.vad_large.dpoint;
-    for_int(c, 3) v[c] = floor(v[c] / obj_diameter * k_point_qf);
+    v = floor(v / obj_diameter * k_point_qf);
   }
   {
     Vector& v = vspl.vad_small.dpoint;
-    for_int(c, 3) v[c] = floor(v[c] / obj_diameter * k_point_qf);
+    v = floor(v / obj_diameter * k_point_qf);
   }
   assertx(!pminfo._has_rgb);
   for_int(i, vspl.ar_wad.num()) {
     Vector& n = vspl.ar_wad[i].dnormal;
-    for_int(c, 3) n[c] = floor(n[c] * k_normal_qf);
+    n = floor(n * k_normal_qf);
     if (pminfo._has_uv) {
       Uv& uv = vspl.ar_wad[i].duv;
-      for_int(c, 2) uv[c] = floor(uv[c] * k_uv_qf);
+      uv = floor(uv * k_uv_qf);
     }
   }
 }

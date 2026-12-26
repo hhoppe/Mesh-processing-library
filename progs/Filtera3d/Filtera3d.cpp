@@ -161,9 +161,7 @@ bool is_degenerate(const A3dElem& el) {
 bool out_of_bounds(const A3dElem& el) {
   for_int(i, el.num()) {
     Point p = el[i].p * crestrictf;
-    for_int(c, 3) {
-      if (p[c] < 0.f || p[c] > 1.f) return true;
-    }
+    if (min(p) < 0.f || max(p) > 1.f) return true;
   }
   return false;
 }
@@ -357,12 +355,9 @@ void show_normals(const A3dElem& el) {
 // points are hashed into cubic cells of size mindis, so only the 27 cells around p can hold a point that close.
 bool compute_mindis(const Point& p) {
   static Map<Vec3<int>, Array<Point>> map_cell_points;
-  Vec3<int> ci;
-  for_int(c, 3) {
-    const float f = std::floor(p[c] / mindis);
-    assertx(abs(f) < 1e9f);  // The cell indices must fit in an int.
-    ci[c] = int(f);
-  }
+  const Vec3<float> cf = floor(p / mindis);
+  assertx(max_abs_element(cf) < 1e9f);  // The cell indices must fit in an int.
+  const Vec3<int> ci = convert<int>(cf);
   for (const Vec3<int>& cn : range(ci - 1, ci + 2))
     if (const auto* points = map_cell_points.find_ptr(cn))
       for (const Point& q : *points)
@@ -850,11 +845,7 @@ int main(int argc, const char** argv) {
     g_join.hp = make_unique<HashPoint>();
     g_join.graph = make_unique<Graph<int>>();
   }
-  for_int(c, 3) {
-    cdiff[c] = diff[c];
-    cspec[c] = spec[c];
-    cphong[c] = phong[c];
-  }
+  cdiff = diff, cspec = spec, cphong = phong;
   if (stat) info = 1;
   if (stat || box || boxframe) nooutput = true;
   fsplit = float(split);

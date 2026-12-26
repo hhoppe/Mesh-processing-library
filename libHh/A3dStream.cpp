@@ -193,7 +193,7 @@ bool RSA3dStream::read_line(bool& binary, char& ctype, Vec3<float>& f, string& c
       string line;
       assertx(my_getline(_is, line));
       const char* s = line.c_str();
-      for_int(c, 3) f[c] = float_from_chars(s);
+      f = vec_from_chars<3>(s);
       assert_no_more_chars(s, line);
     } else {
       assertx(_is >> f[0] >> f[1] >> f[2]);

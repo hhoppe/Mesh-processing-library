@@ -136,11 +136,9 @@ DigitalFilter::DigitalFilter(const Filter& filter, const Boundary& boundary, Gri
         if (abs(s[e, c]) > abs(s[pivot, c])) pivot = e;
       }
       assertx(abs(s[pivot, c]) > 1e-12);
-      if (pivot != c) {
-        for_int(e, m) std::swap(s[c, e], s[pivot, e]), std::swap(inv[c, e], inv[pivot, e]);
-      }
+      if (pivot != c) swap_elements(s[c], s[pivot]), swap_elements(inv[c], inv[pivot]);
       const double scale = 1. / s[c, c];
-      for_int(e, m) s[c, e] *= scale, inv[c, e] *= scale;
+      s[c] *= scale, inv[c] *= scale;
       for_int(r, m) {
         if (r == c) continue;
         const double factor = s[r, c];

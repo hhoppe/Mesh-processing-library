@@ -621,10 +621,8 @@ bool normalmap_init() {
     Warning("Resorting to 'dot3' for normal-mapping");
     if (1) {  // Make material brighter.
       const uint8_t meshca = mesh_color.d[3];
-      A3dColor material;
-      for_int(c, 3) material[c] = mesh_color.d[c] / 255.f;
-      const float maxv = assertx(max(material));
-      material /= maxv;
+      A3dColor material = convert<float>(mesh_color.d.head<3>()) / 255.f;
+      material /= assertx(max(material));
       mesh_color.d = pack_color(material);
       mesh_color.d[3] = meshca;
     }

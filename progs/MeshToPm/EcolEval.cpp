@@ -410,9 +410,8 @@ struct FaceQuadric {
   void set(CArrayView<float> c0, CArrayView<float> c1, CArrayView<float> c2) {
     nattrib = c0.num() - 3;
     assertx(nattrib >= 0 && nattrib <= 6 && c1.num() == c0.num() && c2.num() == c0.num());
-    for_int(c, 3) p0[c] = c0[c];
-    Vec3<double> e1, e2;
-    for_int(c, 3) e1[c] = double(c1[c]) - c0[c], e2[c] = double(c2[c]) - c0[c];
+    p0 = convert<double>(c0.head<3>());
+    const Vec3<double> e1 = convert<double>(c1.head<3>()) - p0, e2 = convert<double>(c2.head<3>()) - p0;
     const Vec3<double> n = cross(e1, e2);
     const double n2 = mag2(n);
     if (!n2) {  // As in Qem::set_distance_hh99(), a degenerate face contributes nothing.
@@ -430,8 +429,7 @@ struct FaceQuadric {
   }
 
   [[nodiscard]] double evaluate(CArrayView<float> x) const {
-    Vec3<double> dp;
-    for_int(c, 3) dp[c] = x[c] - p0[c];
+    const Vec3<double> dp = convert<double>(x.head<3>()) - p0;
     double sum = square(dot(nor, dp));
     for_int(k, nattrib) sum += square(x[3 + k] - s0[k] - dot(gradients[k], dp));
     return sum;

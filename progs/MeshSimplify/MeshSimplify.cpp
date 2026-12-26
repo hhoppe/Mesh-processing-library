@@ -771,7 +771,7 @@ void get_sharp_edge_qem(Edge e, AnyQem& qem) {
   nor *= sqrt_neptfac;
   const float d = -dot(mesh.point(mesh.vertex1(e)), nor);
   Vec<float, k_qemsmax> enor;
-  for_int(i, 3) enor[i] = nor[i];
+  enor.head<3>() = nor;
   for_intL(i, 3, qems) enor[i] = 0.f;
   qem.set_d2_from_plane(enor.data(), d);
 }
@@ -1513,7 +1513,7 @@ void sample_pts() {
         fcarea.push(sumarea);
         sumarea += area;
       }
-      for_int(i, fface.num()) fcarea[i] /= sumarea;
+      fcarea /= sumarea;
       fcarea.push(1.);
     }
     for_int(i, numpts) {
@@ -1591,7 +1591,7 @@ void sample_pts() {
         sumlen += len;
       }
       mesh_elen = float(sumlen);
-      for_int(i, eedge.num()) eclen[i] /= sumlen;
+      eclen /= sumlen;
       eclen.push(1.);
     }
     {  // For a square patch, perimeter_ratio is 4.
@@ -3103,9 +3103,7 @@ bool compute_hull_point(Edge e, const NewMeshNei& nn, Point& newpoint) {
         const Point pold = poly[0];
         Point pnew = pold * scale + translate;
         if (1) {
-          for_int(c, 3) {
-            if (abs(pnew[c]) >= transf_size * .5f + 1e-4f) assertnever("");
-          }
+          if (max_abs_element(pnew) >= transf_size * .5f + 1e-4f) assertnever("");
         }
         ar_lf.push(LinearFunc(normal, pnew));
       }
@@ -3963,7 +3961,7 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
           if (qemvolume && lfvol_ok) {
             Vec<float, k_qemsmax + 1> constr;
             for_int(c, k_qemsmax) constr[c] = 0.f;
-            for_int(c, 3) constr[c] = lfvol.v[c];
+            constr.head<3>() = lfvol.v;
             constr[qems] = lfvol.offset;
             // auto constrv = ArrayView(constr, qems + 1);
             if (1 && nw == 1) {

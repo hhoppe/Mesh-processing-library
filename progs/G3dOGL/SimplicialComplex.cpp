@@ -653,8 +653,7 @@ void SimplicialComplex::readLine(const char* str) {
     // Read and update children pointers.
     if (dim == 0) {
       // Read position.
-      Point pos;
-      for_int(i, 3) pos[i] = float_from_chars(s);
+      const Point pos = vec_from_chars<3>(s);
       sd->setPosition(pos);
     } else {  // dim != 0
       // Read connectivity.
@@ -763,14 +762,12 @@ void SimplicialComplex::attrReadLine(char* sline) {
     const int dim = int_from_chars(s), sid = int_from_chars(s);
     // Update position for 0-simplices.
     if (dim == 0) {
-      Point pos;
-      for_int(i, 3) pos[i] = float_from_chars(s);
+      const Point pos = vec_from_chars<3>(s);
       getSimplex(dim, sid)->setPosition(pos);
     }
     // Read and update color for 0,1,2-simp.
     if (*s) {
-      Point rgb;
-      for_int(i, 3) rgb[i] = float_from_chars(s);
+      const Point rgb = vec_from_chars<3>(s);
       getSimplex(dim, sid)->setColor(rgb);
     }
     assert_no_more_chars();

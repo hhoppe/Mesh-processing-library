@@ -288,7 +288,12 @@ void test_random_systems() {
     assertx(lls.solve(&rssb, &rssa));
     switch (c % 3) {
       case 0: lls.get_x(X); break;
-      case 1: for_int(j, n) lls.get_x_r(j, X[j]); break;
+      case 1:
+        for_int(j, n) {
+          lls.get_x_r(j, X[j]);
+          if (nd == 3) assertx(X[j] == lls.get_x_r<3>(j).view());
+        }
+        break;
       case 2:
         for_int(d, nd) {
           Array<float> ar(n);

@@ -1270,11 +1270,7 @@ void HB::segment_add_pmesh(unique_ptr<PMesh> pmesh) {
   PMeshRStream pmrs(*pmesh);
   PMeshIter pmi(pmrs);
   assertx(pmi.goto_nvertices(pmesh->_info._full_nvertices));
-  for_int(f, pmi._faces.num()) {
-    Vec3<Point> points;
-    for_int(j, 3) points[j] = pmi._vertices[pmi._wedges[pmi._faces[f].wedges[j]].vertex].attrib.point;
-    add_polygon_or_point(points);
-  }
+  for_int(f, pmi._faces.num()) add_polygon_or_point(pmi.face_points(f));
 }
 
 std::pair<PMeshInfo, int> HB::segment_add_pmesh_file(unique_ptr<RFile> file) {

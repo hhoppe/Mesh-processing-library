@@ -859,7 +859,7 @@ void SrMesh::read_srm(std::istream& is) {
     string line;
     assertx(my_getline(is, line));
     const char* s = assertx(after_prefix(line.c_str(), "bbox "));
-    for_int(i, 2) for_int(j, 3) _bbox[i, j] = float_from_chars(s);
+    for_int(i, 2) _bbox[i] = vec_from_chars<3>(s);
     assert_no_more_chars(s, line);
   }
   // Read in materials.

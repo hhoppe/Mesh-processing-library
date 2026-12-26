@@ -162,11 +162,7 @@ void initialize() {
 
 // Return the largest absolute coordinate, or the object size if greater.  The default tolerances of SparseLls assume
 // a value of 1, because they reflect the float precision of the solution.
-float coord_magnitude() {
-  float magnitude = 1.f / xform_scale;
-  for_int(i, 2) for_int(c, 3) magnitude = max(magnitude, abs(gbbox[i][c]));
-  return magnitude;
-}
+float coord_magnitude() { return max(1.f / xform_scale, max_abs_element(gbbox.grid_view())); }
 
 void record_comment(std::string_view s) {
   if (!wf_record) return;
@@ -352,11 +348,7 @@ void global_lls(SubMesh& smesh, double& rss0, double& rss1) {
     HH_STIMER("____gsolve");
     static_cast<void>(lls.solve(&rss0, &rss1));
   }
-  for_int(i, n) {
-    Point p;
-    lls.get_x_r(i, p);
-    omesh.set_point(iv[i], p);
-  }
+  for_int(i, n) { omesh.set_point(iv[i], lls.get_x_r<3>(i)); }
 }
 
 // *** main procedures
@@ -438,17 +430,10 @@ void do_fgfit(Args& args) {
       pack_vertices();
     }
     void pack_vertices() {
-      for_int(j, _iv.num()) {
-        const Point& p = gmesh.point(_iv[j]);
-        for_int(c, 3) _x[j * 3 + c] = double(p[c]) * _scale;
-      }
+      for_int(j, _iv.num()) { _x.segment<3>(j * 3) = convert<double>(gmesh.point(_iv[j])) * _scale; }
     }
     void unpack_vertices() const {
-      for_int(j, _iv.num()) {
-        Point p;
-        for_int(c, 3) p[c] = float(_x[j * 3 + c] / _scale);
-        gmesh.set_point(_iv[j], p);
-      }
+      for_int(j, _iv.num()) { gmesh.set_point(_iv[j], convert<float>(_x.segment<3>(j * 3) / _scale)); }
     }
     static Point proj_line(const Point& p, const Point& p0, const Point& p1) {
       Vector v01 = p1 - p0;
@@ -518,10 +503,7 @@ void do_fgfit(Args& args) {
           }
         }
       }
-      for_int(j, gmesh.num_vertices()) {
-        const Vector& grad = v_grad(_iv[j]);
-        for_int(c, 3) ret_grad[j * 3 + c] = double(grad[c]) * _scale;
-      }
+      for_int(j, gmesh.num_vertices()) { ret_grad.segment<3>(j * 3) = convert<double>(v_grad(_iv[j])) * _scale; }
       _iter++;
       return _etot * square(_scale);
     }
@@ -587,11 +569,7 @@ void do_interp() {
     assertx(lls.solve(&rss0, &rss1));
   }
   if (verb >= 2) showdf("lls rss0=%g, rss1=%g\n", rss0, rss1);
-  for_int(i, n) {
-    Point p;
-    lls.get_x_r(i, p);
-    gmesh.set_point(iv[i], p);
-  }
+  for_int(i, n) { gmesh.set_point(iv[i], lls.get_x_r<3>(i)); }
   if (co.num()) {
     smesh.update_vertex_positions();
     global_all_project(smesh);
@@ -674,11 +652,7 @@ void do_imagefit() {
     assertw(lls.solve(&rss0, &rss1));
   }
   if (verb >= 1) showdf("lls rss0=%g, rss1=%g\n", rss0, rss1);
-  for_int(i, n) {
-    Point p;
-    lls.get_x_r(i, p);
-    gmesh.set_point(iv[i], p);
-  }
+  for_int(i, n) { gmesh.set_point(iv[i], lls.get_x_r<3>(i)); }
 }
 
 // *** stoc
@@ -865,11 +839,7 @@ void local_all_project(const SubMesh& smesh, const Set<Face>& setgoodf, LocalPoi
     }
   }
   rss1 = max(rss1, 0.);
-  for_int(i, n) {
-    Point newp;
-    for_int(c, 3) newp[c] = float(p0[i][c] + atb[i, c]);
-    omesh.set_point(mvcvih.iv[i], newp);
-  }
+  for_int(i, n) { omesh.set_point(mvcvih.iv[i], convert<float>(p0[i] + atb[i].head<3>())); }
   return true;
 }
 

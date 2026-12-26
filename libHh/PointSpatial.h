@@ -178,12 +178,10 @@ inline void PointSpatial::build_kdtree(CArrayView<Point> points) {
 inline int PointSpatial::build_kd_node(int a, int b) {
   const int node_index = _kd_nodes.num();
   KdNode node{Vec3<float>(BIGFLOAT, BIGFLOAT, BIGFLOAT), Vec3<float>(-BIGFLOAT, -BIGFLOAT, -BIGFLOAT), a, b, -1, -1};
-  for (int i = a; i < b; i++)
-    for_int(c, 3) node.lo[c] = min(node.lo[c], _kd_entries[i].p[c]), node.hi[c] = max(node.hi[c], _kd_entries[i].p[c]);
+  for (int i = a; i < b; i++) node.lo = min(node.lo, _kd_entries[i].p), node.hi = max(node.hi, _kd_entries[i].p);
   _kd_nodes.push(node);
   if (b - a <= k_kd_leaf_size) return node_index;
-  int axis = 0;
-  for_int(c, 3) if (node.hi[c] - node.lo[c] > node.hi[axis] - node.lo[axis]) axis = c;
+  const int axis = arg_max(node.hi - node.lo);
   const int m = (a + b) / 2;
   // Break ties by id, so that the tree does not depend on the implementation of nth_element().
   ranges::nth_element(_kd_entries.begin() + a, _kd_entries.begin() + m, _kd_entries.begin() + b, {},

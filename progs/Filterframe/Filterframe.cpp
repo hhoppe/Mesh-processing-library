@@ -96,7 +96,7 @@ bool process_frame(ObjectFrame& object_frame) {
     for_int(i, 3) {
       Vector& vec = frame.v(i);
       const int axis = arg_max(abs(vec));
-      for_int(j, 3) vec[j] = j == axis ? sign(vec[j]) : 0.f;
+      vec = thrice(0.f).with(axis, sign(vec[axis]));
     }
     frame.p() = Point(0.f, 0.f, 0.f);
     object_frame.zoom = 0.f;

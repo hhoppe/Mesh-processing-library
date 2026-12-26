@@ -29,7 +29,7 @@ void decode(std::istream& is, ObjectFrame& object_frame) {
   assertx(line[0] == 'F' && line[1] == ' ');
   const char* s = line.c_str() + 2;
   object_frame.obn = int_from_chars(s);
-  for_int(i, 4) for_int(j, 3) object_frame.frame[i, j] = float_from_chars(s);
+  for_int(i, 4) object_frame.frame[i] = vec_from_chars<3>(s);
   object_frame.zoom = float_from_chars(s);
   assert_no_more_chars(s, line);
   object_frame.binary = false;

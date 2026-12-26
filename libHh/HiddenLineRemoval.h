@@ -220,11 +220,7 @@ class HiddenLineRemoval {
     return no;
   }
   static void orient_segment(HlrSegment& s) {
-    for_int(c, 3) {
-      const float d = s.p[0][c] - s.p[1][c];
-      if (d < 0.f) std::swap(s.p[0], s.p[1]);
-      if (d) break;
-    }
+    if (s.p[0] < s.p[1]) std::swap(s.p[0], s.p[1]);  // Lexicographic comparison.
   }
   // Try to join the segment set _gsret containing nsi segments with segment s to
   //   form a set of segments of size smaller than nsi + 1.

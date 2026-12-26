@@ -106,11 +106,7 @@ Vec3<double> reference_closest_point(const Point& fp, const Vec3<Point>& ftriang
 // the normal equations for the planar projection) had maximum closest-point errors of 1.5e-5 on "cube", 1.3e-2 on
 // "sliver", and 1.1e-5 on "collinear", so it failed those tolerances.
 void test3() {
-  const auto random_point = [] {
-    Point p;
-    for_int(c, 3) p[c] = Random::G.unif();
-    return p;
-  };
+  const auto random_point = [] { return Point(Vec3<float>::create([](int) { return Random::G.unif(); })); };
   const auto random_offset = [&](float scale) { return (random_point() - Point(.5f, .5f, .5f)) * scale; };
   struct Family {
     string name;
@@ -192,9 +188,7 @@ void test4() {
     // Random checks of the lower bounds.
     Random random(1);
     const auto random_point = [&] {
-      Point p;
-      for_int(c, 3) p[c] = random.unif() * 4.f - 2.f;
-      return p;
+      return Point(Vec3<float>::create([&](int) { return random.unif() * 4.f - 2.f; }));
     };
     for_int(i, 1000) {
       const Vec3<Point> triangle{random_point(), random_point(), random_point()};

@@ -31,6 +31,8 @@
 
 namespace hh {
 
+template <typename T, int n> class Vec;  // Defined in Vec.h, which includes this header.
+
 // The extension of a 1D range beyond its domain, i.e., how an index outside [0, n - 1] maps to a sample (or to a
 // constant border value).  The names are those of the Python package resampler.
 //  (reflect = Matlab:symmetric / Mathematica:reversed / DirectX:Mirror; formerly "reflected")
@@ -102,6 +104,12 @@ template <typename T> class CArrayView {
     ASSERTXX(implicit_cast<const type&>(self).check(i, s));  // Access the protected check() through this base class.
     return array_view_t<decltype(self.data())>(self.data() + i, s);
   }
+  // Fixed-size segment as a Vec<T, s>&, e.g. point = convert<float>(ar.segment<3>(i * 3)); see the notes in Vec.h.
+  template <int s> [[nodiscard]] auto& segment(this auto&& self, int i) noexcept {
+    ASSERTXX(implicit_cast<const type&>(self).check(i, s));
+    return *reinterpret_cast<copy_const_t<decltype(self.data()), Vec<T, s>>*>(self.data() + i);
+  }
+  template <int s> [[nodiscard]] auto& head(this auto&& self) noexcept { return self.template segment<s>(0); }
   [[nodiscard]] constexpr auto slice(this auto&& self, int ib, int ie) noexcept { return self.segment(ib, ie - ib); }
   [[nodiscard]] constexpr auto slice(this auto&& self, int ib) noexcept { return self.segment(ib, self.num() - ib); }
   using value_type = T;

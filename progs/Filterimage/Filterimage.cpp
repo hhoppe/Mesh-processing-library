@@ -688,8 +688,7 @@ void do_permutecolors() {
   // Drawback: considers each channel separately, so if red is all zero, it remains that way.
   //   perl -e 'binmode(STDOUT); for (0..255) { printf "%03d\n", ($_ * 53) % 256; }'
   //   factors 53
-  Vec<uint8_t, 256> lookup;
-  for_int(i, 256) lookup[i] = (i * 53) % 256;
+  const auto lookup = Vec<uint8_t, 256>::create([](int i) { return uint8_t((i * 53) % 256); });
   parallel_for_coords({.cycles_per_elem = 10}, image.dims(), [&](const Vec2<int>& yx) {  //
     for_int(z, image.zsize()) image[yx][z] = lookup[image[yx][z]];
   });
@@ -969,8 +968,7 @@ void do_replace(Args& args) {
 
 void do_apply_gamma(Args& args) {
   const float gamma = args.get_float();
-  Vec<uint8_t, 256> transf;
-  for_int(i, 256) transf[i] = uint8_from_unit(pow(i / 255.f, gamma));
+  const auto transf = Vec<uint8_t, 256>::create([&](int i) { return uint8_from_unit(pow(i / 255.f, gamma)); });
   parallel_for_coords({.cycles_per_elem = 10}, image.dims(), [&](const Vec2<int>& yx) {  //
     for_int(z, image.zsize()) image[yx][z] = transf[image[yx][z]];
   });

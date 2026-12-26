@@ -464,11 +464,7 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
       lls->enter_xest_r(r, (mesh.point(v) - origin) / scale);
     }
     if (assertw(lls->solve())) {
-      for_int(i, nn) {
-        Point p;
-        for_int(c, 3) p[c] = origin[c] + scale * lls->get_x_rc(i, c);
-        mesh.set_point(added_vertices[i], p);
-      }
+      for_int(i, nn) { mesh.set_point(added_vertices[i], origin + scale * lls->get_x_r<3>(i)); }
     }
   }
   if (added_vertices.num()) {

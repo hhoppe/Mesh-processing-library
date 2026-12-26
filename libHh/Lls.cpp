@@ -178,10 +178,10 @@ bool SparseLls::solve(double* prssb, double* prssa) {
   Array<int> success(_nd);
   parallel_for(range(_nd), [&](const int di) {
     Array<float> x(_n), rhv(_m);
-    for_int(i, _m) rhv[i] = _b[di, i];
-    for_int(j, _n) x[j] = _x[di, j];
+    rhv.assign(_b[di]);
+    x.assign(_x[di]);
     success[di] = do_cg(x, rhv, &rssb[di], &rssa[di]);
-    for_int(j, _n) _x[di, j] = x[j];
+    _x[di].assign(x);
   });
   if (prssb) *prssb = sum(rssb);
   if (prssa) *prssa = sum(rssa);
@@ -274,7 +274,7 @@ bool LudLls::solve_aux() {
   }
   for_int(di, _nd) {
     if (_m == _n) {
-      for_int(j, _n) t[j] = _b[di, j];
+      t.assign(_b[di]);
     } else {
       for_int(j, _n) {
         double s = 0.;
@@ -299,7 +299,7 @@ bool LudLls::solve_aux() {
       for_intL(j, i + 1, _n) s -= double(a[i, j]) * t[j];
       t[i] = float(s / a[i, i]);
     }
-    for_int(j, _n) _x[di, j] = t[j];
+    _x[di].assign(t);
   }
   return true;
 }

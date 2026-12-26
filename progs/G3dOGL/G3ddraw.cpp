@@ -380,8 +380,7 @@ static void act_fly() {
     if (!viewmode && !button_active) yxf = min(max(*pointer, twice(0.f)), twice(1.f));
   // Convert from (0..1)screen to (-1..1)math.
   yxf = (2.f * yxf - twice(1.f)) * V(-1.f, 1.f);
-  const float a = .1f;
-  yxf *= a;
+  yxf *= .1f;
   const Frame frame1 = Frame::translation(V(ddistance * .05f, 0.f, 0.f));
   const Frame frame2 = to_Frame(Quaternion(Vector(0.f, -yxf[0], -yxf[1]), mag(yxf)));
   Frame frame = frame1 * frame2;

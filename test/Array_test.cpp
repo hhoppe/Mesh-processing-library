@@ -322,6 +322,15 @@ void test_views() {
   assertx(ar.head(2) == V(0, 1).view() && ar.tail(2) == V(4, 5).view());
   assertx(ar.segment(1, 3) == V(1, 2, 3).view() && ar.slice(2, 4) == V(2, 3).view() && ar.slice(4) == V(4, 5).view());
   assertx(ar.head(0).empty() && ar.tail(0).empty() && ar.segment(6, 0).empty());
+  {  // Fixed-size segments.
+    const CArrayView<int> car = ar;
+    static_assert(std::is_same_v<decltype(ar.segment<3>(1)), Vec3<int>&>);
+    static_assert(std::is_same_v<decltype(car.head<2>()), const Vec2<int>&>);
+    assertx(car.segment<3>(1) == V(1, 2, 3) && car.head<2>() == V(0, 1));
+    Array<int> ar2(ar);
+    ar2.segment<2>(3) += V(10, 20);
+    assertx(ar2 == Array<int>{0, 1, 2, 13, 24, 5});
+  }
   assertx(ar.tail(0).data() == ar.data() + 6);
   assertx(ar.head(4).tail(2) == V(2, 3).view());  // Subviews compose.
   assertx(ar.last() == 5 && &ar.last() == &ar[5]);

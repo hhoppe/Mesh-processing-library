@@ -232,7 +232,7 @@ void do_renamekey(Args& args) {
   for (const EElement element : elements) {
     if (element == EElement::wedge && old_key == "P") {
       PlyMesh::Key key{new_key, 3, Array<float>(g_ply._points.num() * 3)};
-      for_int(w, g_ply._points.num()) for_int(c, 3) key.values[w * 3 + c] = g_ply._points[w][c];
+      for_int(w, g_ply._points.num()) key.values.segment<3>(w * 3) = g_ply._points[w];
       g_ply.set_attribute(element, std::move(key));
     } else if (element == EElement::wedge && new_key == "P") {
       set_positions_from(old_key);
@@ -443,8 +443,8 @@ void do_normaltransf(Args& args) {
   } else if (std::optional<PlyMesh::Key> key = g_ply.get_attribute(EElement::wedge, "normal"); key && key->dim == 3) {
     for_int(w, g_ply._points.num()) {
       if (!key->has_value(w)) continue;
-      const Vector n = Vector(key->values[w * 3 + 0], key->values[w * 3 + 1], key->values[w * 3 + 2]) * frame;
-      for_int(c, 3) key->values[w * 3 + c] = n[c];
+      Vec3<float>& n = key->values.segment<3>(w * 3);
+      n = Vector(n) * frame;
     }
     g_ply.set_attribute(EElement::wedge, std::move(*key));
   }
@@ -456,7 +456,7 @@ void do_uvtopos() {
   const std::optional<PlyMesh::Key> uv = g_ply.get_attribute(EElement::wedge, "uv");
   if (!uv || uv->dim != 2) assertnever("Filterply: -uvtopos requires the attribute uv");
   for_int(w, g_ply._points.num()) {
-    for_int(c, 2) key.values[w * 3 + c] = uv->values[w * 2 + c];
+    key.values.segment<2>(w * 3) = uv->values.segment<2>(w * 2);
     key.values[w * 3 + 2] = 0.f;
   }
   g_ply.set_attribute(EElement::wedge, std::move(key));
@@ -871,8 +871,8 @@ void do_triangulate() {
           const Vector normal = poly.get_normal();
           for_int(c, dim) value[c] = normal[c];
         } else {
-          for (const int w : wedges) for_int(c, dim) value[c] += key.values[w * dim + c];
-          for_int(c, dim) value[c] /= float(wedges.num());
+          for (const int w : wedges) value += key.values.segment(w * dim, dim);
+          value /= float(wedges.num());
         }
       }
       key.values.push_array(value);

@@ -437,7 +437,7 @@ void analyze_strips(int& pnverts, int& pnstrips) {
       nverts += 3;
       expected_j = first_expected_j;
     }
-    for_int(c, 3) ovid[c] = ar_verts[fi * 3 + c];
+    ovid = ar_verts.segment<3>(fi * 3);
   }
   if (debug) std::cerr << "\n";
   showdf("Vertex_indices: nstrips=%d, nverts=%d, vi/t=%-5.3f\n", nstrips, nverts, float(nverts) / mesh.num_faces());

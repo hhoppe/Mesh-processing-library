@@ -104,8 +104,7 @@ template <typename T, int dim> class Bbox : public Vec2<Vec<T, dim>> {
     const Vector diagonal = self[1] - self[0];
     const float max_side = max(diagonal);
     assertx(max_side);
-    Vector center;
-    for_int(c, 3) center[c] = (1.f - diagonal[c] / max_side) * .5f;
+    Vector center = (1.f - diagonal / max_side) * .5f;
     center[2] = 0.f;  // Let the object lie at the bottom of the cube.
     return Frame::translation(-self[0]) * Frame::scaling(thrice(1.f / max_side)) * Frame::translation(center);
   }

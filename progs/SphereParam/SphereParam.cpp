@@ -39,7 +39,7 @@ Frame get_rotate_frame(const string& rotate_s3d) {
   for_int(i, 3) {
     Vector& vec = frame.v(i);
     const int axis = arg_max(abs(vec));
-    for_int(j, 3) vec[j] = j == axis ? sign(vec[j]) : 0.f;
+    vec = thrice(0.f).with(axis, sign(vec[axis]));
   }
 
   frame.p() = Point(0.f, 0.f, 0.f);
@@ -640,7 +640,7 @@ void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meri
   {
     PlyMesh& ply2 = mesh.edit.ply();
     PlyMesh::Key key{"sph", 3, Array<float>(ply2._points.num() * 3)};
-    for_int(w, ply2._points.num()) for_int(c, 3) key.values[w * 3 + c] = mesh.sph[ply2._wedge_vertex[w]][c];
+    for_int(w, ply2._points.num()) key.values.segment<3>(w * 3) = mesh.sph[ply2._wedge_vertex[w]];
     ply2.set_attribute(PlyMesh::EElement::wedge, std::move(key));
   }
   ply = mesh.edit.finish();

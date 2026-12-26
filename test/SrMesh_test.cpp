@@ -69,9 +69,7 @@ Vsplit create_vsplit(const AWMesh& mesh, Random& random, float residual) {
     vspl.code = narrow_cast<ushort>(code);
     // Move vt toward the center of its faces, with a small random displacement.
     const auto random_vector = [&] {
-      Vector vec;
-      for_int(c, 3) vec[c] = (random.unif() - 0.5f) * 0.1f;
-      return vec;
+      return Vector(Vec3<float>::create([&](int) { return (random.unif() - 0.5f) * 0.1f; }));
     };
     Vector sum(0.f, 0.f, 0.f);
     for_int(i, count) {

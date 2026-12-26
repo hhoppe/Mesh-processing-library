@@ -972,9 +972,7 @@ Grid<Dout, T> resample(CGridView<D, T> grid, CGridView<Dout, Vec<float, D>> coor
   // output grid (central differences).
   bool any_outside = false;
   for (const Vec<float, D>& p : coords) {
-    for_int(d, D) {
-      if (p[d] < 0.f || p[d] > 1.f) any_outside = true;
-    }
+    if (min(p) < 0.f || max(p) > 1.f) any_outside = true;
   }
   const bool antialias = any_outside && min(coords.dims()) >= 2;
   parallel_for_coords({.cycles_per_elem = 500}, coords.dims(), [&](const Vec<int, Dout>& u) {
@@ -1047,7 +1045,7 @@ void transform(CMatrixView<T> m, const Frame& frame, const SamplingOptions<2>& o
           if (i == 1) dst_vec[1] *= -1.f;  // Opposite diagonal.
           Vec2<float> src_vec =
               affine_transform(dst_vec / convert<float>(m.dims()), frame) * convert<float>(nm.dims());
-          for_int(c, 2) src_kernel_radii[c] = max(src_kernel_radii[c], abs(src_vec[c]));
+          src_kernel_radii = max(src_kernel_radii, abs(src_vec));
         }
         // SHOW(src_kernel_radii);
       }

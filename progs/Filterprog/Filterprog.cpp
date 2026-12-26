@@ -394,8 +394,7 @@ bool parse_line(char* sline, bool& after_vsplit, bool carry_old) {
           return true;
         }
         const int vi = int_from_chars(s);
-        Point p;
-        for_int(c, 3) p[c] = float_from_chars(s);
+        const Point p = vec_from_chars<3>(s);
         assert_no_more_chars(s, sline);
         Vertex v = mesh.id_vertex(vlineage.existing_id(vi));
         mesh.set_point(v, p);
@@ -655,7 +654,7 @@ void do_fbasemesh(Args& args) {
         continue;
       }
       if (const char* s = after_prefix(sline, "# PM: bounding box ")) {
-        for_int(i, 2) for_int(j, 3) pm_bbox[i, j] = float_from_chars(s);
+        for_int(i, 2) pm_bbox[i] = vec_from_chars<3>(s);
         assert_no_more_chars(s, line);
         continue;
       }
@@ -1279,8 +1278,7 @@ bool parse_line2(char* sline, bool& after_vsplit) {
       if (const char* s = after_prefix(sline, "MVertex ")) {
         if (!after_vsplit) return true;
         const int vi = int_from_chars(s);
-        Point p;
-        for_int(c, 3) p[c] = float_from_chars(s);
+        const Point p = vec_from_chars<3>(s);
         assert_no_more_chars(s, sline);
         Vertex v = mesh.id_vertex(vi);
         mesh.set_point(v, p);

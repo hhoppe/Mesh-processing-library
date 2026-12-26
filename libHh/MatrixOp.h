@@ -59,11 +59,7 @@ template <typename T> [[nodiscard]] bool invert(CMatrixView<T> mi, MatrixView<T>
       T a = -t[j, i] / t[i, i];
       for_int(k, 2 * n) t[j, k] += a * t[i, k];
     });
-    if (1) {
-      const int j = i;
-      T a = T{1} / t[i, i];
-      for_int(k, 2 * n) t[j, k] *= a;
-    }
+    t[i] *= T{1} / t[i, i];
   }
   for_int(i, n) for_int(j, n) mo[i, j] = t[i, n + j];
   return true;
@@ -179,7 +175,7 @@ template <typename T> [[nodiscard]] Matrix<T> identity_mat(int n) { return ident
       abs(m[3, 3] - 1.f) > tolerance) {
     if (Warning("Frame matrix strange")) SHOW(m);
   }
-  for_int(i, 4) for_int(j, 3) frame[i, j] = m[i, j];
+  for_int(i, 4) frame[i] = m[i].head<3>();
   return frame;
 }
 

@@ -3,6 +3,7 @@
 
 #include "libHh/Array.h"
 #include "libHh/Bbox.h"
+#include "libHh/MathOp.h"
 #include "libHh/RangeOp.h"
 
 namespace hh {
@@ -216,16 +217,8 @@ Array<Point> intersect_poly_poly(const Polygon& p1, const Polygon& p2) {
 bool Polygon::point_inside(const Vector& pnor, const Point& point) const {
   assertx(num() >= 3);
   const auto& self = *this;
-  int axis = -1;
-  float maxd = 0.f;
-  for_int(c, 3) {
-    const float d = abs(pnor[c]);
-    if (d > maxd) {
-      maxd = d;
-      axis = c;
-    }
-  }
-  assertx(maxd);
+  const int axis = arg_max(abs(pnor));
+  assertx(pnor[axis]);
   const int ax0 = mod3(axis + 1);
   const int ax1 = mod3(axis + 2);
   const float py = point[ax0];

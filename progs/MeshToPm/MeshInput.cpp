@@ -98,8 +98,7 @@ void read_mesh_m(std::istream& is, WorkMesh& mesh, RawMesh& raw) {
     if (const char* s = after_prefix(sline, "Vertex ")) {
       const int id = int_from_chars(s);
       if (index_of_id(vertex_of_id, id, "Vertex") >= 0) assertnever(sform("Vertex %d is defined twice", id));
-      Point p{};
-      for_int(c, 3) p[c] = float_from_chars(s);
+      const Point p = vec_from_chars<3>(s);
       const int v = mesh._vertices.num();
       vertex_of_id[id] = v;
       mesh._vertices.push(PmVertex{{p}});
@@ -264,12 +263,12 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   // Copy the value of the wedge key at wedge w unless it is absent (NaN).
   const auto copy_key_value = [](const PlyMesh::Key* key, int w, auto& value) {
     if (!key || std::isnan(key->values[w * key->dim])) return;
-    for_int(c, key->dim) value[c] = key->values[w * key->dim + c];
+    value.assign(key->values.segment(w * key->dim, key->dim));
   };
   const auto wedge_info = [&](int w) {
     AttribInfo info;
     if (ply._normals.num()) info.normal = ply._normals[w];
-    if (ply._colors.num()) for_int(c, 3) info.rgb[c] = ply._colors[w][c] / 255.f;
+    if (ply._colors.num()) info.rgb = convert<float>(ply._colors[w].head<3>()) / 255.f;
     if (ply._uvs.num()) info.uv = ply._uvs[w];
     copy_key_value(normal_key, w, info.normal);
     copy_key_value(rgb_key, w, info.rgb);

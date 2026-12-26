@@ -102,8 +102,7 @@ void compute_xform() {
   assertx(pt.n == pt.co.num());
   const Bbox bbox{concatenate(pt.co, verts | views::transform([](vertex v) { return v->p; }))};
   xform_scale = bbox.get_frame_to_small_cube()[0, 0];
-  coord_magnitude = 1.f / xform_scale;
-  for_int(i, 2) for_int(c, 3) coord_magnitude = max(coord_magnitude, abs(bbox[i][c]));
+  coord_magnitude = max(1.f / xform_scale, max_abs_element(bbox.grid_view()));
 }
 
 void initial_projection() {
@@ -263,11 +262,7 @@ void global_fit() {
   // Solve.
   assertx(lls.solve());
   // Update the solution.
-  for_int(i, n) {
-    Point p;
-    lls.get_x_r(i, p);
-    va[i]->p = p;
-  }
+  for_int(i, n) { va[i]->p = lls.get_x_r<3>(i); }
 }
 
 // Here, v[0] or v[1] may be nullptr.

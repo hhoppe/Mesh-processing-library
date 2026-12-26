@@ -132,7 +132,7 @@ Frame get_rotate_frame() {
   for_int(i, 3) {
     Vector& vec = frame.v(i);
     const int axis = arg_max(abs(vec));
-    for_int(j, 3) vec[j] = j == axis ? sign(vec[j]) : 0.f;
+    vec = thrice(0.f).with(axis, sign(vec[axis]));
   }
 
   frame.p() = Point(0.f, 0.f, 0.f);
@@ -278,7 +278,7 @@ Pixel get_color(const DomainFace& domain_face, Uv uv) {
   if (1) {
     const float eps = 1e-6f;
     // Pull uv inside the margins of the axis-aligned edges.
-    for_int(c, 2) uv[c] = clamp(uv[c], eps, 1.f - eps);
+    uv = clamp(uv, eps, 1.f - eps);
     if (!is_quad && 1) {
       // Pull uv inside the margin of the diagonal edge.
       const float d = max(uv[0] + uv[1] - (1.f - eps), 0.f) / sqrt(2.f);
@@ -855,7 +855,7 @@ void create(bool b_triangulate) {
         Bary bary;             // Barycentric coordinates within triangle.
         const float fi = float(i) / gridn, fj = float(j) / gridn;
         if (!quad_domain) {
-          for_int(c, 3) triangle[c] = po[c];
+          triangle = po.head<3>();
           bary = Bary(max(0.f, 1.f - fi - fj), fi, fj);
         } else if (split_quad_ntris == 2) {
           split_quad_2tris(po, fi, fj, triangle, bary);

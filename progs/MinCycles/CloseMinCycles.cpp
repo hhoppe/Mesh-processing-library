@@ -153,7 +153,8 @@ Array<Vertex> CloseMinCycles::close_cycle(const CArrayView<Vertex> vertex_loop) 
     Array<Vertex> inner_vertices;
     FairTriangulateResult fair_result;
     if (_options.fair_triangulate) {
-      fair_result = fair_triangulate_face(_mesh, fn);
+      // Overriding rim_weight with a smaller value makes the caps nearly flat, rather than bulging out of the tube.
+      fair_result = fair_triangulate_face(_mesh, fn, {.rim_weight = .2f});
       if (!fair_result.success) Warning("CloseMinCycles: fair_triangulate_face() failed, so using a fan");
     }
     if (fair_result.success) {

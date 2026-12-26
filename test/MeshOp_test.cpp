@@ -3,6 +3,7 @@
 
 #include "libHh/GMesh.h"
 #include "libHh/MathOp.h"  // TAU
+#include "libHh/Matrix.h"
 using namespace hh;
 
 namespace {
@@ -240,6 +241,31 @@ void test_fair_triangulate() {
   }
 }
 
+// Close the end of a cylindrical tube: the cap is flat, or for the default rim_weight, bulges out of the tube.
+void test_fair_triangulate_rim_weight() {
+  for (const float rim_weight : {0.f, .2f, 1.f}) {
+    GMesh mesh;
+    const int n = 24, num_rings = 4;
+    Matrix<Vertex> verts(num_rings, n);
+    for_int(i, num_rings) for_int(j, n) {
+      const float angle = float(j) * TAU / float(n);
+      verts[i, j] = mesh.create_vertex();
+      mesh.set_point(verts[i, j], Point(std::cos(angle), std::sin(angle), -.25f * float(i)));
+    }
+    for_int(i, num_rings - 1) for_int(j, n) {
+      const int j1 = (j + 1) % n;
+      mesh.create_face(verts[i, j], verts[i + 1, j], verts[i + 1, j1]);
+      mesh.create_face(verts[i, j], verts[i + 1, j1], verts[i, j1]);
+    }
+    const Face f = mesh.create_face(verts[0]);
+    const FairTriangulateResult result = fair_triangulate_face(mesh, f, {.rim_weight = rim_weight});
+    assertx(result.success && result.new_vertices.num());
+    float max_z = 0.f;
+    for (Vertex v : result.new_vertices) max_z = max(max_z, mesh.point(v)[2]);
+    SHOW(rim_weight, max_z > .01f, max_z > .1f);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -248,4 +274,5 @@ int main() {
   test_retriangulate();
   test_split_valence();
   test_fair_triangulate();
+  test_fair_triangulate_rim_weight();
 }

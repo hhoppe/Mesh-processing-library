@@ -231,8 +231,7 @@ float dihedral_angle_between(const Vector& n1, const Vector& n2) {
 }  // namespace
 
 FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTriangulateOptions& options) {
-  assertx(options.fairing_order >= 0 && options.fairing_order <= 2 && options.density_factor > 0.f);
-  assertx(options.size_growth >= 0.f);
+  assertx(options.density_factor > 0.f && options.size_growth >= 0.f && options.rim_weight >= 0.f);
   FairTriangulateResult result;
   Array<Vertex> va;
   mesh.get_vertices(f, va);
@@ -421,9 +420,8 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
   // w_vu = 1 / |p_u - p_v|, and the equations U(v) = 0 (membrane) or U(U(v)) = 0 (thin plate) at the new vertices.
   if (options.fair && added_vertices.num()) {
     const bool closed_rings = ranges::none_of(va, [&](Vertex v) { return mesh.is_boundary(v); });
-    if (options.fairing_order == 2 && !closed_rings)
-      assertnever("fair_triangulate_face: the thin-plate fairing needs the loop vertices to have closed rings");
-    const bool thin_plate = options.fairing_order == 2 || (options.fairing_order == 0 && closed_rings);
+    // Without terms at the loop vertices, U(U(v)) = 0 implies U(v) = 0, which is better conditioned.
+    const bool thin_plate = options.rim_weight > 0.f && closed_rings;
     Map<Vertex, int> index;
     for_int(i, added_vertices.num()) index.enter(added_vertices[i], i);
     const auto umbrella = [&](Vertex v) {  // The coefficients of U(v) on the vertices.
@@ -447,8 +445,10 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
       Map<Vertex, float> row;
       if (thin_plate) {
         const Map<Vertex, float> uv = umbrella(v);
-        for (const auto& [u, w] : uv)
-          for (const auto& [x, c] : umbrella(u)) row[x] += w * c;
+        for (const auto& [u, w] : uv) {
+          const float weight = index.contains(u) ? w : w * options.rim_weight;
+          for (const auto& [x, c] : umbrella(u)) row[x] += weight * c;
+        }
       } else {
         row = umbrella(v);
       }

@@ -25,6 +25,9 @@ saddle=0 size_growth=0 mesh.num_vertices() > n=1 mesh.num_faces() > n - 2=1
 saddle=0 size_growth=0.25 mesh.num_vertices() > n=1 mesh.num_faces() > n - 2=1
 saddle=1 size_growth=0 mesh.num_vertices() > n=1 mesh.num_faces() > n - 2=1
 saddle=1 size_growth=0.25 mesh.num_vertices() > n=1 mesh.num_faces() > n - 2=1
+rim_weight=0 max_z > .01f=0 max_z > .1f=0
+rim_weight=0.2 max_z > .01f=1 max_z > .1f=0
+rim_weight=1 max_z > .01f=1 max_z > .1f=1
 # Summary of statistics:
 # Sprojquick:         (1      )           0:0            av=0              sd=0
 # Sprojnei:           (1      )           1:1            av=1              sd=0

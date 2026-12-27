@@ -363,6 +363,9 @@ struct PlyState {
   Array<Vec2<int>> _sharp_edges;
   Array<Vec2<int>> _boundary_edges;  // The edges with a single adjacent face, computed when first drawn.
   bool _boundary_edges_computed{false};
+  // The edges in _edges that coincide with _sharp_edges as mesh edges, and thus include both copies of a sharp edge
+  // at a uv seam; computed when first drawn in the uv domain.
+  Array<Vec2<int>> _uv_sharp_edges;
   bool _all_triangles;  // Whether all faces are triangles.
   // OpenGL buffer objects: the vertex attributes, the vertex indices of the triangles, and those of the edges.
   Vec3<unsigned> _buffers{0u, 0u, 0u};
@@ -380,12 +383,14 @@ struct PlyState {
   int _flat_stride{0}, _flat_offset_uvs{-1};
   void compute_edges();
   void compute_boundary_edges();
+  void compute_uv_sharp_edges();
   void create_buffers();
   void create_flat_buffers();
   void draw_from_buffers(bool faces, bool has_rgb);
   // Draw the faces (or the points if there are none) in immediate mode (possibly into a display list).
   void draw_faces_immediate() const;
-  void draw_edges_immediate();  // Likewise for the edges.
+  void draw_edges_immediate();              // Likewise for the edges.
+  void draw_edges_from_corner_uvs() const;  // For uvtopos (an immediate-mode path).
 };
 
 class GxObject {
@@ -5393,6 +5398,17 @@ void PlyState::compute_boundary_edges() {
   }
 }
 
+void PlyState::compute_uv_sharp_edges() {
+  const auto mesh_edge = [&](const Vec2<int>& edge) {
+    const int v0 = _ply->mesh_vertex(edge[0]), v1 = _ply->mesh_vertex(edge[1]);
+    return V(min(v0, v1), max(v0, v1));
+  };
+  Set<Vec2<int>> sharp_mesh_edges;
+  for (const Vec2<int>& edge : _sharp_edges) sharp_mesh_edges.add(mesh_edge(edge));
+  for (const Vec2<int>& edge : _edges)
+    if (sharp_mesh_edges.contains(mesh_edge(edge))) _uv_sharp_edges.push(edge);
+}
+
 PlyState::PlyState(unique_ptr<PlyMesh> ply) : _ply(std::move(ply)) {
   _all_triangles = true;
   for_int(i, _ply->num_faces()) _all_triangles &= _ply->face(i).num() == 3;
@@ -5411,6 +5427,7 @@ PlyState::~PlyState() {
 
 bool PlyState::uses_buffers() const {
   const bool draws_faces = !ledges || lshading;
+  if (uvtopos && !_ply->_corner_uvs.empty()) return false;  // See draw_edges_from_corner_uvs().
   // Corner uvs need a uv per corner, which an indexed vertex lacks.  Flat shading with vertex colors interpolates the
   // colors (GL_SMOOTH) and therefore needs the face normal at every corner.
   // Without shading, the faces are drawn as outlines, which must not show the triangulation of a polygon.
@@ -5507,7 +5524,7 @@ void PlyState::create_flat_buffers() {
 }
 
 // Draw the faces (with their normals, and any colors and uvs) or else the edges from the buffer objects.  With flat
-// shading, the faces come from flat_buffers.
+// shading, the faces come from flat_buffers.  With uvtopos, the edges are drawn in the uv domain.
 void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
   const bool flat = faces && !lsmooth;
@@ -5534,6 +5551,7 @@ void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
     glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
   } else {
+    if (uvtopos && _offset_uvs >= 0) glVertexPointer(2, GL_FLOAT, _stride, buffer_offset(size_t(_offset_uvs)));
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffers[2]);
     if (!_edge_buffer_filled) {
       _edge_buffer_filled = true;
@@ -5554,6 +5572,8 @@ void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
 void PlyState::draw_edges_immediate() {
   if (_ply->num_faces() && _edges.empty()) compute_edges();
   const CArrayView<Point> ply_vpos = _ply->_points;
+  const CArrayView<Uv> ply_vuv = _ply->_uvs;
+  const bool in_uv_domain = uvtopos && !ply_vuv.empty();
   // Restart the primitive periodically: a single long one is slow to compile and draw in a display list.
   glBegin(GL_LINES);
   for_int(k, _edges.num()) {
@@ -5561,8 +5581,28 @@ void PlyState::draw_edges_immediate() {
       glEnd();
       glBegin(GL_LINES);
     }
-    glVertex3fv(ply_vpos[_edges[k][0]].data());
-    glVertex3fv(ply_vpos[_edges[k][1]].data());
+    for (const int vi : _edges[k]) {
+      if (in_uv_domain)
+        glVertex2fv(ply_vuv[vi].data());
+      else
+        glVertex3fv(ply_vpos[vi].data());
+    }
+  }
+  glEnd();
+}
+
+// Draw the edges of each face in the uv domain, using the uvs of its corners.  An edge between two faces is drawn
+// twice, and the boundary and sharp edges are not distinguished.
+void PlyState::draw_edges_from_corner_uvs() const {
+  const PlyMesh& ply = *_ply;
+  glBegin(GL_LINES);
+  for_int(i, ply.num_faces()) {
+    const CArrayView<Uv> face_uvs = ply._corner_uvs.slice(ply._face_start[i], ply._face_start[i + 1]);
+    const int n = face_uvs.num();
+    for_int(j, n) {
+      glVertex2fv(face_uvs[j].data());
+      glVertex2fv(face_uvs[j + 1 < n ? j + 1 : 0].data());
+    }
   }
   glEnd();
 }
@@ -5701,13 +5741,18 @@ void PlyState::draw() {
     initialize_unlit();
     set_thickness(thicknormal);
     update_cur_color(pix_edgecolor);
-    if (use_buffers)
+    const bool from_corner_uvs = uvtopos && !ply._corner_uvs.empty();
+    if (from_corner_uvs)
+      draw_edges_from_corner_uvs();
+    else if (use_buffers)
       draw_from_buffers(false, false);
     else
       draw_edges_immediate();
     // Draw the boundary and sharp edges again, as GMesh meshes show them; their depths equal those of the edges just
     // drawn.
     if (!_boundary_edges_computed) compute_boundary_edges();
+    const bool in_uv_domain = uvtopos && !ply._uvs.empty();
+    if (in_uv_domain && _uv_sharp_edges.empty() && !_sharp_edges.empty()) compute_uv_sharp_edges();
     const auto draw_again = [&](CArrayView<Vec2<int>> some_edges, int thickness, const Pixel& color) {
       if (some_edges.empty() || !thickness) return;
       GLint depth_func;
@@ -5717,12 +5762,19 @@ void PlyState::draw() {
       update_cur_color(color);
       glBegin(GL_LINES);
       for (const Vec2<int>& edge : some_edges)
-        for (const int vi : edge) glVertex3fv(_ply->_points[vi].data());
+        for (const int vi : edge) {
+          if (in_uv_domain)
+            glVertex2fv(ply._uvs[vi].data());
+          else
+            glVertex3fv(ply_vpos[vi].data());
+        }
       glEnd();
       glDepthFunc(depth_func);
     };
-    draw_again(_boundary_edges, thickboundary, pix_bndedgecolor);
-    draw_again(_sharp_edges, thicksharp, pix_sharpedgecolor);
+    if (!from_corner_uvs) {
+      draw_again(_boundary_edges, thickboundary, pix_bndedgecolor);
+      draw_again(in_uv_domain ? _uv_sharp_edges : _sharp_edges, thicksharp, pix_sharpedgecolor);
+    }
     set_thickness(thicka3d);
   }
 }

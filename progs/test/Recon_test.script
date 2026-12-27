@@ -1,0 +1,12 @@
+#!/bin/bash
+
+# Check the statistics of the contouring step for a 2D point set (whose x coordinates are 0) and a 3D point set.  The
+# earlier diagnostics vary slightly among platforms.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+
+contouring_statistics() { perl -ne 'BEGIN { binmode(STDOUT); } print if /March:/..eof'; }
+
+Recon ../../demos/data/curve1.pts -samplingd 0.06 -grid 30 2>&1 >/dev/null | contouring_statistics
+Recon ../../demos/data/distcap.pts -samplingd 0.02 -grid 20 2>&1 >/dev/null | contouring_statistics

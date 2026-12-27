@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# Check the statistics of the self-intersections and of the tessellation of a triangle mesh.  The omitted lines vary
+# slightly among platforms.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+
+mesh=../../demos/data/cessna.orig.m
+
+# Where two triangles barely touch, rounding determines whether they intersect in an edge of length about 1e-5, so
+# omit such edges.  (All others are longer than 4e-4.)
+omit_tiny_edges() {
+  perl -0777 -pe 'BEGIN { binmode(STDOUT); }
+    s{^\n?L .*\n(?:[dsg] .*\n)*v (\S+) (\S+) (\S+)\nv (\S+) (\S+) (\S+)\nE .*\n}{
+      ($1 - $4) ** 2 + ($2 - $5) ** 2 + ($3 - $6) ** 2 < 1e-4 ** 2 ? "" : $&}gme'
+}
+
+(Filtermesh $mesh -toa3d | Filtera3d -intersect 2>/dev/null | omit_tiny_edges |
+  Filtera3d -stat 2>&1 | grep -v 'edgel:') 2>&1
+
+(Filtermesh $mesh -toa3d | Filtera3d -tessellate 2 |
+  Filtera3d -stat 2>&1 | grep -v Splanar)

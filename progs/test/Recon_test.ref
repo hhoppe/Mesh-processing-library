@@ -1,0 +1,17 @@
+# March:
+# visited 89 cubes (2 were undefined, 0 contained nothing)
+# evaluated 180 vertices (0 were zero, 3 were undefined)
+# encountered 0 tough edges
+# Summary of statistics:
+# Sssncellsv:         (665    )           1:4            av=1.4466165      sd=0.83625932
+# Sssnelemsv:         (665    )           3:59           av=24.905263      sd=13.021474
+# Spspcelln:          (17     )           1:32           av=14.823529      sd=10.607988
+# March:
+# visited 951 cubes (127 were undefined, 21 contained nothing)
+# evaluated 1915 vertices (0 were zero, 130 were undefined)
+# encountered 0 tough edges
+# Genus: c=2 b=8  v=895 f=1632 e=2532  genus=0.5
+# Summary of statistics:
+# Sssncellsv:         (18360  )           1:75           av=6.8149237      sd=6.8871171
+# Sssnelemsv:         (18360  )           1:652          av=89.235512      sd=58.964871
+# Spspcelln:          (1442   )           1:83           av=17.676838      sd=14.490357

@@ -1,0 +1,14 @@
+#!/bin/bash
+
+# Check the statistics of a progressive mesh at several levels of detail, and those of its compression.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+
+mesh=../../demos/data/spheretext.pm
+
+FilterPM $mesh | FilterPM -info -nf 4000 -minfo -finest -minfo -coarsest -minfo -noo >/dev/null
+
+echo '++'
+
+FilterPM $mesh -reorder_vspl -compression -noo 2>&1 | cat

@@ -1,0 +1,70 @@
+Expect zero difference for impulse rescaling.
+Image w=256 h=256 z=3 format=png
+Component0:         (65536  )         128:128          av=128            sd=0
+Component1:         (65536  )         128:128          av=128            sd=0
+Component2:         (65536  )         128:128          av=128            sd=0
+Expect very small difference for omoms rescaling.
+All these three gridcrops should be the same.
+Image w=100 h=100 z=3 format=png
+Component0:         (10000  )           1:255          av=123.4799       sd=72.97989
+Component1:         (10000  )           4:255          av=129.386        sd=71.059434
+Component2:         (10000  )           1:255          av=132.5946       sd=86.70633
+Image w=100 h=100 z=3 format=png
+Component0:         (10000  )           1:255          av=123.4799       sd=72.97989
+Component1:         (10000  )           4:255          av=129.386        sd=71.059434
+Component2:         (10000  )           1:255          av=132.5946       sd=86.70633
+Image w=100 h=100 z=3 format=png
+Component0:         (10000  )           1:255          av=123.4799       sd=72.97989
+Component1:         (10000  )           4:255          av=129.386        sd=71.059434
+Component2:         (10000  )           1:255          av=132.5946       sd=86.70633
+Expect zero difference for disassembly and reassembly.
+Image w=256 h=256 z=3 format=png
+Component0:         (65536  )         128:128          av=128            sd=0
+Component1:         (65536  )         128:128          av=128            sd=0
+Component2:         (65536  )         128:128          av=128            sd=0
+Expect zero difference for double reflection.
+Image w=256 h=256 z=3 format=png
+Component0:         (65536  )         128:128          av=128            sd=0
+Component1:         (65536  )         128:128          av=128            sd=0
+Component2:         (65536  )         128:128          av=128            sd=0
+Expect zero difference for rotation.
+Image w=256 h=256 z=3 format=png
+Component0:         (65536  )         128:128          av=128            sd=0
+Component1:         (65536  )         128:128          av=128            sd=0
+Component2:         (65536  )         128:128          av=128            sd=0
+Expect small difference for rotation with resampling using cardinal spline.
+Running voronoidilate.
+voronoidilate: filling in 4320 undefined pixels
+Image w=256 h=256 z=3 format=png
+Component0:         (65536  )           1:242          av=106.45604      sd=65.208587
+Component1:         (65536  )           3:240          av=107.49382      sd=64.081991
+Component2:         (65536  )           0:253          av=109.98398      sd=79.817395
+# Summary of statistics:
+# Svoronoidist:       (4320   )           1:10           av=5.4236111      sd=2.8715977
+Extracting contours.
+# March:
+# visited 16138 cubes (0 were undefined, 14734 contained nothing)
+# evaluated 16399 vertices (0 were zero, 0 were undefined)
+# encountered 34 tough edges
+# Summary of statistics:
+assertion warning: zero hashed line segment ignored in line ... of file ...
+# Summary of warnings:
+#      4 'zero hashed line segment ignored in line ... of file ...
+# Polygons
+#  Spnvert:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Sqdiagl:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Sparea:             (0      )       1e+30:-1e+30       av=0              sd=0
+#  tot_area: 0
+#  Splanar:            (0      )       1e+30:-1e+30       av=0              sd=0
+# Polylines
+#  Slnvert:            (64     )           4:909          av=38.328125      sd=124.0796
+#  Slclosed:           (64     )           0:1            av=0.859375       sd=0.35038244
+# Points:
+#  Sptnor:             (0      )       1e+30:-1e+30       av=0              sd=0
+Homogenizing image.
+Image w=256 h=256 z=3 format=png
+Component0:         (65536  )           0:255          av=106.33682      sd=34.842262
+Component1:         (65536  )           0:246          av=107.23195      sd=33.13805
+Component2:         (65536  )           0:255          av=109.49312      sd=37.717591
+Creating toroidal image and sharpen its gradient.
+Structure transfer.

@@ -146,6 +146,7 @@ and reruns the test; the values are rounded so that the file changes only if som
 
 The directory `progs/test` contains the program tests (`*_test.script`), which run programs of `bin/$CONFIG` and
 are checked in the same way; `make -j progtest` builds all programs and runs them.
+Their inputs are in `progs/test/data` and `demos/data`.
 
 
 ## Demos

@@ -1,0 +1,10 @@
+#!/bin/bash
+
+# Close the short cycles of a mesh of genus 50.  The omitted statistics of the search vary among platforms.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+
+(FilterPM ../../demos/data/office.pm -nf 10000 -outmesh 2>/dev/null |
+  MinCycles - -frac_cycle_length 1.2 -max_cycle_length .10 -noo >/dev/null) 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print unless /Computed total of .* iterations|Scount|Szipper|Scyclelen/'

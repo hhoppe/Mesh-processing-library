@@ -1,0 +1,35 @@
+bad_nonmanifold: The mesh has 3 half-edges that are non-manifold or inconsistently oriented (reading the mesh with 'Filtermesh -fixvertices -fixfaces' drops such faces and repairs the rest)
+bad_bowtie: The mesh has 1 vertices that are not nice ('Filtermesh -fixvertices' can repair this)
+bad_quad: Face 1 is not a triangle
+bad_orientation: The mesh has 2 half-edges that are non-manifold or inconsistently oriented (reading the mesh with 'Filtermesh -fixvertices -fixfaces' drops such faces and repairs the rest)
+bad_ids warning: Corner vertex does not exist
+bad_ids warning: Did not find sharp edge
+tetra: ply and m agree
+tetra_normals: ply and m agree
+tetra_corner_uvs: ply and m agree
+cathead.m: roundtrip: ok nvertices=131 nfaces=248
+  FilterPM finest faces=248
+  original indices=131
+57chevy.orig.m: roundtrip: ok nvertices=15198 nfaces=29282
+  FilterPM finest faces=29282
+  original indices=15198
+sliver.m: roundtrip: ok nvertices=9 nfaces=8
+  FilterPM finest faces=8
+  original indices=9
+variants.m: roundtrip: ok nvertices=9 nfaces=8
+  FilterPM finest faces=8
+  original indices=9
+hemisphere_4charts.m: roundtrip: ok nvertices=169 nfaces=288
+  FilterPM finest faces=288
+  original indices=169
+cathead.m: legal edges agree (334 of 378)
+  costs agree
+variants.m: legal edges agree (8 of 16)
+  costs agree
+sliver.m: legal edges agree (12 of 16)
+  costs agree
+hemisphere_4charts.m: legal edges agree (436 of 456)
+  costs agree
+PM independent of the number of threads
+toply: ply
+toply: element face 100

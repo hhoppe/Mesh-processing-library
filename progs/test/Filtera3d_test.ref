@@ -1,0 +1,24 @@
+# Polygons
+#  Spnvert:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Sqdiagl:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Sparea:             (0      )       1e+30:-1e+30       av=0              sd=0
+#  tot_area: 0
+#  Splanar:            (0      )       1e+30:-1e+30       av=0              sd=0
+# Polylines
+#  Slnvert:            (630    )           2:2            av=2              sd=0
+#  Slclosed:           (630    )           0:0            av=0              sd=0
+# Points:
+#  Sptnor:             (0      )       1e+30:-1e+30       av=0              sd=0
+# tessellate: 13546 triang -> 54184 triang
+# Polygons
+#  Spnvert:            (54184  )           3:3            av=3              sd=0
+#  Spedgel:            (162552 ) 0.000547231:5.94478      av=0.28485566     sd=0.43103204
+#  Sqdiagl:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Sparea:             (54184  ) 6.24658e-06:2.23473      av=0.026212036    sd=0.082991645
+#  tot_area: 1420.27
+# Polylines
+#  Slnvert:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Sledgel:            (0      )       1e+30:-1e+30       av=0              sd=0
+#  Slclosed:           (0      )       1e+30:-1e+30       av=0              sd=0
+# Points:
+#  Sptnor:             (0      )       1e+30:-1e+30       av=0              sd=0

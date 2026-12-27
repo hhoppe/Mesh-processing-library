@@ -2,7 +2,10 @@
 #  them as linguist-language=Mercury or linguist-language=Mathematica.
 # Similarly mark *.obj to make it clear that the file is not win32 object code.
 demos/data/*.m linguist-documentation
+progs/test/data/**/*.m linguist-documentation
 demos/data/*.obj linguist-documentation
 
 # Store and check out all text files with LF line endings on every platform, regardless of core.autocrlf.
 * text=auto eol=lf
+# Keep the CRLF line endings of a test input that checks reading them.
+progs/test/data/meshtopm/variants.m -text

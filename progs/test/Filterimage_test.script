@@ -1,0 +1,61 @@
+#!/bin/bash
+
+# Check various image operations, mostly by comparing their results with the original or a stored image.
+# The scratch directory is relative, so that native Windows programs can open its files.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+export NO_CONSOLE_PROGRESS=1
+tmp=Filterimage_test.tmp
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+echo Expect zero difference for impulse rescaling.
+Filterimage data/lake.png -filter impulse -scaleu 3 -scaleu .3333333 -diff data/lake.png -stat
+
+echo Expect very small difference for omoms rescaling.
+Filterimage data/lake.png -filter omoms3 -scaleu 2 -scaleu .5 -maxrmsdiff 1.5 data/lake.png -noo
+
+echo All these three gridcrops should be the same.
+Filterimage data/lake.png -as_cropsides -1 -1 -1 -1 -gridcrop 3 3 32 32 -stat
+Filterimage data/lake.png -as_cropsides -1 -1 -1 -1 -gridcrop 3 3 32 32 -stat
+Filterimage data/lake.png -as_cropsides 0 -2 0 -2 -gridcrop 3 3 32 32 -stat
+
+echo Expect zero difference for disassembly and reassembly.
+Filterimage data/lake.png -disassemble 128 128 "$tmp/root"
+Filterimage -assemble 2 2 "$tmp"/root.{0.0,1.0,0.1,1.1}.png -diff data/lake.png -stat
+
+echo Expect zero difference for double reflection.
+Filterimage data/lake.png -boundary reflect -cropsides 0 -100% 0 -100% -cropsides 50% 0 50% 0 \
+  -flipvertical -fliphorizontal -diff data/lake.png -stat
+
+echo Expect zero difference for rotation.
+Filterimage data/lake.png -rotate 90 -rotate 90 -rotate 90 -rotate 90 -diff data/lake.png -stat
+
+echo Expect small difference for rotation with resampling using cardinal spline.
+Filterimage data/lake.png -filter cardinal3 -rotate .5 -rotate -.5 -maxrmsdiff 2.0 data/lake.png -noo
+
+echo Running voronoidilate.
+Filterimage data/lake.png -overlayimage 40 170 "Filterimage -create 216 20 -to bmp |" -voronoidilate -stat
+
+echo Extracting contours.
+# The contour vertices are rounded to 6 digits so that -joinlines merges the same endpoints in all configurations.
+# The slurping perl (-0777) buffers the whole contour, so that Filtera3d receives no input until Filterimage has
+# written its stderr; otherwise their stderr lines interleave nondeterministically.
+(Filterimage data/lake.png -scaleu .5 -contour 128 |
+  perl -pe 'BEGIN { binmode(STDOUT); } s/ (\S+)/sprintf(" %g", $1)/ge if /^v /' |
+  perl -0777 -pe 'BEGIN { binmode(STDOUT); }' |
+  Filtera3d -joinlines | Filtera3d -stat) 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } s/ in line \d+ of file .*/ in line ... of file .../;
+    print unless /edgel:/ || /SContneval/'
+
+echo Homogenizing image.
+Filterimage data/lake.png -homogenize 4 -stat
+
+echo Creating toroidal image and sharpen its gradient.
+Filterimage data/lake.png -gdtoroidal -gradientsharpen 1.5 \
+  -maxdiff 2. data/lake.gdtoroidal.gradientsharpen1.5.png -noo
+
+echo Structure transfer.
+Filterimage data/city.input.13.jpg -structuretransfer data/city.down.png \
+  -maxrmsdiff 1.5 data/city.structure_transfer.png -noo

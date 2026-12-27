@@ -1,0 +1,85 @@
+#!/bin/bash
+
+# Check MeshToPm, including its handling of invalid meshes and its agreement with FilterPM and MeshSimplify.
+# The scratch directory is relative, so that native Windows programs can open its files.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+export NO_CONSOLE_PROGRESS=1
+export NO_DIAGNOSTICS_IN_STDOUT=1
+
+d=data/meshtopm
+tmp=MeshToPm_test.tmp
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+t=$tmp/t
+
+# Invalid meshes must fail with an explanatory message (shown without its source location), and must not write the
+# output file.
+for f in bad_nonmanifold bad_bowtie bad_quad bad_orientation; do
+  rm -f $t.out.m
+  (MeshToPm $d/$f.m -outmesh $t.out.m -nooutput 2>&1 && echo 'Fatal assertion error: unexpected success' || true) |
+    F=$f perl -ne 'BEGIN { binmode(STDOUT); }
+      $m //= $1 if /^Fatal assertion error: (.*?)( in line \d+ of file .*)?\r?$/;
+      END { printf "%s: %s\n", $ENV{F}, $m // "no message"; }'
+  if [[ -e $t.out.m ]]; then echo "$f: output was written"; fi
+done
+
+# Malformed edge and corner ids must give warnings, not a failure.
+MeshToPm $d/bad_ids.m -outmesh $t.out.m -nooutput 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } $w{$1} = 1 if /(Corner vertex does not exist|Did not find sharp edge)/;
+    END { print "bad_ids warning: $_\n" for sort keys %w; }'
+
+# The .ply and .m versions of a mesh must give the same snapshot, apart from the numbering of the wedges.
+for f in tetra tetra_normals tetra_corner_uvs; do
+  for ext in ply m; do
+    MeshToPm $d/$f.$ext -outmesh $t.$ext.m -nooutput 2>/dev/null
+    perl -ne 'BEGIN { binmode(STDOUT); } next if /^#/; s/wid=\d+ ?//; print' $t.$ext.m >$t.$ext.txt
+  done
+  if cmp -s $t.ply.txt $t.m.txt; then echo "$f: ply and m agree"; else echo "$f: ply and m differ"; fi
+done
+
+# Build a progressive mesh with a round-trip check; FilterPM must reproduce its full mesh, and the number of
+# original indices must equal the number of vertices.
+for args in "data/cathead.m" ../../demos/data/57chevy.orig.m "$d/sliver.m" "$d/variants.m" \
+  "$d/hemisphere_4charts.m -strict_sharp 2 -min_chart_bnd_vertices 5"; do
+  MeshToPm $args -roundtrip_check -original_indices $t.oi.txt >$t.pm 2>$t.err
+  A=$(basename ${args%% *}) perl -ne 'BEGIN { binmode(STDOUT); } print "$ENV{A}: $1\n" if /(roundtrip: ok.*)/' $t.err
+  FilterPM $t.pm -finest -outmesh 2>/dev/null |
+    perl -ne 'BEGIN { binmode(STDOUT); } $n++ if /^Face/; END { print "  FilterPM finest faces=$n\n"; }'
+  perl -ne 'BEGIN { binmode(STDOUT); } print "  original indices=$_" if $. == 1' $t.oi.txt
+done
+
+# The legality and cost of every edge collapse must equal those of MeshSimplify.  Costs must agree within a relative
+# tolerance of 1e-3 plus an absolute 2e-8 (for the float rounding of MeshSimplify's quadrics near zero cost); illegal
+# collapses (cost >= 1e29) must match exactly, and dihedral-penalized ones (>= 1e27) must both be penalized.
+for args in "data/cathead.m" "$d/variants.m" "$d/sliver.m" "$d/hemisphere_4charts.m -strict_sharp 2"; do
+  a=$(MeshSimplify $args -minqem -vsgeom -count_legal -print_costs $t.ms.costs -nooutput 2>&1 |
+    perl -ne 'BEGIN { binmode(STDOUT); } print $1 if /legal edges: (.*)/')
+  b=$(MeshToPm $args -count_legal -print_costs $t.mtp.costs -nooutput 2>&1 |
+    perl -ne 'BEGIN { binmode(STDOUT); } print $1 if /legal edges: (.*)/')
+  echo "$(basename ${args%% *}): legal edges $([[ $a == "$b" ]] && echo "agree ($a)" || echo "differ ($a vs. $b)")"
+  perl -e 'BEGIN { binmode(STDOUT); }
+    sub rd { my %c; open(my $f, "<", $_[0]) or die; while (<$f>) { my @w = split; $c{"$w[0] $w[1]"} = $w[2]; }
+      return \%c; }
+    my ($a, $b) = (rd($ARGV[0]), rd($ARGV[1]));
+    my $bad = keys(%$a) == keys(%$b) ? 0 : 1;
+    for my $k (keys %$a) {
+      my ($x, $y) = ($a->{$k}, $b->{$k} // -1);
+      if ($x >= 1e29 || $y >= 1e29) { $bad++ if $x != $y; }
+      elsif ($x >= 1e27 || $y >= 1e27) { $bad++ if !($x >= 1e27 && $y >= 1e27); }
+      elsif (abs($x - $y) > 1e-3 * abs($x) + 2e-8) { $bad++; }
+    }
+    print "  costs ", $bad ? "differ ($bad edges)" : "agree", "\n";' $t.ms.costs $t.mtp.costs
+done
+
+# The progressive mesh must not depend on the number of threads.
+FilterPM ../../demos/data/spheretext.pm -nf 1400 -outmesh >$t.m 2>/dev/null
+MeshToPm $t.m >$t.a.pm 2>/dev/null
+OMP_NUM_THREADS=1 MeshToPm $t.m >$t.b.pm 2>/dev/null
+if cmp -s $t.a.pm $t.b.pm; then echo "PM independent of the number of threads"; else echo "PM depends on threads"; fi
+
+# With -toply, the final output is the simplified mesh as PLY instead of the progressive mesh.
+MeshToPm data/cathead.m -nfaces 100 -toply 2>/dev/null |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "toply: $_" if /^(ply|element face)/'
+

@@ -1,0 +1,44 @@
+# Mesh vspli=0 nv=20 nw=35 nf=36
+# Mesh vspli=1982 nv=2002 nw=3035 nf=4000
+# Mesh vspli=1982 nv=2002 nw=3035 nf=4000
+#  maxresidd=0.0101242
+# Mesh vspli=5074 nv=5094 nw=7858 nf=10184
+# Mesh vspli=5074 nv=5094 nw=7858 nf=10184
+#  maxresidd=0
+# Mesh vspli=0 nv=20 nw=35 nf=36
+# Mesh vspli=0 nv=20 nw=35 nf=36
+#  maxresidd=3.95682
+++
+Memory Mesh: 3138368 bits (616.1 bits/vertex)
+Encoded mesh: 1190211 bits (233.6 bits/vertex)
+Memory PMesh: 2729600 bits (535.8 bits/vertex)
+Avg |wad| = 1.54
+bits_flclw: 10.9
+# DE de_dflclw: n=5074  nbits=2.7  sign=0.0  bdelta=3.2  total=5.9  (29783)
+# Encoding: vlr_offset (nunique=9, tot_prob=5074) {
+#                      4  0.52286  cumu 0.52286
+#                      3  0.26685  cumu 0.78971
+#                      5  0.16043  cumu 0.95014
+#                      2  0.03232  cumu 0.98246
+#                      6  0.01143  cumu 0.99389
+# } normalized_entropy=1.707023
+# Encoding: corners_ii_matp (nunique=85, tot_prob=5074) {
+#                   1012  0.47458  cumu 0.47458
+#                    436  0.30508  cumu 0.77966
+#                    440  0.05814  cumu 0.83780
+#                    432  0.03134  cumu 0.86914
+#                   5744  0.01182  cumu 0.88096
+# } normalized_entropy=2.482044
+# DE de_pl: n=5074  nbits=2.9  sign=3.0  bdelta=25.3  total=31.2  (158088)
+# DE de_ps: n=5074  nbits=3.1  sign=2.8  bdelta=13.8  total=19.7  (99998)
+# DE de_n: n=7826  nbits=2.6  sign=2.3  bdelta=8.0  total=12.8  (100434)
+# DE de_uv: n=7826  nbits=0.0  sign=0.0  bdelta=0.0  total=0.0  (0)
+Encoded PMesh: 421487 bits (82.7 bits/vertex)
+** 5.9 & 1.6 & 1.7 & 2.5 & 0.0 & 31.2 & 19.7 & 19.8 & 0.0 & 82.3
+** 616 & 0 & 234 &  536 & 0 & 83
+# Summary of statistics:
+# Sdep_outdeg:        (5074   )           0:12           av=3.3876626      sd=1.229962
+# Sidep_outd:         (5074   )           0:11           av=3.3876626      sd=1.8537322
+# Sfpcand:            (5074   )     16.6667:10182        av=58.475488      sd=196.55207
+# Sdflclw:            (5074   )        -128:3944         av=24.692944      sd=99.391178
+# Sadflclw:           (5074   )           0:3944         av=25.003547      sd=99.31348

@@ -114,7 +114,7 @@ float solid_angle(const Point& p, CArrayView<Point> pa) {
     sum_area += signed_spherical_triangle_area(apex, prev, next);
     prev = next;
   }
-  const double sphere_area = 2 * D_TAU;
+  constexpr double sphere_area = 2 * D_TAU;
   sum_area -= std::floor(sum_area / sphere_area) * sphere_area;
   if (sum_area > sphere_area - 1e-12) sum_area = 0.;  // A degenerate loop has zero area despite rounding.
   return float(sum_area);

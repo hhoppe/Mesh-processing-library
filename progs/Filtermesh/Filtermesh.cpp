@@ -2956,10 +2956,13 @@ void template_set_tspace_basic(const SMikkTSpaceContext*, const float tangent_in
     mesh.update_string(c, "tangent", csform_vec(str, tangent4));
   } else {
     mesh.update_string(c, "tangent", csform_vec(str, tangent));
-    if (const char* s = GMesh::string_key(str, mesh.get_string(f), "bitangent_sign")) {
-      assertw(to_int(s) == int(sign));
-    } else if (sign < 0.f) {
-      mesh.update_string(f, "bitangent_sign", "-1");
+    if (vert_index == 0) mesh.update_string(f, "bitangent_sign", sign < 0.f ? "-1" : nullptr);
+    const bool face_sign_is_negative = GMesh::string_has_key(mesh.get_string(f), "bitangent_sign");
+    if ((sign < 0.f) != face_sign_is_negative) {
+      // The signs may differ only in a face of zero area (on the surface or in the uv domain), where they do not matter.
+      Vec3<Uv> uvs;
+      for_int(i, 3) assertx(mesh.parse_corner_key_vec(mesh.triangle_corners(f)[i], "uv", uvs[i]));
+      assertw(!signed_area(uvs[0], uvs[1], uvs[2]) || !mesh.area(f));
     }
   }
 }

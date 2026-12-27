@@ -1,3 +1,4 @@
 #!/bin/bash
 
+set -e -o pipefail
 Mklib_test | Mklib_test 1

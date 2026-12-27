@@ -1,5 +1,10 @@
 #!/bin/bash
 
+set -e -o pipefail
+
+# Run a command that is expected to fail.
+expect_failure() { if "$@"; then echo 'The command unexpectedly succeeded.'; fi; }
+
 f=(perl -pe 'BEGIN { binmode(STDOUT); } s@^  [^ ]*Args_test(\.exe)?$@  Args_test@; s@Args_test\.exe@Args_test@')
 
 # pipe "|&" is only available in bash version 4; prior to that the supported equivalent is "2>&1 |"
@@ -37,10 +42,10 @@ echo '****'
 Args_test file file.vlp -flag -showar 0 -showar 1 -vec2 1 2 file2 file2.vlp -showar 0 -showar 1 file.png 2>&1 | "${f[@]}"
 
 echo '****'
-Args_test file file.vlp -unknown.string -showar 0 2>&1 | "${f[@]}"
+expect_failure Args_test file file.vlp -unknown.string -showar 0 2>&1 | "${f[@]}"
 
 echo '****'
-Args_test file -- file.vlp -unknown.string -showar 0 2>&1 | "${f[@]}"
+expect_failure Args_test file -- file.vlp -unknown.string -showar 0 2>&1 | "${f[@]}"
 
 echo '****'
 Args_test file -- file.vlp -unknown.string file2 2>&1 | "${f[@]}"

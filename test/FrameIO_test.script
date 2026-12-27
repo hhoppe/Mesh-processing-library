@@ -1,3 +1,4 @@
 #!/bin/bash
 
+set -e -o pipefail
 cat FrameIO_test.inp | FrameIO_test | (FRAME_BINARY=1 FrameIO_test ) | FrameIO_test | ( FRAME_BINARY=0 FrameIO_test )

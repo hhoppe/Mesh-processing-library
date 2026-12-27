@@ -5,6 +5,8 @@
 # compared.  The programs are found in the PATH, which progs/test/Makefile prefixes with bin/$CONFIG.  The scratch
 # directory is relative, so that native Windows programs can open its files.
 
+set -o pipefail  # (Without -e, so that all comparisons run; each one checks the exit status of the programs.)
+
 tmp=Filterply_test.tmp
 rm -rf "$tmp" && mkdir "$tmp" || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -96,9 +98,9 @@ body() {
 
 # Usage: compare name input "Filtermesh_args" "Filterply_args"
 compare() {
-  eval "Filtermesh \"\$2\" $3 -toply" >"$tmp/m.ply" 2>/dev/null
-  eval "Filterply \"\$2\" $4" >"$tmp/p.ply" 2>/dev/null
-  if [[ -s $tmp/m.ply && -s $tmp/p.ply ]] && cmp -s <(body "$tmp/m.ply") <(body "$tmp/p.ply"); then
+  if eval "Filtermesh \"\$2\" $3 -toply" >"$tmp/m.ply" 2>/dev/null &&
+    eval "Filterply \"\$2\" $4" >"$tmp/p.ply" 2>/dev/null && [[ -s $tmp/m.ply && -s $tmp/p.ply ]] &&
+    cmp -s <(body "$tmp/m.ply") <(body "$tmp/p.ply"); then
     echo "same: $1"
   else
     echo "DIFFERENT: $1"
@@ -106,11 +108,11 @@ compare() {
 }
 
 # Usage: compare_lines name pattern input "Filtermesh_args" "Filterply_args"
-# Compare the last diagnostic line of each program that matches the pattern.
+# Compare the last diagnostic line of each program that matches the pattern.  A program that fails gets an empty line.
 compare_lines() {
   local m p
-  m=$(eval "Filtermesh \"\$3\" $4 -nooutput" 2>&1 | grep -E "$2" | tail -n 1)
-  p=$(eval "Filterply \"\$3\" $5 -nooutput" 2>&1 | grep -E "$2" | tail -n 1)
+  m=$(eval "Filtermesh \"\$3\" $4 -nooutput" 2>&1 | grep -E "$2" | tail -n 1) || m=''
+  p=$(eval "Filterply \"\$3\" $5 -nooutput" 2>&1 | grep -E "$2" | tail -n 1) || p=''
   if [[ -n $m && $m == "$p" ]]; then echo "same: $1"; else echo "DIFFERENT: $1 ('$m' vs. '$p')"; fi
 }
 
@@ -119,8 +121,8 @@ compare_lines() {
 # -fixvertices) or adds (-gmerge) "sharp" edge attributes.
 compare_genus() {
   local m p
-  m=$(eval "Filtermesh \"\$2\" $3 -nooutput" 2>&1 | grep Genus | tail -n 1 | sed 's/  sharpe=.*//')
-  p=$(eval "Filterply \"\$2\" $4 -nooutput" 2>&1 | grep Genus | tail -n 1 | sed 's/  sharpe=.*//')
+  m=$(eval "Filtermesh \"\$2\" $3 -nooutput" 2>&1 | grep Genus | tail -n 1 | sed 's/  sharpe=.*//') || m=''
+  p=$(eval "Filterply \"\$2\" $4 -nooutput" 2>&1 | grep Genus | tail -n 1 | sed 's/  sharpe=.*//') || p=''
   if [[ -n $m && $m == "$p" ]]; then echo "same: $1"; else echo "DIFFERENT: $1 ('$m' vs. '$p')"; fi
 }
 

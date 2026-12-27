@@ -1,5 +1,7 @@
 #!/bin/bash
 
+set -e -o pipefail
+
 # Run Timer_test with its stdout and stderr captured separately, and mask the host information and all the
 # timing values (starting at the first number with a decimal point on each line).
 perlcmd=(perl -pe 'BEGIN { binmode(STDOUT); }
@@ -11,7 +13,8 @@ perlcmd=(perl -pe 'BEGIN { binmode(STDOUT); }
 cout=Timer_test.cout
 cerr=Timer_test.cerr
 
-Timer_test >$cout 2>$cerr
+status=0
+Timer_test >$cout 2>$cerr || status=$?  # Report a failure only after showing the output.
 
 echo '** cerr:'
 cat $cerr | "${perlcmd[@]}"
@@ -19,3 +22,4 @@ echo '** cout:'
 cat $cout | "${perlcmd[@]}"
 
 rm -f $cout $cerr
+exit $status

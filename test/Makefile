@@ -10,3 +10,6 @@ resampler_parity:
 phony_targets = resampler_parity
 
 include $(MeshRoot)/make/Makefile_progs
+
+# A test also reruns after a change of its script.  (The recipe, from the pattern rule %.ou, still runs hcheck on %.)
+$(patsubst %.script,%.ou,$(wildcard *_test.script)): %.ou: %.script

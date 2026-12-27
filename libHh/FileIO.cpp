@@ -346,11 +346,13 @@ RFile::RFile(string filename) {
     _file = _wfopen(cache_filename, L"rb");
 #else
     // Stream the content; a failure of wget (exit status 4 for a network failure) is detected when closing.
+    // By default, wget does not retry after an HTTP error; those listed here are often transient.
     _file_ispipe = true;
     _check_command = true;
-    _file = my_popen(V<string>("wget", "--quiet", "--tries=3", "--waitretry=1", "--retry-connrefused",
-                               "--retry-on-host-error", "--output-document=-", _url),
-                     mode);
+    _file = my_popen(
+        V<string>("wget", "--quiet", "--tries=3", "--waitretry=5", "--retry-connrefused", "--retry-on-host-error",
+                  "--retry-on-http-error=429,500,502,503,504", "--output-document=-", _url),
+        mode);
 #endif
   } else if (filename.ends_with('|')) {
     _file_ispipe = true;

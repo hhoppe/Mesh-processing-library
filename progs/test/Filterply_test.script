@@ -153,6 +153,12 @@ else
 fi
 compare_lines s_checkcorners Key= "$s" "-checkcorners uv" "-checkcorners uv"
 
+if cmp -s <(Filterply "$s" -header) <(sed -n '/^end_header/q; p' "$s"); then
+  echo "same: s_header"
+else
+  echo "DIFFERENT: s_header"
+fi
+
 # The small mesh with two more faces: one that repeats the directed edges of face 8 (so Filtermesh skips it when
 # reading, and Filterply only once it needs the adjacency), and its reverse (which is legal but not nice).
 s2=$tmp/s2.ply

@@ -699,6 +699,8 @@ Audio is not currently supported.
 Applies some operations of `Filtermesh` (e.g., `-removekey`, `-rmcomp`, `-genus`) directly to a PLY or OBJ file, much
 faster and with much less memory on large meshes, with the same output as `Filtermesh ... -toply`, e.g.
 `Filterply mesh.ply -removekey normal >geometry.ply` (see [PLY files](../libHh/PLY.md#filterply)).
+`Filterply mesh.ply.gz -header` writes just the text header, without its last line `end_header` and without reading the
+rest of the file; similarly, `FilterPM mesh.pm -header` writes the text header of a progressive mesh.
 
 
 ## File formats

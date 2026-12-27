@@ -42,3 +42,11 @@ Encoded PMesh: 421487 bits (82.7 bits/vertex)
 # Sfpcand:            (5074   )     16.6667:10182        av=58.475488      sd=196.55207
 # Sdflclw:            (5074   )        -128:3944         av=24.692944      sd=99.391178
 # Sadflclw:           (5074   )           0:3944         av=25.003547      sd=99.31348
+++
+PM
+version=2
+nvsplits=5074 nvertices=5094 nwedges=7858 nfaces=10184
+bbox -4.171 -2.99999 -4.09353  3.829 5.00001 4.26548
+has_rgb=0
+has_uv=0
+has_resid=1

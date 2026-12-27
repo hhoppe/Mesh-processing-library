@@ -1081,11 +1081,14 @@ void do_tobinary() { my_setenv("PLY_BINARY", "1"); }
   return false;
 }
 
+[[noreturn]] void do_header() { assertnever("The option -header must be the only one"); }  // (See main().)
+
 }  // namespace
 
 int main(int argc, const char** argv) {
   // The PLY output must not be preceded by diagnostics.
-  if (!has_option(argc, argv, {"-nooutput", "-tomesh", "-stat", "-bbox"})) keep_diagnostics_out_of_stdout();
+  if (!has_option(argc, argv, {"-nooutput", "-tomesh", "-stat", "-bbox", "-header", "-?", "--help", "--version"}))
+    keep_diagnostics_out_of_stdout();
   ParseArgs args(argc, argv);
   HH_ARGSC("A PLY or OBJ mesh is read from stdin or first arg.  Subsequent options are:");
   HH_ARGSD(toascii, ": write ASCII PLY (as PLY_BINARY=0)");
@@ -1105,6 +1108,7 @@ int main(int argc, const char** argv) {
   HH_ARGSC("", ":");
   HH_ARGSD(bbox, ": print bounding box (and do not write the mesh)");
   HH_ARGSD(genus, ": print mesh genus");
+  HH_ARGSD(header, ": write only the PLY header (no other option)");
   HH_ARGSD(info, ": print statistics about mesh and its attributes");
   HH_ARGSD(stat, ": equivalent to '-info -noo'");
   HH_ARGSD(nice, ": assert mesh is nice");
@@ -1128,6 +1132,12 @@ int main(int argc, const char** argv) {
     if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
     const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
     RFile fi(filename);
+    if (args.num() == 1 && args.peek_string() == "-header") {
+      // Do not read the mesh.
+      const Array<string> header_lines = read_ply_header(fi());  // It dies on an OBJ file.
+      for (const string& line : header_lines.head(header_lines.num() - 1)) std::cout << line << "\n";
+      return 0;
+    }
     const bool is_ply = fi().peek() == 'p';
     if (is_ply) {
       const Array<string> header_lines = read_ply_header(fi());

@@ -12,3 +12,8 @@ FilterPM $mesh | FilterPM -info -nf 4000 -minfo -finest -minfo -coarsest -minfo 
 echo '++'
 
 FilterPM $mesh -reorder_vspl -compression -noo 2>&1 | cat
+
+echo '++'
+
+# The text header, without its comments.
+FilterPM $mesh -header | grep -v '^#'

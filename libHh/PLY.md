@@ -84,8 +84,9 @@ Other member functions remove faces, edges, and vertices, and modify the wedges.
 converting the attributes to and from strings, which makes it much faster and leaner on large meshes, e.g.
 `Filterply mesh.ply -removekey normal -removekey rgb >geometry.ply`.
 Its operations include `-removekey`, `-renamekey`, `-copykey`, `-assignkey`, `-removeinfo`, `-rmfaces`, `-renumber`,
-`-bbox`, `-genus`, `-info`, `-stat`, `-nice`, `-transf`, `-normaltransf`, `-uvtopos`, `-flip`, `-triangulate`,
-`-splitcorners`, `-merge`, `-fixvertices`, `-fixfaces`, `-rmcomp`, `-rmcompn`, and `-gmerge` (see `Filterply --help`).
+`-bbox`, `-genus`, `-header`, `-info`, `-stat`, `-nice`, `-transf`, `-normaltransf`, `-uvtopos`, `-flip`,
+`-triangulate`, `-splitcorners`, `-merge`, `-fixvertices`, `-fixfaces`, `-rmcomp`, `-rmcompn`, and `-gmerge` (see
+`Filterply --help`).
 On a 6.4-million-face mesh (an AMD Ryzen 9 5900X under WSL, with a clang release build), removing 8 attributes took
 0.50 s instead of 9.6 s with `Filtermesh -toply`, and a sequence of face removals and topological checks took 2.2 s
 instead of 14.4 s.

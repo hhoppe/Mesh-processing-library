@@ -15,6 +15,7 @@ same: s_flip_genus
 same: s_bbox
 same: s_bbox_writes_no_mesh
 same: s_checkcorners
+same: s_header
 same: s2_genus
 same: s2_fixfaces
 same: s2_genus_line

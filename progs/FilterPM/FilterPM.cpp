@@ -1453,6 +1453,22 @@ void do_polystream() {
   nooutput = true;
 }
 
+// Write the text header of a progressive mesh, unchanged and excluding its last line "PM base mesh:".
+void write_header(std::istream& is) {
+  bool found_magic = false;
+  for (string line;;) {
+    if (!my_getline(is, line, false)) assertnever("The header of the progressive mesh is incomplete");
+    if (line == "PM base mesh:") break;
+    if (!found_magic && line != "" && line[0] != '#') {
+      if (line != "PM") assertnever("The input is not a progressive mesh");
+      found_magic = true;
+    }
+    std::cout << line << "\n";
+  }
+}
+
+[[noreturn]] void do_header() { assertnever("The option -header must be the only one"); }  // (See main().)
+
 }  // namespace
 
 int main(int argc, const char** argv) {
@@ -1496,6 +1512,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(lreorder_vspl, "fvspl lvspl : reorder within vsplit range");
   HH_ARGSD(exp_reorder, "fac : several reorders; verts *= fac");
   HH_ARGSC(HH_ARGS_INDENT "Analyze PM:");
+  HH_ARGSD(header, ": write only the text header (no other option)");
   HH_ARGSD(stat, ": output some stats on file");
   HH_ARGSP(verb, "level : verbosity level");
   HH_ARGSF(gzip, ": in compression, include gzip analysis");
@@ -1519,6 +1536,11 @@ int main(int argc, const char** argv) {
   const string filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
   gfilename = filename;
   RFile fi(filename);  // Opened out here because &fi is captured below.
+  if (args.num() == 1 && args.peek_string() == "-header") {
+    // Do not read the mesh.
+    write_header(fi());
+    return 0;
+  }
   {
     HH_TIMER("FilterPM");
     for (string line; fi().peek() == '#';) {

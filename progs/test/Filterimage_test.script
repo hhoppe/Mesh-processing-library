@@ -46,7 +46,7 @@ echo Extracting contours.
   perl -pe 'BEGIN { binmode(STDOUT); } s/ (\S+)/sprintf(" %g", $1)/ge if /^v /' |
   perl -0777 -pe 'BEGIN { binmode(STDOUT); }' |
   Filtera3d -joinlines | Filtera3d -stat) 2>&1 |
-  perl -ne 'BEGIN { binmode(STDOUT); } s/ in line \d+ of file .*/ in line ... of file .../;
+  perl -ne 'BEGIN { binmode(STDOUT); }
     print unless /edgel:/ || /SContneval/'
 
 echo Homogenizing image.

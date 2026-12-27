@@ -16,7 +16,8 @@
 # preferred over the Cygwin one, which was not robust to "make -j".
 PATH=".:/perl/bin:/c/perl/bin:/cygdrive/c/perl/bin:$PATH"
 
-# Mask dates, paths, and ".exe" so that the output is comparable across runs and configurations.
+# Mask dates, paths, ".exe", and the source line numbers of warnings, so that the output is comparable across runs and
+# configurations, and does not change with unrelated edits of the source files.
 filter_output() {
   perl -ne '
     BEGIN { binmode(STDOUT); }
@@ -26,9 +27,22 @@ filter_output() {
     s@ c:/hh/@ C:/hh/@g;  # For windows release (hmake).
     s@\.exe@@g;
     next if m@Running debug version@;
-    if (m@ in line \d+ of file @) { s@ of file .*$@ of file ...@; }
-    s@^(Now in) .* (at line .*)$@$1 ... $2@;
+    s@ in line \d+ of file .*$@ in line N of file ...@;
+    s@^(Now in) .* at line \d+$@$1 ... at line N@;
     print;
+  '
+}
+
+# Report the source locations masked by filter_output(), each once, to append them to the differences of a failed test.
+show_masked_locations() {
+  perl -ne '
+    BEGIN { binmode(STDOUT); }
+    s@\r?\n@@;
+    if (m@^(?:assertion warning|Fatal assertion error): (.*) in line (\d+) of file (.*)$@) {
+      print "$3:$2:1: note: $1\n" if !$seen{$_}++;
+    } elsif (m@^Now in (.*) at line (\d+)$@) {  # From SHOWL.
+      print "$1:$2:1: note: SHOWL\n" if !$seen{$_}++;
+    }
   '
 }
 
@@ -81,7 +95,7 @@ for arg in "$@"; do
     rm -f "$diff"
   else
     echo "$abs.cpp:1:1: error: test output was different:"
-    diff "$ref" "$new" | tee "$diff"
+    { diff "$ref" "$new"; show_masked_locations <"$tmp"; } | tee "$diff"
     status=1
   fi
 done

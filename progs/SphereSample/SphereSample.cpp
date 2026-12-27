@@ -1018,7 +1018,9 @@ void verify_good_sphparam(const GMesh& mesh) {
     const float sarea = signed_spherical_triangle_area(sphs[0], sphs[1], sphs[2]);
     HH_SSTAT(Ssarea, sarea);
     if (0 && sarea < 0.f) SHOW(sarea, sphs);
-    assertw(sarea >= 0.f);                    // Else it is flipped.
+    // Ignore a sliver that is inverted due to the rounding of its float coordinates, i.e., whose height is below 2e-7.
+    const float max_edge = sqrt(max({dist2(sphs[0], sphs[1]), dist2(sphs[1], sphs[2]), dist2(sphs[2], sphs[0])}));
+    assertw(sarea >= -1e-7f * max_edge);      // Else it is flipped.
     if (verbose >= 2) assertw(sarea != 0.f);  // Else it is degenerate.
     if (0 && !(sarea > 0.f)) SHOW(sarea, sphs);
   }

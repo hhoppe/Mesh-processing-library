@@ -199,7 +199,13 @@ compare t_genus "$t" "-genus" "-genus"
 compare t_merge "$t" "-merge $s" "-merge $s"
 compare t_merge_other "$s" "-merge $t" "-merge $t"
 
-Filtermesh ../../demos/data/cessna.orig.m -toply >"$tmp/c.ply" 2>/dev/null
+# A larger mesh: the part of the cessna with z > 8, to limit the time of the debug configurations.  It has 1916 faces
+# with several colors, vertex and corner normals, 6 components (of 8 to 1335 faces), and boundaries.
+perl -ne 'BEGIN { binmode(STDOUT); }
+  if (/^Vertex (\d+)  \S+ \S+ (\S+)/) { next if $2 <= 8; $v{$1} = 1; }
+  if (/^Face (\d+)  (\d+) (\d+) (\d+)/) { next unless $v{$2} && $v{$3} && $v{$4}; $f{$1} = 1; }
+  if (/^Corner \d+ (\d+)/) { next unless $f{$1}; }
+  print;' ../../demos/data/cessna.orig.m | Filtermesh -toply >"$tmp/c.ply" 2>/dev/null
 c=$tmp/c.ply
 compare c_noop "$c" "" ""
 compare c_removekey "$c" "-removekey normal" "-removekey normal"
@@ -218,7 +224,8 @@ compare c_octa_tmp2 "$c" \
    -removekey wid -removekey normal -removekey rgb -cornermerge -removekey sharp" \
   "-rmfaces hole -rmfaces filled -rmcomp 0 -fixvertices -fixfaces -genus -removekey matid \
    -removekey wid -removekey normal -removekey rgb -removekey sharp"
-Filterply "$c" -splitcorners >"$tmp/split.ply" 2>/dev/null
+# (The mesh is made tiny because the tolerance of -gmerge must be relative to the size of the mesh.)
+Filterply "$c" -splitcorners -transf 'F 0 1e-6 0 0 0 1e-6 0 0 0 1e-6 0 0 0 0' >"$tmp/split.ply" 2>/dev/null
 compare_genus c_gmerge_genus "$tmp/split.ply" "-gmerge -genus" "-gmerge -genus"
 if cmp -s <(Filtermesh "$c" 2>/dev/null | grep -v '^#') <(Filterply "$c" -tomesh 2>/dev/null | grep -v '^#'); then
   echo "same: c_tomesh"

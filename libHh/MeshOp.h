@@ -65,12 +65,13 @@ struct FairTriangulateResult {
 //     vertices, the mean length of their mesh edges, which increases inward at the rate options.size_growth, so that
 //     the interior of a large hole gets few, large triangles; or, if that is 0, interpolated inward as in the paper),
 //     alternated with edge swaps toward a Delaunay triangulation;
-// (3) a fairing of the new vertices, with the loop vertices and their outer neighbors fixed: the scale-dependent
-//     thin-plate (bi-Laplacian) energy, i.e., a spring from each vertex to the weighted mean of its neighbors.  The
-//     springs of the loop vertices, scaled by options.rim_weight, make the patch continue the slope of the surrounding
-//     surface.  If options.rim_weight is 0, or if a loop vertex lies on the mesh boundary, these springs are omitted.
-//     Then (and only then) the result is that of the membrane (Laplacian) energy, i.e., of springs along the edges,
-//     since each new vertex can settle exactly at the weighted mean of its neighbors.
+// (3) a fairing of the new vertices, with the loop vertices and their outer neighbors fixed: the thin-plate
+//     (bi-Laplacian) energy, i.e., a spring from each vertex to the weighted mean of its neighbors (with cotangent
+//     weights, and a stiffness that accounts for the varying density of the vertices).  The springs of the loop
+//     vertices, scaled by options.rim_weight, make the patch continue the slope of the surrounding surface.  If
+//     options.rim_weight is 0, or if a loop vertex lies on the mesh boundary, these springs are omitted.  Then (and
+//     only then) the result is that of the membrane (Laplacian) energy, i.e., of springs along the edges, since each
+//     new vertex can settle exactly at the weighted mean of its neighbors.
 // The new faces get the string of f, and their corners at the loop vertices the strings of the corners of f; the new
 // vertices get normals (from the final geometry) if the loop vertices have normals.
 // Fails (leaving f unchanged) if every triangulation would create an edge already present in the mesh.

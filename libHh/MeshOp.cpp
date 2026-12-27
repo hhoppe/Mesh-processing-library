@@ -416,56 +416,65 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     relax_edges();
   }
 
-  // (3) Fair the new vertices: the scale-dependent umbrella operator U(v) = sum_u w_vu (p_u - p_v) / sum_u w_vu with
-  // w_vu = 1 / |p_u - p_v|, and the equations U(v) = 0 (membrane) or U(U(v)) = 0 (thin plate) at the new vertices.
+  // (3) Fair the new vertices, by minimizing sum_v w_v |L(v)|^2 / A_v, where L(v) is the cotangent Laplacian
+  // sum_u (cot a_vu + cot b_vu) / 2 * (p_u - p_v), and A_v is a third of the area of the faces around v.  (Without the
+  // division by the area, the fill is biased wherever the vertex density varies, as it does in a graded patch.)
+  // The sum is over the new vertices, with w_v = 1, and the loop vertices, with w_v = options.rim_weight.  Without the
+  // loop vertices, the minimum has all L(v) = 0, so it is that of the membrane energy.  Each v is one row of a linear
+  // least-squares system.  The cotangents and areas are computed only once, from the unfaired triangles, and are not
+  // updated as the vertices move.  So the energy is quadratic, and its minimum is given by a single linear system.
   if (options.fair && added_vertices.num()) {
     const bool closed_rings = ranges::none_of(va, [&](Vertex v) { return mesh.is_boundary(v); });
-    // Without terms at the loop vertices, U(U(v)) = 0 implies U(v) = 0, which is better conditioned.
-    const bool thin_plate = options.rim_weight > 0.f && closed_rings;
-    Map<Vertex, int> index;
-    for_int(i, added_vertices.num()) index.enter(added_vertices[i], i);
-    const auto umbrella = [&](Vertex v) {  // The coefficients of U(v) on the vertices.
-      Map<Vertex, float> coefs;
-      float sum_w = 0.f;
-      for (Vertex u : mesh.vertices(v)) sum_w += 1.f / max(mesh.length(mesh.edge(v, u)), 1e-20f);
-      for (Vertex u : mesh.vertices(v)) {
-        coefs[u] += 1.f / max(mesh.length(mesh.edge(v, u)), 1e-20f) / sum_w;
-      }
-      coefs[v] -= 1.f;
-      return coefs;
-    };
     const int nn = added_vertices.num();
-    unique_ptr<Lls> lls = Lls::make(nn, nn, 3, min(1.f, 40.f / float(nn)));
+    Map<Vertex, int> index;
+    for_int(i, nn) index.enter(added_vertices[i], i);
+    Array<Vertex> row_vertices(added_vertices);
+    if (options.rim_weight > 0.f && closed_rings) row_vertices.push_array(va);
     // Solve in a local frame, because the tolerance of SparseLls assumes coordinates of magnitude 1.  (The equations
     // are invariant to translation, since the coefficients of each row sum to zero.)
     const Point origin = mean(pa);
     const float scale = max(transformed(pa, [&](const Point& p) { return dist(p, origin); })) + 1e-30f;
-    for_int(r, nn) {
-      const Vertex v = added_vertices[r];
-      Map<Vertex, float> row;
-      if (thin_plate) {
-        const Map<Vertex, float> uv = umbrella(v);
-        for (const auto& [u, w] : uv) {
-          const float weight = index.contains(u) ? w : w * options.rim_weight;
-          for (const auto& [x, c] : umbrella(u)) row[x] += weight * c;
-        }
-      } else {
-        row = umbrella(v);
+    struct Entry {
+      int r, c;
+      float val;
+    };
+    Array<Entry> entries;
+    Array<Vector> rhs(row_vertices.num(), Vector(0.f, 0.f, 0.f));
+    Array<float> col_scale(nn, 0.f);  // The norm of each column; dividing by it speeds up the convergence.
+    for_int(r, row_vertices.num()) {
+      const Vertex v = row_vertices[r];
+      Map<Vertex, float> coefs;
+      float area = 0.f;
+      for (Corner c : mesh.corners(v)) {  // (In a non-triangle face, use the triangle of the corner's two neighbors.)
+        const Vertex v1 = mesh.corner_vertex(mesh.ccw_face_corner(c)),
+                     v2 = mesh.corner_vertex(mesh.clw_face_corner(c));
+        const Vector e1 = mesh.point(v1) - mesh.point(v), e2 = mesh.point(v2) - mesh.point(v), e12 = e2 - e1;
+        // Bound the cotangents of a nearly degenerate triangle.
+        const float area2 = max(mag(cross(e1, e2)), 1e-3f * max({mag2(e1), mag2(e2), mag2(e12)}) + 1e-30f);
+        const float cot1 = -dot(e1, e12) / area2, cot2 = dot(e2, e12) / area2;  // At v1 and v2.
+        coefs[v2] += .5f * cot1;
+        coefs[v1] += .5f * cot2;
+        coefs[v] -= .5f * (cot1 + cot2);
+        area += area2 / 6.f;
       }
-      Vector rhs(0.f, 0.f, 0.f);
-      for (const auto& [x, c] : row) {
-        if (const int* pi = index.find_ptr(x)) {
-          lls->enter_a_rc(r, *pi, c);
+      const float weight = scale * sqrt((r < nn ? 1.f : options.rim_weight) / area);
+      for (const auto& [u, coef] : coefs) {
+        const float val = weight * coef;
+        if (const int* pc = index.find_ptr(u)) {
+          entries.push({r, *pc, val});
+          col_scale[*pc] += square(val);
         } else {
-          rhs -= c * ((mesh.point(x) - origin) / scale);
+          rhs[r] -= val * ((mesh.point(u) - origin) / scale);
         }
       }
-      lls->enter_b_r(r, rhs);
-      lls->enter_xest_r(r, (mesh.point(v) - origin) / scale);
     }
-    if (assertw(lls->solve())) {
-      for_int(i, nn) { mesh.set_point(added_vertices[i], origin + scale * lls->get_x_r<3>(i)); }
-    }
+    for (float& e : col_scale) e = sqrt(e);
+    unique_ptr<Lls> lls = Lls::make(row_vertices.num(), nn, 3, min(1.f, 10.f / float(nn)));
+    for (const auto& [r, c, val] : entries) lls->enter_a_rc(r, c, val / col_scale[c]);
+    for_int(r, row_vertices.num()) lls->enter_b_r(r, rhs[r]);
+    for_int(i, nn) lls->enter_xest_r(i, (mesh.point(added_vertices[i]) - origin) / scale * col_scale[i]);
+    if (assertw(lls->solve()))
+      for_int(i, nn) mesh.set_point(added_vertices[i], origin + scale / col_scale[i] * lls->get_x_r<3>(i));
   }
   if (added_vertices.num()) {
     // The new vertices get normals from the faired geometry (the sum of the normals of their faces), if the loop

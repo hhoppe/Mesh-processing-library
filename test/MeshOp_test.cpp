@@ -243,7 +243,7 @@ void test_fair_triangulate() {
 
 // Close the end of a cylindrical tube: the cap is flat, or for the default rim_weight, bulges out of the tube.
 void test_fair_triangulate_rim_weight() {
-  for (const float rim_weight : {0.f, .2f, 1.f}) {
+  for (const float rim_weight : {0.f, .1f, 1.f}) {
     GMesh mesh;
     const int n = 24, num_rings = 4;
     Matrix<Vertex> verts(num_rings, n);

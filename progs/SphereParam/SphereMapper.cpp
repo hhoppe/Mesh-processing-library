@@ -108,6 +108,7 @@ class SphereMapper::Implementation {
     _sphmap.init(_pmi.rstream()._info._full_nvertices);
     for_int(v, base_sphmap.num()) _sphmap[v] = normalized(convert<Precision>(base_sphmap[v]));
     for_int(f, _pmi._faces.num()) assertx(!face_flipped(f));
+    set_domain_area();
     initialize_visualizer();
     if (_options.flatten_to_x0)
       for (auto& vertex : _pmi._vertices) vertex.attrib.point[0] = 0.f;
@@ -124,9 +125,9 @@ class SphereMapper::Implementation {
     const float stretch = stat_tri_stretch.sum();
 
     const float area = float(_surface_area);
-    const float rms_stretch = sqrt(stretch / (_options.optimize_inverse ? 2 * TAU : area));
+    const float rms_stretch = sqrt(stretch / (_options.optimize_inverse ? float(_domain_area) : area));
     // The l2 stretch efficiency is: surface area / domain area / rms_stretch^2.
-    const float l2_efficiency = (_options.optimize_inverse ? 2 * TAU : area) / stretch;
+    const float l2_efficiency = (_options.optimize_inverse ? float(_domain_area) : area) / stretch;
     const int num_faces = _pmi._faces.num();
     showdf("faces=%-7d area=%-11g  rms_stretch=%-7g  l2_efficiency=%.6f\n",  //
            num_faces, area, rms_stretch, l2_efficiency);
@@ -200,7 +201,8 @@ class SphereMapper::Implementation {
   Array<SphPoint> _sphmap;
   Array<Point> _sphmap_float;  // The result of compute().
   double _surface_area{0.};
-  // The scaling factors of the stretch terms, which depend on the surface area.
+  double _domain_area{2 * D_TAU};  // Area of the sphere covered by the map; see set_domain_area().
+  // The scaling factors of the stretch terms, which depend on the surface and domain areas.
   struct StretchScaling {
     Precision s1, s2, s3, s4;  // Stretch and anti-cruft terms, for naive_stretch() and naive_inverse_stretch().
   };
@@ -655,7 +657,7 @@ class SphereMapper::Implementation {
         surface_area += face.surface_area;
         domain_area += abs(face.domain_area);
       }
-      const double efficiency = square(surface_area) / _surface_area * (2 * D_TAU) / domain_area / stretch;
+      const double efficiency = square(surface_area) / _surface_area * _domain_area / domain_area / stretch;
       showdf("Without the %d %s: l2_efficiency=%.6f\n", num_excluded, description.c_str(), efficiency);
     };
     if (ranges::any_of(faces, [](const auto& face) { return face.is_hole; }))
@@ -686,7 +688,7 @@ class SphereMapper::Implementation {
     Array<float> ar_change(nv);
     Array<float> ar_new_change(nv);
     // The objective function of a perfect map is normalized to equal this total area.
-    const float total_objective = _options.optimize_inverse ? 2 * TAU : float(_surface_area);
+    const float total_objective = float(_options.optimize_inverse ? _domain_area : _surface_area);
     // The tolerance is relative to the average over the vertices.  It is tightened (up to 100 times) for a coarse
     // mesh, because any stretch that remains there affects all the vertices introduced later, and because it is fast.
     const int coarse_nv = min(_pmi.rstream()._info._full_nvertices, 100'000);
@@ -803,14 +805,21 @@ class SphereMapper::Implementation {
     return signed_spherical_triangle_area(_sphmap[v0], _sphmap[v1], _sphmap[v2]);
   }
 
+  // A closed mesh covers the whole sphere, but a mesh with a boundary covers less of it.
+  void set_domain_area() {
+    if (!contains(_pmi._opp, AWMesh::k_undefined)) return;  // Keep the exact area of the sphere.
+    _domain_area = 0.;
+    for_int(f, _pmi._faces.num()) _domain_area += abs(signed_face_domain_area(f));
+  }
+
   [[nodiscard]] StretchScaling stretch_scaling() const {
-    // Surface area is introduced here to induce a scale-invariant weighting of the conformal_weight term.
+    // The areas are introduced here to induce a scale-invariant weighting of the conformal_weight term.
     // In both naive_stretch() and naive_inverse_stretch(), that term is conformal_weight times the stretch term for
     // a uniform scaling.
-    return {possible_cast<Precision>(.5 / _surface_area * (2 * D_TAU) * .5),
-            possible_cast<Precision>(_options.conformal_weight * pow(1.f / (2 * D_TAU) * _surface_area, 3.) * .5),
-            possible_cast<Precision>(.5 / (2 * D_TAU) * _surface_area),
-            possible_cast<Precision>(_options.conformal_weight * pow((2 * D_TAU) / _surface_area, 3.))};
+    return {possible_cast<Precision>(.5 / _surface_area * _domain_area * .5),
+            possible_cast<Precision>(_options.conformal_weight * pow(1.f / _domain_area * _surface_area, 3.) * .5),
+            possible_cast<Precision>(.5 / _domain_area * _surface_area),
+            possible_cast<Precision>(_options.conformal_weight * pow(_domain_area / _surface_area, 3.))};
   }
 
   void set_stretch_scaling() { _scaling = stretch_scaling(); }
@@ -845,7 +854,7 @@ class SphereMapper::Implementation {
     //  gamma2 = ( (a + c) \pm sqrt(square(a - c) + 4 * b * b) ) / (2 * det), with det = a * c - b * b.
     //  L2 stretch^2 = mean(gamma2) = (a + c ) / (2 * det).
 
-    Precision stretch = (a + c) * scaling.s1;  // * .5f / _surface_area * (2 * D_TAU).
+    Precision stretch = (a + c) * scaling.s1;  // * .5f / _surface_area * _domain_area.
     if constexpr (use_anti_cruft) {
       // Anti-cruft : power 6 of the inverse L^infinity stretch.
       // Formula for \Gamma^2 on M^-1, as described in SIGGRAPH 2003 paper:
@@ -877,7 +886,7 @@ class SphereMapper::Implementation {
     const Precision c = mag2(dfdt);
     // const Precision b = dot(dfds, dfdt);
 
-    Precision stretch = (a + c) * scaling.s3;  // * .5f / (2 * D_TAU) * _surface_area.
+    Precision stretch = (a + c) * scaling.s3;  // * .5f / _domain_area * _surface_area.
     // Anti-cruft, as in naive_stretch(): power 6 of the inverse L^infinity stretch.  Without it, the energy of a
     // spherical triangle vanishes as the triangle collapses, so a collapse lowers the objective.  On the tetra domain,
     // coarse-level triangles then collapsed to area ratios of 1e-7, with their vertices pinned at kernel boundaries.

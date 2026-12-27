@@ -17,28 +17,6 @@ namespace hh {
 
 namespace {
 
-// Returns the spherical area of an ordered triangle, in the range [0, 2 * TAU].
-template <typename T> T spherical_triangle_area(const Vec3<T>& pd0, const Vec3<T>& pd1, const Vec3<T>& pd2) {
-  static_assert(std::is_floating_point_v<T>);
-  using TT = double;
-  // Calculate the angular lengths of the triangle sides using the norms of the cross products of the vertices.
-  const Vec3<T> cross_a = cross(pd1, pd2);
-  const Vec3<T> cross_b = cross(pd2, pd0);
-  const Vec3<T> cross_c = cross(pd0, pd1);
-  const bool larger_than_hemisphere = dot(cross_a, pd0) < 0.f;  // (Only relevant for tetra base mesh.)
-  const TT a = mag<TT>(cross_a);
-  const TT b = mag<TT>(cross_b);
-  const TT c = mag<TT>(cross_c);
-  // Compute the semi-perimeter.
-  const TT s = (a + b + c) / 2;
-  // Use L'Huilier's Theorem to find the spherical excess e (== area) of the unoriented spherical triangle.
-  const T tan_half_omega = sqrt(
-      max(std::tan(T(s / 2)) * std::tan(T((s - a) / 2)) * std::tan(T((s - b) / 2)) * std::tan(T((s - c) / 2)), T(0)));
-  T e = 4 * std::atan(tan_half_omega);
-  if (larger_than_hemisphere) e = T(2 * D_TAU) - e;
-  return e;
-}
-
 inline bool vertex_is_on_sharp_edge(const AWMesh& awmesh, int v, int someface, int& vsh1, int& vsh2) {
   int w_last = -1;
   for (const auto [_, ff] : awmesh.ccw_vertices(v, someface)) w_last = awmesh.get_wvf(v, ff);
@@ -307,10 +285,8 @@ class SphereMapper::Implementation {
   }
 
   [[nodiscard]] bool face_flipped(int f) const {
-    const Vec3<int> vertices = _pmi.face_vertices(f);
-    const Vec3<SphPoint> triangle = transformed(vertices, [&](int v) { return _sphmap[v]; });
-    const SphPoint center = mean(triangle);
-    return dot(center, cross(triangle[1] - triangle[0], triangle[2] - triangle[0])) < -1e-5f;
+    const auto [v0, v1, v2] = _pmi.face_vertices(f);
+    return spherical_triangle_is_flipped(_sphmap[v0], _sphmap[v1], _sphmap[v2], 1e-5f);
   }
 
   [[nodiscard]] bool any_adjacent_face_flipped(int v, int someface) const {
@@ -658,9 +634,7 @@ class SphereMapper::Implementation {
     };
     Array<FaceStretch> faces(_pmi._faces.num());
     parallel_for({.cycles_per_elem = 400}, range(faces.num()), [&](int f) {
-      const auto [d0, d1, d2] = transformed(_pmi.face_vertices(f), [&](int v) { return convert<double>(_sphmap[v]); });
-      const double volume = dot(d0, cross(d1 - d0, d2 - d0));
-      const double domain_area = 2. * std::atan2(volume, 1. + dot(d0, d1) + dot(d1, d2) + dot(d2, d0));
+      const double domain_area = signed_face_domain_area(f);
       const float surface_area = sqrt(area2(_pmi.face_points(f)));
       const float density = surface_area ? float(stretch_for_face(f)) / surface_area : 0.f;
       faces[f] = {density, surface_area, float(domain_area), _matid_is_hole[_pmi._faces[f].attrib.matid]};
@@ -824,6 +798,11 @@ class SphereMapper::Implementation {
     }
   }
 
+  [[nodiscard]] double signed_face_domain_area(int f) const {
+    const auto [v0, v1, v2] = _pmi.face_vertices(f);
+    return signed_spherical_triangle_area(_sphmap[v0], _sphmap[v1], _sphmap[v2]);
+  }
+
   [[nodiscard]] StretchScaling stretch_scaling() const {
     // Surface area is introduced here to induce a scale-invariant weighting of the conformal_weight term.
     // In both naive_stretch() and naive_inverse_stretch(), that term is conformal_weight times the stretch term for
@@ -906,7 +885,9 @@ class SphereMapper::Implementation {
       const Precision inv_gamma2 = 1.f / min(a, c);
       stretch += inv_gamma2 * inv_gamma2 * inv_gamma2 * scaling.s4;
     }
-    const Precision d_area = spherical_triangle_area(pd0, pd1, pd2);
+    const Precision signed_d_area = signed_spherical_triangle_area(pd0, pd1, pd2);
+    // An inverted triangle covers the rest of the sphere; this large area also deters the optimizer from inverting it.
+    const Precision d_area = signed_d_area < 0.f ? signed_d_area + 2 * k_tau : signed_d_area;
     return stretch * d_area;
   }
 

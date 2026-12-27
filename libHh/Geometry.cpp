@@ -3,7 +3,6 @@
 
 #include "libHh/Array.h"
 #include "libHh/Facedistance.h"
-#include "libHh/GeomOp.h"       // solid_angle()
 #include "libHh/Homogeneous.h"  // centroid
 #include "libHh/Matrix.h"
 #include "libHh/MatrixOp.h"
@@ -129,21 +128,6 @@ Point slerp(const Point& p1, const Point& p2, float ba) {
   const Vector v = p2 * std::cos(ang) + vv * std::sin(ang);
   ASSERTXX(is_unit(v));
   return v;
-}
-
-// Spherical triangle area.
-float spherical_triangle_area(const Vec3<Point>& triangle) {
-  for_int(i, 3) ASSERTXX(is_unit(triangle[i]));
-  const float sang = solid_angle(Point(0.f, 0.f, 0.f), triangle);
-  if (sang < 0.f) {
-    assertx(sang >= -1e-6f);
-    return 0.f;
-  }
-  if (sang > TAU * 2 - 1e-3f) {
-    assertx(sang <= TAU * 2 + 1e-3f);
-    return 0.f;
-  }
-  return sang;
 }
 
 bool point_inside(const Point& p, const Vec3<Point>& triangle) {

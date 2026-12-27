@@ -399,7 +399,7 @@ Point spheremap_sym_buss_fillmore(const Point& pa, const Point& pb, const Point&
 
 Point spheremap_area_ratio(const Point& pa, const Point& pb, const Point& pc, const Bary& b) {
   ASSERTX(b.is_convex());
-  const float area = spherical_triangle_area(V(pa, pb, pc));
+  const float area = signed_spherical_triangle_area(pa, pb, pc);
 
   Vector normal_locusE, normal_locusD;
   {
@@ -1015,11 +1015,11 @@ void verify_good_sphparam(const GMesh& mesh) {
   for (Vertex v : mesh.vertices()) assertx(is_unit(v_sph(v)));
   for (Face f : mesh.faces()) {
     const Vec3<Point> sphs = transformed(mesh.triangle_vertices(f), v_sph);
-    const float sarea = spherical_triangle_area(sphs);
+    const float sarea = signed_spherical_triangle_area(sphs[0], sphs[1], sphs[2]);
     HH_SSTAT(Ssarea, sarea);
-    if (0 && !(sarea < TAU)) SHOW(sarea, sphs);
-    assertw(sarea < TAU);                    // Else it is flipped.
-    if (verbose >= 2) assertw(sarea > 0.f);  // Else it is degenerate.
+    if (0 && sarea < 0.f) SHOW(sarea, sphs);
+    assertw(sarea >= 0.f);                    // Else it is flipped.
+    if (verbose >= 2) assertw(sarea != 0.f);  // Else it is degenerate.
     if (0 && !(sarea > 0.f)) SHOW(sarea, sphs);
   }
 }

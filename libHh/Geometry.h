@@ -205,12 +205,16 @@ template <typename T, int n>
 // Spherical linear interpolation.  slerp(p1, p2, 1.f) == p1.
 [[nodiscard]] Point slerp(const Point& p1, const Point& p2, float ba);
 
-// Spherical triangle area.
-[[nodiscard]] float spherical_triangle_area(const Vec3<Point>& triangle);
+// Returns the signed area of a spherical triangle, in the range [-TAU, TAU]; it is negative if the triangle is
+// inverted (i.e., clockwise).  It is computed in double precision and is accurate even for tiny triangles.
+template <typename T>
+[[nodiscard]] T signed_spherical_triangle_area(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2);
 
-// Determine if an oriented spherical triangle spans more than a hemisphere.
-template <typename Precision = double>
-[[nodiscard]] bool spherical_triangle_is_flipped(const Vec3<Point>& triangle, float tolerance = 0.f);
+// Returns true if a spherical triangle is inverted (i.e., clockwise).  The tolerance is on the triple product of the
+// points, which is twice the area for a small triangle.  This is faster than signed_spherical_triangle_area().
+template <typename T>
+[[nodiscard]] bool spherical_triangle_is_flipped(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2,
+                                                 float tolerance = 0.f);
 
 // Returns the signed area of a 2D triangle (positive if counter-clockwise).
 template <typename Precision = double>
@@ -319,12 +323,22 @@ Vec<T, n> bilerp(const Vec<T, n>& a0, const Vec<T, n>& a1, const Vec<T, n>& a2, 
   return interp(interp(a0, a1, 1.f - u), interp(a3, a2, 1.f - u), 1.f - v);
 }
 
-template <typename Precision> bool spherical_triangle_is_flipped(const Vec3<Point>& triangle, float tolerance) {
-  static_assert(std::is_floating_point_v<Precision>);
-  // The signed volume of the tetrahedron formed by the origin and the points p1, p2, and p3 is given by
-  //  (1.f / 6.f) * dot(p1, cross(p2, p3)).
-  const auto triangle2 = transformed(triangle, [](const Point& p) { return convert<Precision>(p); });
-  return dot(triangle2[0], cross(triangle2[1], triangle2[2])) < -tolerance;
+template <typename T> T signed_spherical_triangle_area(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2) {
+  static_assert(std::is_floating_point_v<T>);
+  // See Van Oosterom and Strackee, "The solid angle of a plane triangle", 1983.
+  const Vec3<double> d0 = convert<double>(p0), d1 = convert<double>(p1), d2 = convert<double>(p2);
+  // Subtracting d0 does not change the value of the triple product but avoids cancellation.
+  const double volume = dot(d0, cross(d1 - d0, d2 - d0));
+  return T(2. * std::atan2(volume, 1. + dot(d0, d1) + dot(d1, d2) + dot(d2, d0)));
+}
+
+template <typename T>
+bool spherical_triangle_is_flipped(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2, float tolerance) {
+  static_assert(std::is_floating_point_v<T>);
+  // The signed volume of the tetrahedron formed by the origin and the points p0, p1, and p2 is given by
+  //  (1.f / 6.f) * dot(p0, cross(p1, p2)).  Subtracting p0 from p1 and p2 does not change it but avoids cancellation.
+  const Vec3<double> d0 = convert<double>(p0), d1 = convert<double>(p1), d2 = convert<double>(p2);
+  return dot(d0, cross(d1 - d0, d2 - d0)) < -tolerance;
 }
 
 template <typename Precision> float signed_area(const Vec2<float>& p1, const Vec2<float>& p2, const Vec2<float>& p3) {

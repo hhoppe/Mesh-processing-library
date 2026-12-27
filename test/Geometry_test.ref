@@ -128,8 +128,8 @@ qinterp(b1, b2, b3, b4, Bary(.25f, .25f, .25f)) = [0.25, 0.25, 0.25]
 qinterp(b1, b2, b3, b4, Bary(0.f, 0.f, 0.f)) = [0, 0, 0]
 rad_from_deg(180.)=3.14159 rad_from_deg(90.f)=1.5708 deg_from_rad(TAU / 4)=90
 rounded(angle_between_unit_vectors(Vector(0.f, 0.f, 1.f), normalized(Vector(1.f, 1.f, 1.f)))) = 0.9553
-rounded(spherical_triangle_area(V(px, py, pz)) / (TAU / 4)) = 1
-rounded(spherical_triangle_area(V(px, pz, py)) / (TAU / 4)) = 7
+rounded(signed_spherical_triangle_area(px, py, pz) / (TAU / 4)) = 1
+rounded(signed_spherical_triangle_area(px, pz, py) / (TAU / 4)) = -1
 signed_area(V(0.f, 0.f), V(2.f, 0.f), V(0.f, 3.f)) = 3
 signed_area(V(0.f, 0.f), V(0.f, 3.f), V(2.f, 0.f)) = -3
 signed_area<float>(V(1.f, 1.f), V(2.f, 2.f), V(3.f, 3.f)) = 0

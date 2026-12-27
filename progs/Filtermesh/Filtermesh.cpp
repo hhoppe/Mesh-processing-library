@@ -2603,7 +2603,8 @@ void do_analyzestretch() {
       starea = -starea;
     }
     Sstarea.enter(starea);
-    const float surfarea = is_sphere ? spherical_triangle_area(triangle) : sqrt(area2(triangle));
+    const float surfarea =
+        is_sphere ? abs(signed_spherical_triangle_area(triangle[0], triangle[1], triangle[2])) : sqrt(area2(triangle));
     Ssurfarea.enter(surfarea);
     const float recip_area = .5f / starea;
     dfds = (triangle[0] * (uvs[1][1] - uvs[2][1]) + triangle[1] * (uvs[2][1] - uvs[0][1]) +

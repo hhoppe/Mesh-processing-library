@@ -272,14 +272,20 @@ int main() {
     assertx(near(pmid, normalized(Vector(1.f, 1.f, 0.f))));
     assertx(near(slerp(px, py, 1.f / 3.f), Point(std::cos(TAU / 6), std::sin(TAU / 6), 0.f)));
     assertx(slerp(px, px, .5f) == px);
-    // An octant of the unit sphere has area 4 * pi / 8 == TAU / 4; the reversed triangle covers the other 7 octants.
-    SHOW(rounded(spherical_triangle_area(V(px, py, pz)) / (TAU / 4)));
-    SHOW(rounded(spherical_triangle_area(V(px, pz, py)) / (TAU / 4)));
-    assertx(!spherical_triangle_is_flipped(V(px, py, pz)));
-    assertx(spherical_triangle_is_flipped(V(px, pz, py)));
-    assertx(!spherical_triangle_is_flipped<float>(V(px, py, pz)));
-    assertx(!spherical_triangle_is_flipped(V(px, pz, py), 2.f));  // The determinant is -1.
-    assertx(!spherical_triangle_is_flipped(V(px, py, -px)));      // The determinant is zero.
+    // An octant of the unit sphere has area 4 * pi / 8 == TAU / 4; the reversed triangle has negative area.
+    SHOW(rounded(signed_spherical_triangle_area(px, py, pz) / (TAU / 4)));
+    SHOW(rounded(signed_spherical_triangle_area(px, pz, py) / (TAU / 4)));
+    for (const float size : {1e-1f, 1e-3f, 1e-5f}) {  // A small triangle is nearly planar.
+      const Point p1 = normalized(Point(1.f, size, 0.f)), p2 = normalized(Point(1.f, 0.f, size));
+      const float area = signed_spherical_triangle_area(px, p1, p2);
+      assertx(abs(area / (square(size) / 2.f) - 1.f) < square(size) + 1e-5f);
+      assertx(abs(signed_spherical_triangle_area(px, p2, p1) / area + 1.f) < 1e-5f);
+      assertx(!spherical_triangle_is_flipped(px, p1, p2) && spherical_triangle_is_flipped(px, p2, p1));
+    }
+    assertx(!spherical_triangle_is_flipped(px, py, pz));
+    assertx(spherical_triangle_is_flipped(px, pz, py));
+    assertx(!spherical_triangle_is_flipped(px, pz, py, 2.f));  // The determinant is -1.
+    assertx(!spherical_triangle_is_flipped(px, py, -px));      // The determinant is zero.
   }
   {
     // 2D signed area.

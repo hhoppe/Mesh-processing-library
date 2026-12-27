@@ -122,6 +122,13 @@ int main() {
     const Array<Point> loop{Point(1.f, 0.f, 0.f), Point(1.f, 1.f, 0.f), Point(0.f, 1.f, 0.f),
                             Point(0.f, 1.f, 1.f), Point(0.f, 0.f, 1.f), Point(1.f, 0.f, 1.f)};
     SHOW(rounded(solid_angle(origin, loop) / (TAU / 4)));
+    // A sharp spike, its complement, a loop with duplicate points, and a degenerate loop.
+    const float r = 1e-3f;
+    const Vec4<Point> spike(Point(r, 0.f, 1.f), Point(0.f, r, 1.f), Point(-r, 0.f, 1.f), Point(0.f, -r, 1.f));
+    assertx(abs(solid_angle(origin, spike) / (2.f * r * r) - 1.f) < 1e-4f);
+    assertx(abs(solid_angle(origin, V(spike[3], spike[2], spike[1], spike[0])) - TAU * 2) < 1e-4f);
+    assertx(abs(solid_angle(origin, V(px, px, py, pz, pz)) - TAU / 4) < 1e-6f);
+    assertx(solid_angle(origin, V(px, py, px)) < 1e-12f);
   }
   {
     // Turning angle at p2 along the path (p1, p2, p3).

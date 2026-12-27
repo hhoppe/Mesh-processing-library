@@ -308,8 +308,10 @@ Uv corner_lonlat_uv(const SphMesh& mesh, int k) {
   return Uv(lon, lonlat[1]);
 }
 
-// Returns true if the spherical triangle is properly oriented, seen from outside the sphere.
-bool sph_triangle_is_positive(const Vec3<Point>& sphs) { return dot(sphs[0], cross(sphs[1], sphs[2])) > 0.f; }
+// Returns true if the spherical triangle is properly oriented, seen from outside the sphere, and not degenerate.
+bool sph_triangle_is_positive(const Vec3<Point>& sphs) {
+  return signed_spherical_triangle_area(sphs[0], sphs[1], sphs[2]) > 0.f;
+}
 
 Uv snap_uv(Uv uv) {
   for_int(c, 2) if (abs(uv[c]) < 1e-8f) uv[c] = 0.f;

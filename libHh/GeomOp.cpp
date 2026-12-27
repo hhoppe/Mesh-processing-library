@@ -98,88 +98,26 @@ float signed_dihedral_angle(const Point& p1, const Point& p2, const Point& po1, 
 }
 
 float solid_angle(const Point& p, CArrayView<Point> pa) {
-  // The solid angle is the fraction of area covered on a sphere centered about p.  Range is [0, TAU * 2].
-  // Idea: Gauss-Bonnet theorem: integral of curvature + line integral + exterior angles = TAU.
-  // Integral of curvature on unit sphere is equal to area; line integral along geodesics (great circles) is zero.
-  // Therefore, solid angle = TAU - sum of exterior angles on sphere.
-  //
-  // NOTE: This is imprecise for small triangles, due to TAU - TAU, but changing computation to double fixes that.
-  //
-  // Alternative definition (only valid for ang < TAU / 4):
-  // sin(ang / 2) = sqrt(sin(s) * sin(s - a) * sin(s - b) * sin(s - c)) / (2 * cos(a / 2) * cos(b / 2) * cos(c / 2)),
-  //  where  s = (a + b + c) / 2,   a = arclen(BC) on sphere, b = arclen(CA), and c = arclen(AB).
-  //
-  // Another alternative definition:
-  // tan(ang / 4) = sqrt(tan(s / 2) tan((s - a) / 2) tan((s - b) / 2) tan((s - c) / 2)).
-  //
-  const int np = pa.num();
-  double sum_ang = 0.;
-  if (0) {
-    for_int(i, np) {
-      const int ip = (i - 1 + np) % np, in = (i + 1) % np;
-      Vector top = pa[i] - p;
-      if (!assertw(top.normalize())) continue;
-      Vector v1 = pa[i] - pa[ip];
-      v1 -= top * dot(v1, top);
-      if (!assertw(v1.normalize())) continue;
-      Vector v2 = pa[in] - pa[i];
-      v2 -= top * dot(v2, top);
-      if (!assertw(v2.normalize())) continue;
-      const float vcos = dot(v1, v2);
-      const float vsin = dot(cross(v1, v2), top);
-      const float ang = std::atan2(vsin, vcos);
-      sum_ang += ang;
-    }
-  } else {
-    // Can correctly handle duplicate points in the loop.
-    Point pp = pa[0];
-    Vector vp;
-    dummy_init(vp);
-    Vector topp = vp;
-    bool have_prior = false;
-    for (int i = 1;; i++) {
-      const Point pc = pa[i % np];
-      const Vector vc = pc - pp;
-      if (is_zero(vc)) {
-        Warning("is_zero(vc)");
-        if (0) SHOW(pa);
-        if (!have_prior && i >= np) {
-          Warning("Degenerate solid angle");
-          sum_ang = D_TAU;
-          break;
-        }
-        continue;
-      }
-      Vector top = pc - p;
-      if (!assertw(top.normalize())) return 0.f;
-      if (have_prior) {
-        // Project onto sphere tangent vectors at topp.
-        Vector v1 = project_orthogonally(vp, topp);
-        if (!assertw(v1.normalize())) return 0.f;
-        Vector v2 = project_orthogonally(vc, topp);
-        if (!assertw(v2.normalize())) return 0.f;
-        const float vcos = dot(v1, v2);
-        const float vsin = dot(cross(v1, v2), topp);
-        float ang = std::atan2(vsin, vcos);
-        // Ambiguity between -TAU / 2 and +TAU / 2 does matter here!
-        if (0) SHOW(ang, ang + TAU / 2);
-        if (ang < -TAU / 2 + 1e-6f) {
-          Warning("Near-degenerate angle");
-          ang = +TAU / 2;
-        }
-        sum_ang += ang;
-      }
-      if (i >= np + 1) break;
-      pp = pc;
-      have_prior = true;
-      vp = vc;
-      topp = top;
-    }
+  // Sum the signed areas of the spherical triangles that connect each edge of the loop to an arbitrary apex, modulo
+  // the area of the sphere.  The area of a triangle is only ill-defined if two of its vertices are antipodal.
+  // Therefore the apex is a generic direction rather than a point of the loop, because the loop about a vertex in a
+  // flat region of a mesh often contains antipodal points.  (If the apex coincides with a point of the loop, the two
+  // adjacent triangles correctly have zero area.)
+  const Vec3<double> apex = normalized(Vec3<double>(.3713, .5571, .7429));
+  const auto direction = [&](const Point& q) { return normalized(convert<double>(q) - convert<double>(p)); };
+  for (const Point& q : pa)
+    if (!assertw(q != p)) return 0.f;
+  double sum_area = 0.;
+  Vec3<double> prev = direction(pa.last());
+  for (const Point& q : pa) {
+    const Vec3<double> next = direction(q);
+    sum_area += signed_spherical_triangle_area(apex, prev, next);
+    prev = next;
   }
-  float solid_ang = float(D_TAU - sum_ang);
-  if (0 && solid_ang > TAU * 2 - 1e-6f) solid_ang = 0.f;
-  if (0) solid_ang = clamp(solid_ang, 0.f, TAU * 2);
-  return solid_ang;
+  const double sphere_area = 2 * D_TAU;
+  sum_area -= std::floor(sum_area / sphere_area) * sphere_area;
+  if (sum_area > sphere_area - 1e-12) sum_area = 0.;  // A degenerate loop has zero area despite rounding.
+  return float(sum_area);
 }
 
 float angle_cos(const Point& p1, const Point& p2, const Point& p3) {

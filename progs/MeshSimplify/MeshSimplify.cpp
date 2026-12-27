@@ -1050,7 +1050,7 @@ void write_mesh(std::ostream& os) {
         Vec3<Vertex> va = mesh.triangle_vertices(f);
         Vec3<Point> triangle;
         for_int(i, 3) triangle[i] = v_sph(va[i]);
-        assertx(spherical_triangle_area(triangle) < TAU);
+        assertx(!spherical_triangle_is_flipped(triangle[0], triangle[1], triangle[2], 1e-3f));  // Allow for rounding.
       }
     }
   }
@@ -1298,7 +1298,7 @@ void parse_mesh() {
       const Vec3<Vertex> va = mesh.triangle_vertices(f);
       Vec3<Point> triangle;
       for_int(i, 3) triangle[i] = v_sph(va[i]);
-      assertx(spherical_triangle_area(triangle) < TAU);
+      assertx(!spherical_triangle_is_flipped(triangle[0], triangle[1], triangle[2], 1e-3f));  // Allow for rounding.
     }
   }
   // Clear out strings.
@@ -3859,8 +3859,7 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
       const bool ok = [&] {
         Vertex tv1 = ii == 2 ? v1 : v2;
         for_int(i, nn.va.num() - 1) {
-          const Vec3<Point> triangle{v_sph(nn.va[i]), v_sph(nn.va[i + 1]), v_sph(tv1)};
-          if (spherical_triangle_area(triangle) >= TAU) return false;
+          if (spherical_triangle_is_flipped(v_sph(nn.va[i]), v_sph(nn.va[i + 1]), v_sph(tv1))) return false;
         }
         return true;
       }();

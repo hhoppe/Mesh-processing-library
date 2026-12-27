@@ -18,7 +18,7 @@ constexpr float k_dotcross_eps = 5e-7f;  // Was 2e-7f.
 bool in_spherical_triangle(const Point& p, const Vec3<Point>& triangle) {
   ASSERTX(is_unit(p));
   for_int(i, 3) ASSERTX(is_unit(triangle[i]));
-  for_int(i, 3) if (dot(Vector(p), cross(p, triangle[i], triangle[mod3(i + 1)])) < -k_dotcross_eps) return false;
+  for_int(i, 3) if (spherical_triangle_is_flipped(p, triangle[i], triangle[mod3(i + 1)], k_dotcross_eps)) return false;
   return true;
 }
 
@@ -118,7 +118,7 @@ void gnomonic_search_bary(const Point& p, const GMesh& mesh, Face& f, Bary& bary
       for_int(i, 3) {
         const Point& p1 = triangle[mod3(i + 1)];
         const Point& p2 = triangle[mod3(i + 2)];
-        outside[i] = spherical_triangle_is_flipped(V(p, p1, p2), options.tolerance);
+        outside[i] = spherical_triangle_is_flipped(p, p1, p2, options.tolerance);
         if (options.avoid_crossing_axial_planes && outside[i]) {
           const bool edge_is_along_an_axial_plane = (!p1[0] && !p2[0]) || (!p1[1] && !p2[1]) || (!p1[2] && !p2[2]);
           if (edge_is_along_an_axial_plane) outside[i] = false;
@@ -155,9 +155,10 @@ void gnomonic_search_bary(const Point& p, const GMesh& mesh, Face& f, Bary& bary
       } else if (num_outside == 3) {  // Likely a degenerate spherical triangle.
         // Occurred on:
         // SphereSample -domain octaflat -grid 4096 -domain_file domains/octaflat_eg128.uv.sphparam.m -param $tmp/$r.octaflat.sphparam.m -signal normal -write_texture images/$r.octaflat.normalmap.png
-        // SHOW(gnomonic_get_bary(p, triangle)), SHOW_PRECISE(spherical_triangle_area(triangle));
-        assertw(spherical_triangle_is_flipped(triangle));
-        assertw(spherical_triangle_area(triangle) == 0.f);
+        // SHOW(gnomonic_get_bary(p, triangle));
+        // SHOW_PRECISE(signed_spherical_triangle_area(triangle[0], triangle[1], triangle[2]));
+        assertw(spherical_triangle_is_flipped(triangle[0], triangle[1], triangle[2]));
+        assertw(abs(signed_spherical_triangle_area(triangle[0], triangle[1], triangle[2])) < 1e-3f);
         assertw(in_spherical_triangle(p, triangle));
         Warning("num_outside=3; likely a degenerate spherical triangle");
         break;

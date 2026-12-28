@@ -377,6 +377,7 @@ void aligned_free(void* p) {
 std::istream& my_getline(std::istream& is, string& line, bool dos_eol_warnings) {
   // Note that getline() always begins by clearing the string.
   std::getline(is, line);  // Already creates its own sentry project (with noskipws == true).
+  if (is.bad()) throw std::runtime_error("Error while reading a line of input");  // It is not the end of the file.
   if (is && line.size() && line.back() == '\r') {
     line.pop_back();
     if (dos_eol_warnings) {

@@ -18,6 +18,35 @@ string read_all(const string& filename) {
   return oss.str();
 }
 
+// An error while reading must not be mistaken for the end of the file.
+void test_read_error() {
+#if defined(__linux__)
+  const string filename = "/proc/self/mem";  // Reading at its start, which is an unmapped address, fails with EIO.
+  const auto fails = [](const auto& func) {
+    try {
+      func();
+    } catch (const std::runtime_error& ex) {
+      return std::string_view(ex.what()).starts_with("Error while reading");
+    }
+    return false;
+  };
+  assertx(fails([&] { (void)read_all(filename); }));  // It reads the streambuf directly.
+  assertx(fails([&] {
+    RFile fi(filename);
+    char buffer[10];
+    fi().read(buffer, sizeof(buffer));
+    assertx(fi().gcount() == 0);
+    fi.close();
+  }));
+  assertx(fails([&] {
+    RFile fi(filename);
+    string line;
+    while (my_getline(fi(), line)) {
+    }
+  }));
+#endif
+}
+
 // Read files from GitHub.
 void test_urls_aux() {
   {
@@ -100,6 +129,7 @@ void test_pipe_close() {
 int main() {
   test_urls();
   test_pipe_close();
+  test_read_error();
   {
     RFile fi("echo a b |");
     string line;

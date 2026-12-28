@@ -50,6 +50,7 @@ HH_REFERENCE_LIB("ole32.lib");  // IFileOperation.
 #include <atomic>
 #include <cctype>   // isalnum()
 #include <cstring>  // memmove()
+#include <exception>
 #include <fstream>  // ifstream, ofstream
 #include <mutex>    // mutex, scoped_lock
 
@@ -132,7 +133,10 @@ class icfstreambuf : public std::streambuf {
       std::memmove(_buffer0 - putback_num, gptr() - putback_num, putback_num);  // Ranges may overlap.
     }
     size_t num = fread(_buffer0, sizeof(char), buffer_size, _file);
-    if (num <= 0) return traits_type::eof();  // Or `EOF`.  On failure we retain gptr() == egptr().
+    if (num <= 0) {
+      if (ferror(_file)) throw std::runtime_error("Error reading file");  // The istream catches it and sets badbit.
+      return traits_type::eof();  // Or `EOF`.  On failure we retain gptr() == egptr().
+    }
     setg(_buffer0 - putback_num, _buffer0, _buffer0 + num);
     return traits_type::to_int_type(*gptr());
   }
@@ -243,6 +247,7 @@ class RFile::Implementation {
  public:
   explicit Implementation(FILE* file) : _ifstream(with_large_buffer(file)) {}  // Non-standard MSVC extension.
   std::istream* get_stream() { return &_ifstream; }
+  [[nodiscard]] bool read_failed() const { return false; }  // (An error is instead reported by ferror().)
 
  private:
   std::ifstream _ifstream;
@@ -263,9 +268,35 @@ class RFile::Implementation {
  public:
   Implementation(FILE* file) : _filebuf(file, std::ios_base::in, k_buffer_size), _istream(&_filebuf) {}
   std::istream* get_stream() { return &_istream; }
+  [[nodiscard]] bool read_failed() const { return _filebuf.read_failed(); }
 
  private:
-  __gnu_cxx::stdio_filebuf<char> _filebuf;  // This is gcc-specific.
+  // Record any read error, which stdio_filebuf throws.  The istream catches it and sets badbit, unless the buffer is
+  // read directly, as in `os << is.rdbuf()`.  (It bypasses the FILE, so ferror() does not report the error.)
+  class CheckedFilebuf : public __gnu_cxx::stdio_filebuf<char> {  // This is gcc-specific.
+    bool _read_failed{false};
+    template <typename Func> auto record_failure(const Func& func) {
+      try {
+        return func();
+      } catch (...) {
+        _read_failed = true;
+        throw;
+      }
+    }
+
+   public:
+    using __gnu_cxx::stdio_filebuf<char>::stdio_filebuf;
+    [[nodiscard]] bool read_failed() const { return _read_failed; }
+
+   protected:
+    int_type underflow() override {
+      return record_failure([&] { return __gnu_cxx::stdio_filebuf<char>::underflow(); });
+    }
+    std::streamsize xsgetn(char* s, std::streamsize n) override {
+      return record_failure([&] { return __gnu_cxx::stdio_filebuf<char>::xsgetn(s, n); });
+    }
+  };
+  CheckedFilebuf _filebuf;
   std::istream _istream;
 };
 
@@ -285,6 +316,7 @@ class RFile::Implementation {
  public:
   Implementation(FILE* file) : _icfstream(with_large_buffer(file)) {}
   std::istream* get_stream() { return &_icfstream; }
+  [[nodiscard]] bool read_failed() const { return false; }  // (An error is instead reported by ferror().)
 
  private:
   icfstream _icfstream;  // Cross-platform but less efficient due to extra buffering.
@@ -320,11 +352,10 @@ int exit_code_of_status(int status) {
 
 RFile::RFile(string filename) {
   std::scoped_lock lock(s_mutex);  // For popen(), and just to be safe, for fopen() as well.
-  const string original_filename = filename;
+  _filename = filename;
   filename = get_canonical_path(filename);
   const string mode = "r";
-  if (original_filename.starts_with("https://") || original_filename.starts_with("http://")) {
-    _url = original_filename;
+  if (is_url(_filename)) {
 #if defined(_WIN32) && !defined(__MINGW32__)
     // Download the complete content, as streaming (e.g. using fmemopen()) is unavailable on Windows.
     // Retry after a failure, as wget does below, so that a transient network error is not fatal.
@@ -332,14 +363,14 @@ RFile::RFile(string filename) {
     const int max_attempts = 3;
     for (int attempt = 1;; attempt++) {
       const HRESULT hr =
-          URLDownloadToCacheFileW(nullptr, utf16_from_utf8(_url).c_str(), cache_filename, MAX_PATH, 0, nullptr);
+          URLDownloadToCacheFileW(nullptr, utf16_from_utf8(_filename).c_str(), cache_filename, MAX_PATH, 0, nullptr);
       if (SUCCEEDED(hr)) break;
       if (attempt == max_attempts) {
         const bool network_failure =
             hr == INET_E_RESOURCE_NOT_FOUND || hr == INET_E_CANNOT_CONNECT || hr == INET_E_CONNECTION_TIMEOUT;
         throw std::runtime_error(sform("%s '%s' (HRESULT 0x%08lX)",
                                        network_failure ? "Network failure downloading" : "Failed to download",
-                                       _url.c_str(), static_cast<unsigned long>(hr)));
+                                       _filename.c_str(), static_cast<unsigned long>(hr)));
       }
       my_sleep(1.);
     }
@@ -351,17 +382,15 @@ RFile::RFile(string filename) {
     _check_command = true;
     _file = my_popen(
         V<string>("wget", "--quiet", "--tries=3", "--waitretry=5", "--retry-connrefused", "--retry-on-host-error",
-                  "--retry-on-http-error=429,500,502,503,504", "--output-document=-", _url),
+                  "--retry-on-http-error=429,500,502,503,504", "--output-document=-", _filename),
         mode);
 #endif
   } else if (filename.ends_with('|')) {
     _file_ispipe = true;
-    _command = original_filename.substr(0, original_filename.find_last_not_of(" |") + 1);
-    _file = my_popen(_command, mode);  // No quoting at all.
+    _file = my_popen(_filename.substr(0, _filename.find_last_not_of(" |") + 1), mode);  // No quoting at all.
   } else if (filename.ends_with(".gz") || filename.ends_with(".Z")) {
     _file_ispipe = true;
     _check_command = true;
-    _command = "gzip -d -c " + filename;
     _file = my_popen(V<string>("gzip", "-d", "-c", filename), mode);  // Gzip supports .Z (replacement for zcat).
   } else if (filename == "-") {
     // assertw(!HH_POSIX(isatty)(0));
@@ -380,19 +409,18 @@ RFile::RFile(string filename) {
     const string compressed_filename = filename + (file_exists(filename + ".gz") ? ".gz" : ".Z");
     _file_ispipe = true;
     _check_command = true;
-    _command = "gzip -d -c " + compressed_filename;
     _file = my_popen(V<string>("gzip", "-d", "-c", compressed_filename), mode);
   }
   if (_file && !_is) {
     _impl = make_unique<Implementation>(_file);
     _is = _impl->get_stream();
   }
-  if (!_is) throw std::runtime_error("Could not open file '" + original_filename + "' for reading");
+  if (!_is) throw std::runtime_error("Could not open file '" + _filename + "' for reading");
 }
 
 RFile::~RFile() {
   const string error = close_internal(_check_command);
-  if (error != "") assertnever(error);
+  if (error != "" && !std::uncaught_exceptions()) assertnever(error);
 }
 
 void RFile::close() {
@@ -400,14 +428,17 @@ void RFile::close() {
   if (error != "") throw std::runtime_error(error);
 }
 
-// Close the stream.  If check_command and the stream was read to the end of the output of a pipe command, return a
-//  description of any failure of the command, else return "".
+// Close the stream.  Return a description of any read error, or, if check_command and the stream was read to the end of
+//  the output of a pipe command, of any failure of the command; else return "".
 string RFile::close_internal(bool check_command) {
   if (!_file) return "";
+  const auto read_failed = [&] { return _is->bad() || ferror(_file) || (_impl && _impl->read_failed()); };
+  bool failed = read_failed();
   bool check = false;
   if (check_command && _file_ispipe) {  // (Not within the lock, as peek() may wait for the command.)
     _is->clear();                       // A failed read (e.g. of malformed content) need not be at the end.
     check = _is->peek() < 0;            // Was the output read to the end?
+    failed = failed || read_failed();
   }
   std::scoped_lock lock(s_mutex);  // For pclose(), and just to be safe, for fclose() as well.
   _impl = nullptr;
@@ -419,12 +450,14 @@ string RFile::close_internal(bool check_command) {
     assertw(!fclose(_file));
   }
   _file = nullptr;
+  if (failed) return "Error while reading '" + _filename + "'";
   if (!check || !exit_code) return "";
-  if (exit_code == 2 && _command.starts_with("gzip ")) return "";  // Just a warning, e.g. "trailing garbage ignored".
-  if (_url != "")
+  if (is_url(_filename))
     return sform("%s '%s' (wget exit status %d)",
-                 exit_code == 4 ? "Network failure downloading" : "Failed to download", _url.c_str(), exit_code);
-  return sform("Command '%s' failed (exit status %d)", _command.c_str(), exit_code);
+                 exit_code == 4 ? "Network failure downloading" : "Failed to download", _filename.c_str(), exit_code);
+  if (is_pipe(_filename)) return sform("Command '%s' failed (exit status %d)", _filename.c_str(), exit_code);
+  if (exit_code == 2) return "";  // Just a warning from gzip, e.g. "trailing garbage ignored".
+  return sform("Failed to decompress '%s' (gzip exit status %d)", _filename.c_str(), exit_code);
 }
 
 // *** WFile

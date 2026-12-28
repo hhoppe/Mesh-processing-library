@@ -53,8 +53,7 @@ echo Homogenizing image.
 Filterimage data/lake.png -homogenize 4 -stat
 
 echo Creating toroidal image and sharpen its gradient.
-Filterimage data/lake.png -gdtoroidal -gradientsharpen 1.5 \
-  -maxdiff 2. data/lake.gdtoroidal.gradientsharpen1.5.png -noo
+Filterimage data/lake.png -gdtoroidal -gradientsharpen 1.5 -maxdiff 2. data/lake.gdtoroidal.gradientsharpen1.5.png -noo
 
 echo Structure transfer.
 Filterimage data/city.input.13.jpg -structuretransfer data/city.down.png \

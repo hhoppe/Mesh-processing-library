@@ -16,21 +16,19 @@ struct PmRecorder;
 class MeshSimplifier {
  public:
   struct Options {
-    // The targets of a simplify() call; zero means no limit.  Without any, simplify() continues until no collapse is
-    // legal.
-    int nfaces{0};
-    int nvertices{0};
-    float maxqemdist{0.f};  // Estimated rms distance from the constructor's mesh (fraction of its diagonal).
-    // The parameters, with the defaults of MeshSimplify.
-    float colfac{.05f};  // Weight of color in the quadric (fraction of the bounding box side).
-    float norfac{.02f};  // Weight of normals in the quadric (fraction of the bounding box side).
-    // Adaptive weight of normals: if nonzero, replaces norfac by anorfac * h / side, where h = sqrt(original area /
-    // current number of faces) is a typical edge length.  This keeps the trade-off between distance and normals
-    // similar at all resolutions: as a mesh is refined, its distance error decreases as h^2 but its normal error only
-    // as h.  With 1.5, renderings of meshes of 100k to 1M faces are as similar to the original as with norfac = .02,
-    // and the distance error is 3 dB smaller.
-    float anorfac{0.f};
+    // Simplification targets (zero means no limit); without any, simplify() continues until no collapse is legal.
+    int nfaces{0};          // Stop once the mesh is simplified to this number of faces.
+    int nvertices{0};       // Stop once the mesh is simplified to this number of vertices.
+    float maxqemdist{0.f};  // Maximum estimated rms distance from the initial mesh (as a fraction of its diagonal).
+
+    // Simplification parameters (with the same defaults as in MeshSimplify).
+    bool fit{false};                // Optimize the position, normals, and colors of the kept vertex; see (1).
+    bool minaps{false};             // Use appearance-preserving simplification instead of the quadric error metric.
+    float aps_bnd_fac{3.f};         // With minaps, the factor on the displacement of a removed boundary vertex.
+    float norfac{.02f};             // Weight of normals in the quadric (fraction of the bounding box side).
+    float anorfac{0.f};             // If nonzero, adaptive weight of normals, which replaces norfac; see (2).
     float facenorfac{0.f};          // Weight of the face normals, for flat shading (fraction of the box side).
+    float colfac{.05f};             // Weight of color in the quadric (fraction of the bounding box side).
     float bndfac{0.f};              // Encourage boundary edge removal.
     float neptfac{1.f};             // Weight of the planes through sharp and boundary edges.
     float trishapeafac{0.f};        // Penalize the aspect ratio of triangles times area.
@@ -39,12 +37,13 @@ class MeshSimplifier {
     int min_chart_bnd_vertices{0};  // With strict_sharp 2, keep at least this number of boundary vertices per chart.
     bool dihallow{false};           // Penalize but allow bad dihedral angles.
     bool keepglobalv{false};        // Do not remove vertices tagged global.
-    // Optimize the position, colors, and normals of the kept vertex; not while recording, nor with minaps or
-    // strict_sharp >= 2.
-    bool fit{false};
-    bool minaps{false};      // Use appearance-preserving simplification instead of the quadric error metric.
-    float aps_bnd_fac{3.f};  // With minaps, the factor on the displacement of a removed boundary vertex.
-    int verb{1};             // 0: quiet; 1: progress and summary; 2: also each sweep and the final attribute weights.
+    int verb{1};                    // 0: quiet; 1: progress and summary; 2: also sweeps and final attribute weights.
+    // (1) Option fit is not allowed while recording, nor with minaps or strict_sharp >= 2.
+    // (2) The weight norfac is replaced by anorfac * h / side, where h = sqrt(original area / current number of faces)
+    //     is a typical edge length.  This keeps the trade-off between distance and normals similar at all resolutions:
+    //     as a mesh is refined, its distance error decreases as h^2 but its normal error only as h.  With 1.5,
+    //     renderings of meshes of 100k to 1M faces are as similar to the original as with norfac = .02, and the
+    //     distance error is 3 dB smaller.
   };
 
   struct CollapseCost {

@@ -35,11 +35,12 @@ class SphereMapper {
     HH_IGNORE(spheremapper_optim_vsplit_vt_iter);    // Optimization iterations on new vsplit vertex vt.
     HH_IGNORE(spheremapper_optim_vsplit_nei_iter);   // Optimization iterations on vsplit neighbor vertices.
     HH_IGNORE(spheremapper_optim_global_iter);       // Num passes over all vertices in each global optimization.
-    // In each global optimization, a vertex is optimized again while its last displacement on the unit sphere exceeds
-    // movetol, or its last decrease of the objective function exceeds gaintol times the average objective per vertex.
-    HH_IGNORE(spheremapper_optim_movetol);
-    HH_IGNORE(spheremapper_optim_gaintol);
-    HH_IGNORE(spheremapper_optim_nv_ratio);  // Series factor on #vertices at which to globally optimize.
+    HH_IGNORE(spheremapper_optim_movetol);           // Threshold on the last displacement of a vertex; see (1).
+    HH_IGNORE(spheremapper_optim_gaintol);           // Threshold on the last decrease of the objective; see (1).
+    HH_IGNORE(spheremapper_optim_nv_ratio);          // Series factor on #vertices at which to globally optimize.
+    // (1) In each global optimization, a vertex is optimized again while its last displacement on the unit sphere
+    //     exceeds movetol, or its last decrease of the objective function exceeds gaintol times the average objective
+    //     per vertex.
     // E.g.: spheremapper_optim_movetol=.02 SphereParam ...
   };
 

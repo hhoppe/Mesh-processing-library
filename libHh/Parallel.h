@@ -178,11 +178,10 @@ class ThreadPoolIndexedTask : noncopyable {
 }  // namespace details
 
 struct ParallelOptions {
-  // Estimated number of CPU cycles required to process each element in the parallel loop.
-  // If the total number of cycles across all range elements is estimated to be lower than `k_parallel_thresh`,
-  // the loop is executed sequentially to avoid the overhead of synchronizing parallel threads.
-  // With the default value, the loop is always executed in parallel.
-  uint64_t cycles_per_elem = k_parallel_thresh;
+  uint64_t cycles_per_elem = k_parallel_thresh;  // Estimated number of CPU cycles to process each element; see (1).
+  // (1) If the total number of cycles across all range elements is estimated to be lower than `k_parallel_thresh`,
+  //     the loop is executed sequentially to avoid the overhead of synchronizing parallel threads.
+  //     With the default value, the loop is always executed in parallel.
 };
 
 // Divide `range` into `num_chunks` chunks (i.e., subranges) and call `process_chunk(chunk_index, subrange)` in

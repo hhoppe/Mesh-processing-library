@@ -20,11 +20,11 @@ namespace hh {
 class MeshSearch {
  public:
   struct Options {
-    bool allow_local_project{false};
-    bool allow_internal_boundaries{false};
-    bool allow_off_surface{false};
-    float max_dis{1e15f};
-    bool gnomonic_search_warn_no_opp_face{true};
+    bool allow_local_project{false};        // First try walking over the mesh from the hint face.
+    bool allow_internal_boundaries{false};  // If the walk hits a mesh boundary, search globally; else fail.
+    bool allow_off_surface{false};  // Let the walk end at the closest point of a face even if p is off the surface.
+    float max_dis{1e15f};           // Maximum distance in the global search; beyond it, the resulting face is nullptr.
+    bool gnomonic_search_warn_no_opp_face{true};  // In search_on_sphere(), warn upon reaching a mesh boundary.
   };
   explicit MeshSearch(const GMesh& mesh, Options options);
 

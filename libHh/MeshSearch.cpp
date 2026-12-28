@@ -99,9 +99,9 @@ float dist2_to_spherical_triangle(const Point& p, const Vec3<Point>& triangle) {
 }
 
 struct GnomonicSearchOptions {
-  float tolerance = 0.f;
-  bool avoid_crossing_axial_planes = false;
-  bool warn_no_opp_face = true;
+  float tolerance = 0.f;  // Tolerance in testing if the point is outside an edge of the spherical triangle.
+  bool avoid_crossing_axial_planes = false;  // Do not cross the edges that lie in the planes x = 0, y = 0, or z = 0.
+  bool warn_no_opp_face = true;              // Warn if the search ends at a mesh boundary.
 };
 
 // Given point `p` on the unit sphere, and some "nearby" spherical triangle `f` in `mesh`, find the actual spherical

@@ -284,6 +284,9 @@ reports the genus of the new mesh, and shows it in an interactive viewer.
 | [`MeshReorder`] | Reorder the faces (and vertices) of a mesh for efficient GPU vertex caching. |
 | [`SphereParam`] | Parameterize a mesh onto the sphere while minimizing stretch. |
 | [`SphereSample`] | Resample a spherically parameterized mesh, to create remeshes and texture images. |
+| [`MeshChartify`] | Partition a mesh into charts, for a texture atlas. |
+| [`AtlasParam`] | Parameterize the charts of a progressive mesh into a texture atlas while minimizing stretch. |
+| [`AtlasSample`] | Sample a surface signal (e.g., normals or colors) into the texture image of a parameterized mesh. |
 | [`Filtermesh`] | Process a mesh (`*.m`, `*.ply`, or `*.obj`). |
 | [`Filterply`] | Apply some operations of `Filtermesh` much faster to a `*.ply` file. |
 | [`Filterimage`] | Process an image, or assemble images into a grid. |
@@ -308,6 +311,9 @@ reports the genus of the new mesh, and shows it in an interactive viewer.
 [`MeshReorder`]: progs/README.md#prog_MeshReorder
 [`SphereParam`]: progs/README.md#prog_SphereParam
 [`SphereSample`]: progs/README.md#prog_SphereSample
+[`MeshChartify`]: progs/README.md#prog_MeshChartify
+[`AtlasParam`]: progs/README.md#prog_AtlasParam
+[`AtlasSample`]: progs/README.md#prog_AtlasSample
 [`Filtermesh`]: progs/README.md#prog_Filtermesh
 [`Filterply`]: progs/README.md#prog_Filterply
 [`Filterimage`]: progs/README.md#prog_Filterimage

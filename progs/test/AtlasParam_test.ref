@@ -1,0 +1,19 @@
+single_chart: charts=1 L2 stretch efficiency > 0.7: yes
+Filtermesh: l2 > 0.7: yes
+uv entries=131 outside_unit_square=0
+wedge_normals: signal-stretch efficiency improved more than 2x: yes
+texture: error decreases by more than 20%: yes
+normal_shooting: signal-stretch efficiency improved more than 1.5x: yes
+image_projection: signal-stretch efficiency improved more than 1.2x: yes
+multichart: charts=4
+multichart: L2 efficiency > 0.8: yes
+growth improves packing efficiency by more than 10%: yes
+uv entries=282 (corners=138) outside_unit_square=0
+straight_boundaries: charts=4 L2 stretch efficiency > 0.9: yes
+visualizer: c=4 b=4
+assertion warning: Valence 2 vertex on boundary will be degenerate in line N of file ...
+base faces: 4
+base faces: 12
+natural_corners: 4 of 4
+natural_corners: L2 efficiency > 0.9: yes
+ply: same texture

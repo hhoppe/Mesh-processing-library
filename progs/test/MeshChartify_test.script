@@ -1,0 +1,98 @@
+#!/bin/bash
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+export NO_CONSOLE_PROGRESS=1
+
+tmp=MeshChartify_test.tmp  # (Relative, so that native Windows programs can open its files.)
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+t=$tmp/t
+
+# Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
+warnings() { grep -v '^# ' || true; }
+# The perl filters below, which extract a few results, also show any warning or error.
+export warning='((?:assertion warning|Fatal assertion error): .*)'
+
+# Partition a mesh into charts, create a progressive mesh that preserves the chart boundaries, and parameterize it.
+MeshChartify data/cathead.m -num_charts 4 2>&1 >$t.charts.m |
+  perl -ne 'BEGIN { binmode(STDOUT); } print if /Merged into/; print "$1\n" if /$ENV{warning}/;'
+perl -ne 'BEGIN { binmode(STDOUT); } $matid{$1} = 1 if /^Face.*matid=(\d+)/; END { printf "distinct matids=%d\n",
+  scalar(keys %matid); }' $t.charts.m
+MeshToPm $t.charts.m -strict_sharp 2 2>&1 >$t.charts.pm | warnings
+for mode in -nogrow -straight_boundaries; do
+  AtlasParam $t.charts.pm -effort 0 -texture_size 512 $mode -nooutput 2>&1 |
+    perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/; print "$1\n" if /(charts=\d+)/;
+      printf "L2 efficiency > 0.7: %s\n", $1 > 0.7 ? "yes" : "no" if /L2 stretch efficiency=(\S+)/;'
+done
+
+# Lloyd clustering (with cone proxies and a curvature budget) instead of greedy merging, keeping its number of charts.
+# The visualizer stream (written to a file instead of piped to G3dOGL), replayed to its final state, should color the
+# faces by chart.
+MESHCHARTIFY_VISUALIZER_FILE=$t.stream.m MeshChartify data/cathead.m -method lloyd -num_charts 0 \
+  -lloyd_seeds 6 -visualize 2>&1 >$t.charts.m |
+  perl -ne 'BEGIN { binmode(STDOUT); } print if /Lloyd clustering/; print "$1\n" if /$ENV{warning}/;'
+perl -ne 'BEGIN { binmode(STDOUT); } $color{$1} = $2 if /^Face (\d+) .*rgb=\(([^)]*)\)/;
+  delete $color{$1} if /^DFace (\d+)/;
+  END { printf "visualizer: %d colors\n", scalar(%{{ map { $_ => 1 } values %color }}); }' $t.stream.m
+MeshToPm $t.charts.m -strict_sharp 2 2>&1 >$t.charts.pm | warnings
+AtlasParam $t.charts.pm -effort 0 -texture_size 512 -nooutput 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/; print "$1\n" if /(charts=\d+)/;
+    printf "L2 efficiency > 0.9: %s\n", $1 > 0.9 ? "yes" : "no" if /L2 stretch efficiency=(\S+)/;'
+
+# On a surface of high genus, the Lloyd clusters must be cut into disks, and the charts must be preserved by a PM
+# ("MeshToPm -strict_sharp 2" fails on a chart boundary that would become degenerate).
+# A 20,000-face mesh would be a stronger test (about 2 s in a release build), but it would take about 45 s in a debug
+# build, so we use a 1,500-face simplification of it (with the same genus 21).
+MeshChartify data/dragon3.nf1500.m -method lloyd -num_charts 0 -lloyd_seeds 20 2>&1 >$t.charts.m |
+  warnings
+MeshToPm $t.charts.m -strict_sharp 2 2>&1 >$t.charts.pm | warnings
+perl -ne 'BEGIN { binmode(STDOUT); } $matid{$1} = 1 if /^Face.*matid=(\d+)/; END { printf "more than 100 charts: %s\n",
+  scalar(keys %matid) > 100 ? "yes" : "no"; }' $t.charts.m
+FilterPM $t.charts.pm -nfaces 1000000 -outmesh 2>&1 >$t.m | warnings
+perl -ne 'BEGIN { binmode(STDOUT); } $n++ if /^Face/; END { print "PM faces=$n\n"; }' $t.m
+# The input mesh has wedge ids, which MeshChartify must remove; else AtlasParam finds wedges that span several charts.
+AtlasParam $t.charts.pm -effort 0 -texture_size 1024 -nooutput 2>&1 | warnings &&
+  echo "high genus: parameterized"
+
+# A mesh with several components.  From the cessna, keep the vertices with x < -11.2, y < -3.28, and z > 4.69, and the
+# faces between them, which form two closed components (each of 132 faces) and one with a boundary (204 faces); add an
+# isolated triangle; and color the faces of even id blue, so that the face colors vary within the charts.  Then, for
+# each method, partition the mesh into charts, simplify it to a progressive mesh, and parameterize that.  (A closed
+# component needs at least 4 charts, whatever -num_charts.  The face colors are dropped, as MeshToPm rejects them.)
+perl -ne 'BEGIN { binmode(STDOUT); }
+  if (/^Vertex (\d+)  (\S+) (\S+) (\S+)/) { next unless $2 < -11.2 && $3 < -3.28 && $4 > 4.69; $v{$1} = 1; }
+  if (/^Face (\d+)  (\d+) (\d+) (\d+)/) { next unless $v{$2} && $v{$3} && $v{$4}; $f{$1} = 1; }
+  if (/^Corner \d+ (\d+)/) { next unless $f{$1}; }
+  s/\{rgb=.*\}/{rgb=(0 0 1)}/ if /^Face \d*[02468] /;
+  print;
+  END { print "Vertex 90001  0 0 0\nVertex 90002  1 0 0\nVertex 90003  0 1 0\nFace 90001  90001 90002 90003\n"; }' \
+  ../../demos/data/cessna.orig.m | Filtermesh -rmcomp 0 2>&1 >$t.m | warnings
+for args in '-num_charts 1' '-num_charts 30' '-method lloyd -num_charts 0 -lloyd_seeds 10'; do
+  MeshChartify $t.m $args -toply 2>&1 >$t.charts.ply | warnings
+  MeshToPm $t.charts.ply -strict_sharp 2 2>&1 >$t.charts.pm | warnings
+  for mode in '' -straight_boundaries; do
+    AtlasParam $t.charts.pm -effort 0 -texture_size 2048 $mode -nooutput 2>&1 | warnings &&
+      echo "components: parameterized ($args${mode:+ $mode})"
+  done
+done
+
+# Two charts on an open mesh of 59 faces.  The simplification removes all the vertices of one chart that touch only the
+# mesh boundary, so AtlasParam must bend the seam between the charts, or else that chart would be a line segment.
+MeshToPm data/cathead.m -nfaces 60 -toply 2>&1 >$t.charts.ply | warnings
+Filtermesh $t.charts.ply -removekey wid -removekey normal |
+  MeshChartify - -num_charts 2 2>&1 >$t.charts.m | warnings
+MeshToPm $t.charts.m -strict_sharp 2 2>&1 >$t.charts.pm | warnings
+AtlasParam $t.charts.pm -effort 0 -texture_size 256 -straight_boundaries -nooutput 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print if /^# Bent/; print "$1\n" if /$ENV{warning}/;
+    END { print "two charts: done\n"; }'
+
+# The PLY output has the same charts.
+MeshChartify data/cathead.m -num_charts 4 -toply 2>&1 >$t.charts.ply | warnings
+MeshChartify data/cathead.m -num_charts 4 2>&1 >$t.charts.m | warnings
+Filtermesh $t.charts.ply -renumber | grep '^Face' >$t.m
+Filtermesh $t.charts.m -renumber | grep '^Face' | cmp -s - $t.m &&
+  echo "ply: same charts"
+
+# An empty mesh is an error.
+if MeshChartify /dev/null >&/dev/null; then echo "Unexpected success"; fi

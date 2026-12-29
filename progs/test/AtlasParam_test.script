@@ -1,0 +1,120 @@
+#!/bin/bash
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+export NO_CONSOLE_PROGRESS=1
+
+tmp=AtlasParam_test.tmp  # (Relative, so that native Windows programs can open its files.)
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+t=$tmp/t
+
+# Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
+warnings() { grep -v '^# ' || true; }
+# The perl filters below, which extract a few results, also show any warning or error.
+export warning='((?:assertion warning|Fatal assertion error): .*)'
+
+# Report a few key results of AtlasParam (its stderr) with coarse thresholds, since the optimized values differ
+# slightly across compilers and configurations.
+check() {  # Usage: check label key threshold
+  perl -ne 'BEGIN { binmode(STDOUT); ($label, $key, $threshold) = @ARGV[0..2]; @ARGV = (); }
+    $value = $1 if /\Q$key\E=(\S+)/; $charts = $1 if /charts=(\d+)/;
+    print "$1\n" if /$ENV{warning}/;
+    END { printf "%s: charts=%d %s > %s: %s\n", $label, $charts, $key, $threshold,
+      $value > $threshold ? "yes" : "no"; }' \
+    "$@"
+}
+
+# The minimal effort (-effort 0) keeps the test fast in debug builds.
+
+# A progressive mesh of cathead (248 faces), with normals.
+Filtermesh data/cathead.m -assign_normals | MeshToPm - -strict_sharp 2 2>&1 >$t.pm | warnings
+
+# A single chart (cathead), without packing growth so that the L2 stretch is that of the optimized map.
+AtlasParam $t.pm -effort 0 -texture_size 512 -nogrow 2>&1 >$t.m |
+  check single_chart 'L2 stretch efficiency' 0.7
+# Verify the parameterization independently.
+Filtermesh $t.m -analyzestretch -noo 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
+    printf "Filtermesh: l2 > 0.7: %s\n", $1 > 0.7 ? "yes" : "no" if /Stretch: li=\S+ l2=(\S+)/;'
+perl -ne 'BEGIN { binmode(STDOUT); } next unless /uv=\(([-\d.e]+) ([-\d.e]+)\)/; $n++;
+  $out++ unless $1 >= 0 && $1 <= 1 && $2 >= 0 && $2 <= 1;
+  END { printf "uv entries=%d outside_unit_square=%d\n", $n, $out; }' $t.m
+
+# Signal-specialized parameterization: the signal-stretch efficiency should improve severalfold over that of the
+# geometric map (pass 0), for a per-wedge signal, for normal shooting onto a mesh, and for a projected image.
+signal_gain() {  # Reads AtlasParam -verbose 2 output; prints the ratio of the signal-stretch efficiencies.
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/; $pass = $1 if /After pass (\d+)/;
+    $efficiency{$pass} = $1 if /L2 signal-stretch efficiency=(\S+)/ && defined $pass;
+    END { printf "%s: signal-stretch efficiency improved more than %sx: %s\n", $ENV{LABEL}, $ENV{GAIN},
+      $efficiency{1} > $ENV{GAIN} * $efficiency{0} ? "yes" : "no"; }'
+}
+AtlasParam $t.pm -effort 0 -texture_size 512 -nogrow -signal normal -verbose 2 -nooutput 2>&1 |
+  LABEL=wedge_normals GAIN=2 signal_gain
+# Sample the signal into a texture with AtlasSample: the signal approximation error should be smaller for the
+# signal-specialized map than for the geometric map (-signal_iterations 0).
+sae() {  # Usage: sae signal_iterations
+  AtlasParam $t.pm -effort 0 -nogrow -signal normal -signal_iterations "$1" -texture_size 64 \
+    2>&1 >$t.m | warnings >&2
+  AtlasSample $t.m -texture_size 64 -signal normal -sae -write_texture $t.png 2>&1 |
+    perl -ne 'print $1 if /Signal approximation error.*=(\S+)/; print STDERR "$1\n" if /$ENV{warning}/;'
+}
+sae0=$(sae 0) sae1=$(sae 1)
+perl -e 'printf "texture: error decreases by more than 20%%: %s\n", $ARGV[1] < .8 * $ARGV[0] ? "yes" : "no"' \
+  "$sae0" "$sae1"
+FilterPM $t.pm -nf 120 -truncate_beyond 2>&1 >$t.coarse.pm | warnings
+FilterPM $t.pm -finest -outmesh 2>&1 >$t.full.m | warnings  # (It has normals.)
+AtlasParam $t.coarse.pm -effort 0 -texture_size 512 -nogrow -signal_mesh $t.full.m \
+  -signal normal -verbose 2 -nooutput 2>&1 |
+  LABEL=normal_shooting GAIN=1.5 signal_gain
+frame='F 0  0.914711 0.134577 0.381040  -0.102955 0.989412 -0.102294  -0.390772 0.054339 0.918882'
+echo "$frame  -0.64275 0.497975 0.26965  0.1345" >$t.s3d  # The cathead viewpoint.
+AtlasParam $t.pm -effort 0 -texture_size 512 -nogrow -signal rgb -signal_image data/lake.png \
+  -signal_frame $t.s3d -verbose 2 -nooutput 2>&1 |
+  LABEL=image_projection GAIN=1.2 signal_gain
+
+# Multiple charts: a hemisphere partitioned into 4 quadrant charts (288 faces), packed into the unit square, where the
+# charts then grow within their bounding rectangles, which should improve the packing efficiency.
+AtlasParam data/hemisphere_4charts.pm -effort 0 -texture_size 512 2>&1 >$t.m |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
+    $charts = $1 if /(charts=\d+)/; $l2 = $1 if /L2 stretch efficiency=(\S+)/;
+    $packed = $1 if /Packed \d+ charts with efficiency (\S+)/; $grown = $1 if /After growing.* efficiency (\S+)/;
+    END { print "multichart: $charts\n";
+      printf "multichart: L2 efficiency > 0.8: %s\n", $l2 > 0.8 ? "yes" : "no";
+      printf "growth improves packing efficiency by more than 10%%: %s\n", $grown > 1.1 * $packed ? "yes" : "no"; }'
+perl -ne 'BEGIN { binmode(STDOUT); } next unless /uv=\(([-\d.e]+) ([-\d.e]+)\)/; $n++;
+  $out++ unless $1 >= 0 && $1 <= 1 && $2 >= 0 && $2 <= 1; $corners++ if /^Corner/;
+  END { printf "uv entries=%d (corners=%d) outside_unit_square=%d\n", $n, $corners, $out; }' $t.m
+
+# Straight chart boundaries (as in TMPM 2001), with a parameterization valid at all levels of the PM.
+AtlasParam data/hemisphere_4charts.pm -effort 0 -texture_size 512 -straight_boundaries -nooutput 2>&1 |
+  check straight_boundaries 'L2 stretch efficiency' 0.9
+
+# The visualizer stream (written to a file instead of piped to G3dOGL), replayed to its final state, should be the
+# mesh of the charts in the domain: one disk per chart.
+ATLASPARAM_VISUALIZER_FILE=$t.stream.m AtlasParam data/hemisphere_4charts.pm -effort 0 \
+  -texture_size 512 -straight_boundaries -visualize -nooutput 2>&1 | warnings
+grep -v -e '^f 0 0 0' -e '^F 0' $t.stream.m | Filtermesh -stat 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
+    print "visualizer: $1\n" if /Genus: (c=\d+ b=\d+)/;'
+
+# A PM whose charts keep at least 5 boundary vertices in the base mesh (rather than 3 for these quadrants), and its
+# parameterization with straight boundaries whose polygon corners come from a free-boundary parameterization and
+# include the base-mesh vertices on the chart boundaries.
+FilterPM data/hemisphere_4charts.pm -finest -outmesh 2>&1 >$t.full.m | warnings
+MeshToPm $t.full.m -strict_sharp 2 -min_chart_bnd_vertices 5 2>&1 >$t.min5.pm | warnings
+for pm in data/hemisphere_4charts.pm $t.min5.pm; do
+  echo "base faces: $(FilterPM $pm -outmesh | grep -c '^Face')"
+done
+AtlasParam $t.min5.pm -effort 0 -texture_size 512 -straight_boundaries -natural_corners \
+  -base_seam_corners -nooutput 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
+    print "natural_corners: $1\n" if /given boundary uv coordinates: (.*)/;
+    printf "natural_corners: L2 efficiency > 0.9: %s\n", $1 > 0.9 ? "yes" : "no" if /^# L2 stretch efficiency=(\S+)/;'
+
+# The PLY output gives the same texture as the .m output.
+for arg in '' -toply; do
+  AtlasParam $t.pm -effort 0 -texture_size 128 $arg 2>&1 >$t.m | warnings
+  AtlasSample $t.m -texture_size 128 -signal normal -write_texture $t$arg.png 2>&1 | warnings
+done
+cmp -s $t.png $t-toply.png && echo "ply: same texture"

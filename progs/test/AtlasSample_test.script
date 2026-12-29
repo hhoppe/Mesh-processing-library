@@ -1,0 +1,87 @@
+#!/bin/bash
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+export NO_CONSOLE_PROGRESS=1
+
+tmp=AtlasSample_test.tmp  # (Relative, so that native Windows programs can open its files.)
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+t=$tmp/t
+
+# Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
+warnings() { grep -v '^# ' || true; }
+# The perl filters below, which extract a few results, also show any warning or error.
+export warning='((?:assertion warning|Fatal assertion error): .*)'
+
+# Report each signal approximation error of AtlasSample (its stderr) against a coarse threshold, since the values
+# differ slightly across compilers and configurations.  Few error samples suffice for these thresholds.
+sae='-sae_samples 20000 -sae'
+check() {  # Usage: check label threshold
+  perl -ne 'BEGIN { binmode(STDOUT); ($label, $threshold) = @ARGV[0..1]; @ARGV = (); }
+    printf "%s: sae < %s: %s\n", $label, $threshold, $1 < $threshold ? "yes" : "no"
+      if /Signal approximation error.*=(\S+)/;
+    print "$1\n" if /$ENV{warning}/;
+    print "$label: overlap\n" if /more than one face/;' \
+    "$@"
+}
+
+# A parameterized mesh (cathead, a single chart with a gutter), with a synthetic per-vertex rgb.
+Filtermesh data/cathead.m -assign_normals | MeshToPm - -strict_sharp 2 2>&1 >$t.pm | warnings
+AtlasParam $t.pm -effort 0 -nogrow -texture_size 128 -gutter 4 2>&1 >$t.param.m | warnings
+perl -pe 'BEGIN { binmode(STDOUT); }
+    if (/^Vertex \d+\s+(\S+) (\S+) (\S+)\s*\{/) {
+      my @c = map { sprintf "%.3f", 0.5 + 0.5 * sin(9 * $_) } ($1, $2, $3); s/\}/ rgb=(@c)}/;
+    }' $t.param.m >$t.m
+# A finer mesh for -signal_mesh: cathead subdivided selectively along its sharp edges, with normals.  Its
+# normals crease along those edges, which a 128x128 texture reconstructs less accurately than smooth normals.
+Filtermesh data/cathead.m -angle 40 -mark -silsubdiv -silsubdiv -silsubdiv -assign_normals \
+  2>&1 >$t.full.m | warnings
+frame='F 0  0.914711 0.134577 0.381040  -0.102955 0.989412 -0.102294  -0.390772 0.054339 0.918882'
+echo "$frame  -0.64275 0.497975 0.26965  0.1345" >$t.s3d  # The cathead viewpoint.
+
+AtlasSample $t.m -texture_size 128 -signal normal $sae -write_texture $t.1.png 2>&1 |
+  check normal .006
+AtlasSample $t.m -texture_size 128 -signal normal -supersample 2 \
+  $sae -write_texture $t.2.png -filter cardinal3 -write_texture $t.3.png \
+  -filter projection -write_texture $t.3.png 2>&1 | check normal_supersampled .006
+AtlasSample $t.m -texture_size 128 -signal rgb $sae -write_texture $t.4.png \
+  -signal position -write_texture $t.5.png 2>&1 | check rgb_position .003
+AtlasSample $t.m -texture_size 128 -signal voxel -voxel_grid_resolution 8 \
+  $sae -write_texture $t.6.png 2>&1 | check voxel .5
+AtlasSample $t.m -texture_size 128 -signal normal -signal_mesh $t.full.m \
+  $sae -write_texture $t.7.png 2>&1 | check shoot .06
+AtlasSample $t.m -texture_size 128 -signal rgb -signal_image data/lake.png \
+  -signal_frame $t.s3d $sae -write_texture $t.8.png 2>&1 | check project .15
+# The error of an existing texture, here the supersampled normal map.
+AtlasSample $t.m -signal normal $sae -evaluate_texture $t.2.png 2>&1 | check evaluate .006
+
+# A PLY mesh gives the same texture as the equivalent .m mesh, here with some faces marked "filled", which are omitted.
+perl -pe 'BEGIN { binmode(STDOUT); } s/ *\{(.*)\}/ {$1 filled}/ if /^Face \d*7 /;' $t.m \
+  >$t.filled.m
+Filtermesh $t.filled.m -toply 2>&1 >$t.filled.ply | warnings
+AtlasSample $t.filled.m -texture_size 128 -signal normal -write_texture $t.4.png 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
+    print "filled: some faces omitted\n" if /faces \([1-9]\d* omitted/;'
+AtlasSample $t.filled.ply -texture_size 128 -signal normal -write_texture $t.5.png \
+  2>&1 | warnings
+printf "ply: %s\n" "$(cmp -s $t.4.png $t.5.png && echo same || echo DIFFERENT)"
+# A pipe command that reads stdin must be run only once.
+AtlasSample "sed 's/x/x/' - |" -texture_size 128 -signal normal -write_texture $t.5.png \
+  <$t.filled.m 2>&1 | warnings
+printf "pipe: %s\n" "$(cmp -s $t.4.png $t.5.png && echo same || echo DIFFERENT)"
+AtlasSample $t.filled.ply -texture_size 128 -signal rgb $sae -write_texture $t.5.png 2>&1 |
+  check ply_rgb .003
+
+# Without filling the gutters, the texels outside the bilinear support of the faces are transparent.
+AtlasSample $t.m -texture_size 128 -signal normal -fill_gutters 0 -write_texture $t.4.png \
+  2>&1 | warnings
+Filterimage $t.4.png -stat -noo 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
+    printf "fill_gutters 0: transparent > 10%%: %s\n", $1 > 10 && $2 > 50 ? "yes" : "no"
+      if /^Alpha: #0=\d+\((\S+)%\)  #255=\d+\((\S+)%\)/;'
+
+# The texture is independent of the number of threads.
+OMP_NUM_THREADS=1 AtlasSample $t.m -texture_size 128 -signal normal -supersample 2 \
+  -write_texture $t.9.png 2>&1 | warnings
+printf "deterministic: %s\n" "$(cmp -s $t.2.png $t.9.png && echo yes || echo no)"

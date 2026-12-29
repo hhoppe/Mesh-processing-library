@@ -1,0 +1,17 @@
+assertion warning: Older (simpler) rules than in Subdivfit (SubMesh) in line N of file ...
+normal: sae < .006: yes
+normal_supersampled: sae < .006: yes
+normal_supersampled: sae < .006: yes
+normal_supersampled: sae < .006: yes
+rgb_position: sae < .003: yes
+rgb_position: sae < .003: yes
+voxel: sae < .5: yes
+shoot: sae < .06: yes
+project: sae < .15: yes
+evaluate: sae < .006: yes
+filled: some faces omitted
+ply: same
+pipe: same
+ply_rgb: sae < .003: yes
+fill_gutters 0: transparent > 10%: yes
+deterministic: yes

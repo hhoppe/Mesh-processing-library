@@ -41,5 +41,7 @@ d8b6f22c_1.png 135.65 46.79 98.71 49.16 43.66 63.22
 66005128_1.png 142.43 109.29 142.43 109.29 142.43 109.29
 # G3dOGL bunny.spheresample.remesh.m -st demos/data/bunny.s3d (screenshot 1)
 2e3cacbb_1.png 199.54 84.89 199.54 84.89 200.30 84.17
+# FilterPM bunny.charts.pm -nfaces 1500 -truncate_beyond | (screenshot 1)
+ea20d1d7_1.png 212.86 66.90 212.86 66.90 212.86 66.90
 # FilterPM demos/data/spheretext.pm -nf 4000 -outmesh | (screenshot 1)
 349b0de4_1.png 238.60 62.55 238.60 62.55 238.60 62.55

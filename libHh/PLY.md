@@ -17,8 +17,8 @@ if present).
 
 ## Writing
 
-In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `SphereParam`, `MeshToPm`, and `FilterPM`, the option
-`-toply`, anywhere among the options, makes the final output on stdout a PLY file rather than a `*.m` mesh file
+In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `SphereParam`, `MeshChartify`, `AtlasParam`, `MeshToPm`,
+and `FilterPM`, the option `-toply`, anywhere among the options, makes the final output on stdout a PLY file rather than a `*.m` mesh file
 (or, for `MeshToPm` and `FilterPM`, a `*.pm` progressive mesh), so that PLY input becomes PLY output without a
 conversion to text, e.g. `Meshfit -file points.ply -mfile recon.ply -crep 1e-5 -simplify -toply >refit.ply` or
 `MeshToPm mesh.ply -nfaces 10000 -toply >mesh.nf10000.ply` (which simplifies without recording a progressive mesh).

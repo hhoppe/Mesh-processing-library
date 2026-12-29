@@ -561,6 +561,48 @@ G3dOGL bunny.spheresample.remesh.m -st demos/data/bunny.s3d \
 - after 1 second, enables normal mapping using the normals stored in the `png` image.
 
 
+## <a id="prog_MeshChartify"></a>Texture atlases
+
+The following three programs, together with `MeshToPm`, create a texture atlas for a mesh and all its levels of detail.
+<a id="prog_AtlasParam"></a><a id="prog_AtlasSample"></a>For example,
+```shell
+MeshChartify demos/data/bunny.orig.m -num_charts 50 >bunny.charts.m
+MeshToPm bunny.charts.m -strict_sharp 2 >bunny.charts.pm
+AtlasParam bunny.charts.pm -texture_size 1024 >bunny.atlas.m
+AtlasSample bunny.atlas.m -signal normal -texture_size 1024 -write_texture bunny.atlas.normalmap.png
+```
+- **`MeshChartify`** partitions the mesh into 50 charts (recorded as face materials), each a topological disk that is
+  nearly planar and compact,
+- `MeshToPm` creates a progressive mesh whose edge collapses preserve the topology of the chart boundaries,
+- **`AtlasParam`** parameterizes each chart onto the plane while minimizing geometric stretch, using a coarse-to-fine
+  optimization over the progressive mesh, and packs the charts into a square, with enough space between them for a
+  1024&times;1024 texture, and
+- **`AtlasSample`** samples the surface normals into this texture.
+
+To create a normal map for a simplified mesh,
+```shell
+FilterPM bunny.charts.pm -nfaces 1500 -truncate_beyond |
+  AtlasParam - -texture_size 1024 >bunny.lod.atlas.m
+AtlasSample bunny.lod.atlas.m -signal normal -signal_mesh bunny.atlas.m -texture_size 1024 \
+    -write_texture bunny.lod.normalmap.png
+G3dOGL bunny.lod.atlas.m -st demos/data/bunny.s3d -texturemap bunny.lod.normalmap.png \
+    -texturenormal 1 -key DmDe -hwkey '(DtDe)' -hwdelay 1.0
+```
+- extracts and parameterizes a mesh of 1500 faces,
+- samples the normals of the original mesh, by shooting a ray along the surface normal at each texture sample,
+- shows the simplified mesh using flat shading (`Dm`) and mesh edges (`De`), and
+- after 1 second, enables normal mapping.
+
+Among other options, `AtlasParam -straight_boundaries` creates a parameterization that is valid for all the meshes of
+the progressive mesh, so that they can share one texture
+\[[Sander et al. 2001](https://hhoppe.com/proj/tmpm/)\], and `AtlasParam -signal` allocates more texture area to the
+regions with more detail in the given signal (e.g., colors or normals)
+\[[Sander et al. 2002](https://hhoppe.com/proj/ssp/)\].
+
+Some limitations: a chart may fail to be parameterized (with an error message) if a mesh is very irregular and has
+many charts, or, with `-straight_boundaries`, if a large part of the chart boundary lies on the mesh boundary.
+
+
 ## <a id="prog_G3dOGL"></a>Geometry viewer
 
 <picture>
@@ -723,8 +765,8 @@ The programs that read a mesh (e.g., `Filtermesh`, `MeshSimplify`, `MinCycles`, 
 `*.ply` file (ASCII or binary, possibly `*.gz`), recognized by its first line.  Its vertex normals, colors, and uv
 become the attributes `normal`, `rgb`, and `uv`, and its face colors the face attribute `rgb`.
 
-In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `SphereParam`, `MeshToPm`, and `FilterPM`, the option
-`-toply` makes the final output on stdout a PLY file rather than a `*.m` mesh (or a `*.pm` progressive mesh), e.g.
+In `Filtermesh`, `Recon`, `Meshfit`, `Subdivfit`, `MinCycles`, `SphereParam`, `MeshChartify`, `AtlasParam`, `MeshToPm`,
+and `FilterPM`, the option `-toply` makes the final output on stdout a PLY file rather than a `*.m` mesh (or a `*.pm` progressive mesh), e.g.
 `MeshToPm mesh.ply -nfaces 10000 -toply >mesh.nf10000.ply`;
 `MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`, and
 `SphereParam -to ply` writes the mesh with its spherical parameterization as lat-lon uv coordinates.

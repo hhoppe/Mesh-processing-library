@@ -48,6 +48,7 @@ prog_dirs = \
   MeshSimplify Filterprog MeshToPm FilterPM StitchPM \
   MinCycles MeshReorder \
   SphereParam SphereSample \
+  MeshChartify AtlasSample AtlasParam \
   Filtermesh Filterply Filtera3d Filterframe Filterimage Filtervideo \
   G3dOGL G3dVec VideoViewer \
 
@@ -82,6 +83,8 @@ endif
 
 G3dVec: G3dOGL                  # Compile the shared files in G3dOGL first.
 # (To make G3dVec without HH_OGLX, run "make -C ./progs/G3dVec".)
+
+AtlasParam: AtlasSample         # Compile the shared files in AtlasSample first.
 
 Meshfit: MeshToPm               # Compile the shared files in MeshToPm first.
 

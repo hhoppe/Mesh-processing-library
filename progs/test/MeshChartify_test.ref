@@ -1,0 +1,32 @@
+# Merged into 4 charts
+distinct matids=4
+charts=4
+L2 efficiency > 0.7: yes
+charts=4
+L2 efficiency > 0.7: yes
+# Lloyd clustering: 6 clusters (1 protruding faces moved)
+visualizer: 6 colors
+charts=6
+L2 efficiency > 0.9: yes
+charts=6
+L2 efficiency > 0.9: yes
+more than 100 charts: yes
+PM faces=1500
+high genus: parameterized
+assertion warning: No more valid chart merges in line N of file ...
+assertion warning: Removing the face attributes, because they vary within the charts in line N of file ...
+assertion warning: Valence 2 vertex on boundary will be degenerate in line N of file ...
+components: parameterized (-num_charts 1)
+components: parameterized (-num_charts 1 -straight_boundaries)
+assertion warning: Removing the face attributes, because they vary within the charts in line N of file ...
+assertion warning: Valence 2 vertex on boundary will be degenerate in line N of file ...
+components: parameterized (-num_charts 30)
+components: parameterized (-num_charts 30 -straight_boundaries)
+assertion warning: Removing the face attributes, because they vary within the charts in line N of file ...
+assertion warning: Valence 2 vertex on boundary will be degenerate in line N of file ...
+assertion warning: assertw(nor.normalize()) in line N of file ...
+components: parameterized (-method lloyd -num_charts 0 -lloyd_seeds 10)
+components: parameterized (-method lloyd -num_charts 0 -lloyd_seeds 10 -straight_boundaries)
+# Bent the seams of 1 charts with only 2 corners
+two charts: done
+ply: same charts

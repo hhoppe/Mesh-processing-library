@@ -108,10 +108,12 @@ class Frame : public SGrid<float, 4, 3> {
  public:
   Frame() = default;
   constexpr Frame(Vector v0, Vector v1, Vector v2, Point q) : base(V<Vec3<float>>(v0, v1, v2, q)) {}
-  [[nodiscard]] auto& v(this auto&& self, int i) {
-    return HH_CHECK_BOUNDS(i, 3), static_cast<copy_const_t<decltype(self), Vector>&>(self[i]);
-  }
-  [[nodiscard]] auto& p(this auto&& self) { return static_cast<copy_const_t<decltype(self), Point>&>(self[3]); }
+  // Row i < 3 is meant to be a Vector (an axis), and row 3 is meant to be a Point (the origin).  However, v() and p()
+  // return a Vec3<float>&, which is the actual type of the rows.  With a cast to Vector& or Point&, gcc may drop, by
+  // type-based alias analysis, a write made through the reference.  Where the distinction matters, convert explicitly,
+  // e.g. Point(frame1.p()) * frame2.
+  [[nodiscard]] constexpr auto& v(this auto&& self, int i) { return HH_CHECK_BOUNDS(i, 3), self[i]; }  // A Vector.
+  [[nodiscard]] constexpr auto& p(this auto&& self) { return self[3]; }                                // A Point.
   void zero() { fill(grid_view(), 0.f); }
   [[nodiscard]] bool is_ident() const;
   bool invert();

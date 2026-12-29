@@ -130,7 +130,7 @@ Frame get_rotate_frame() {
 
   // Snap the frame axes to the nearest canonical axes.
   for_int(i, 3) {
-    Vector& vec = frame.v(i);
+    Vec3<float>& vec = frame.v(i);
     const int axis = arg_max(abs(vec));
     vec = thrice(0.f).with(axis, sign(vec[axis]));
   }

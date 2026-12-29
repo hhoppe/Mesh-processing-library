@@ -480,7 +480,7 @@ static void act_bobble() {
   const int axis = 0;                                                 // +X is forward
   const float bobble_speed = getenv_float("G3D_BOBBLE_SPEED", 1.0f);  // Cycles per second.
   const float angle = TAU * bobble_speed * fchange;
-  tview.p() = tview.p() * Frame::rotation(axis, angle);
+  tview.p() = Point(tview.p()) * Frame::rotation(axis, angle);
 }
 
 static void g3d_michael1() {

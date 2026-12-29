@@ -94,7 +94,7 @@ bool process_frame(ObjectFrame& object_frame) {
   if (b_normalize) frame = normalized_frame(frame, 1e-2f);
   if (snap_to_axes) {
     for_int(i, 3) {
-      Vector& vec = frame.v(i);
+      Vec3<float>& vec = frame.v(i);
       const int axis = arg_max(abs(vec));
       vec = thrice(0.f).with(axis, sign(vec[axis]));
     }

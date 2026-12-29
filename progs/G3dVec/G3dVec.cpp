@@ -285,7 +285,7 @@ bool setup_ob(int i) {
   tcur = g_xobs.t[i] * tcami;
   Frame tinv;
   if (!assertw(invert(g_xobs.t[i], tinv))) return false;
-  conor = tcam.p() * tinv;
+  conor = Point(tcam.p()) * tinv;
   cullface = g_xobs.cullface[i];
   culledge = g_xobs.culledge[i];
   reverse_cull = g_xobs.reverse_cull[i];

@@ -615,7 +615,8 @@ PlyMesh GMesh::to_ply() const {
   const auto vertex_index = [&](Vertex v) { return index_of_vertex_id[vertex_id(v)]; };
   // Whether two records are identical, including their NaN values.
   const auto same_records = [](CArrayView<float> record1, CArrayView<float> record2) {
-    return std::memcmp(record1.data(), record2.data(), record1.num() * sizeof(float)) == 0;
+    // (The data() of an empty record may be null, which std::memcmp() does not allow.)
+    return record1.empty() || std::memcmp(record1.data(), record2.data(), record1.num() * sizeof(float)) == 0;
   };
   // The records of the vertices, concatenated in a single array (rather than one array each, whose many small
   // allocations are slow, notably with the Windows heap).  This array and the similar ones below are of type

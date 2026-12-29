@@ -3,45 +3,7 @@
 # Closing cycle: edges=3   length=0.014487     is_handle=1
 # Closing cycle: edges=3   length=0.0278161    is_handle=1
 # Closing cycle: edges=3   length=0.0339506    is_handle=0
-# Closing cycle: edges=3   length=0.0288968    is_handle=0
-# Closing cycle: edges=3   length=0.0325251    is_handle=1
-# Closing cycle: edges=3   length=0.0297936    is_handle=0
-# Closing cycle: edges=3   length=0.0362385    is_handle=1
-# Closing cycle: edges=3   length=0.0359958    is_handle=0
-# Closing cycle: edges=3   length=0.0355392    is_handle=1
-# Closing cycle: edges=3   length=0.0355131    is_handle=0
-# Closing cycle: edges=3   length=0.0421591    is_handle=1
-# Closing cycle: edges=3   length=0.0374561    is_handle=1
-# Closing cycle: edges=4   length=0.0460452    is_handle=0
-# Closing cycle: edges=3   length=0.0439994    is_handle=1
-# Closing cycle: edges=3   length=0.0427754    is_handle=1
-# Closing cycle: edges=3   length=0.0425541    is_handle=1
-# Closing cycle: edges=3   length=0.0415668    is_handle=0
-# Closing cycle: edges=3   length=0.043236     is_handle=1
-# Closing cycle: edges=3   length=0.0493364    is_handle=1
-# Closing cycle: edges=3   length=0.0490407    is_handle=0
-# Closing cycle: edges=3   length=0.0478398    is_handle=0
-# Closing cycle: edges=3   length=0.0566692    is_handle=1
-# Closing cycle: edges=3   length=0.0558755    is_handle=0
-# Closing cycle: edges=3   length=0.0578671    is_handle=1
-# Closing cycle: edges=3   length=0.0630996    is_handle=0
-# Closing cycle: edges=3   length=0.0642388    is_handle=1
-# Closing cycle: edges=3   length=0.0754328    is_handle=1
-# Closing cycle: edges=4   length=0.0825767    is_handle=1
-# Closing cycle: edges=3   length=0.0701374    is_handle=1
-# Closing cycle: edges=3   length=0.0765603    is_handle=0
-# Closing cycle: edges=3   length=0.0779202    is_handle=1
-# Closing cycle: edges=3   length=0.0943979    is_handle=1
-# Closing cycle: edges=3   length=0.0790824    is_handle=1
-# Closing cycle: edges=3   length=0.0798492    is_handle=1
-# Closing cycle: edges=3   length=0.0820853    is_handle=0
-# Closing cycle: edges=3   length=0.0981939    is_handle=1
-# Closing cycle: edges=4   length=0.0840692    is_handle=1
-# Closing cycle: edges=4   length=0.0937131    is_handle=1
-# Closing cycle: edges=3   length=0.102539     is_handle=1
-# Closing cycle: edges=4   length=0.105732     is_handle=1
-# Closing cycle: edges=4   length=0.095561     is_handle=0
-# Closing cycle: edges=4   length=0.108321     is_handle=1
+# ...
 # No more cycles of size <= 0.1
 # Closed 42 cycles (28 handles and 14 tunnels), resulting in mesh of genus 8
 # Genus: c=89 b=217  v=6166 f=10097 e=16318  genus=8

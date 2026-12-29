@@ -216,7 +216,12 @@ Array<Vertex> CloseMinCycles::close_cycle(const CArrayView<Vertex> vertex_loop) 
     float len = 0.f;
     for_int(i, vertex_loop.num()) len +=
         _mesh.length(_mesh.edge(vertex_loop[i], vertex_loop[(i + 1) % vertex_loop.num()]));
-    showdf("Closing cycle: edges=%-3d length=%-12g is_handle=%d\n", vertex_loop.num(), len, is_handle);
+    const int num_shown = 3;  // Of the first cycles; the statistics at the end summarize all of them.
+    const int num_closed = _total_handles + _total_tunnels;
+    if (verb || num_closed <= num_shown)
+      showdf("Closing cycle: edges=%-3d length=%-12g is_handle=%d\n", vertex_loop.num(), len, is_handle);
+    else if (num_closed == num_shown + 1)
+      showdf("...\n");
     if (verb) showdf(" (dih0=%.1f dih1=%.1f)\n", sum_dih[0], sum_dih[1]);
   }
   return new_vertices;
@@ -636,10 +641,7 @@ void CloseMinCycles::find_cycles() {
         showdf("Processed requested %d cycles\n", _options.num_cycles);
         break;
       }
-      if (_current_genus <= _options.genus) {
-        showdf("Reduced genus to %d\n", _current_genus);
-        break;
-      }
+      if (_current_genus <= _options.genus) break;
     }
   }
   showdf("Computed total of %d iterations of BFS\n", iter);

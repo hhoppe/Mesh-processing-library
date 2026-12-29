@@ -67,7 +67,7 @@ AtlasSample $t.filled.ply -texture_size 128 -signal normal -write_texture $t.5.p
   2>&1 | warnings
 printf "ply: %s\n" "$(cmp -s $t.4.png $t.5.png && echo same || echo DIFFERENT)"
 # A pipe command that reads stdin must be run only once.
-AtlasSample "sed 's/x/x/' - |" -texture_size 128 -signal normal -write_texture $t.5.png \
+AtlasSample "cat |" -texture_size 128 -signal normal -write_texture $t.5.png \
   <$t.filled.m 2>&1 | warnings
 printf "pipe: %s\n" "$(cmp -s $t.4.png $t.5.png && echo same || echo DIFFERENT)"
 AtlasSample $t.filled.ply -texture_size 128 -signal rgb $sae -write_texture $t.5.png 2>&1 |

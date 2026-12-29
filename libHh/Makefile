@@ -1,8 +1,6 @@
 MeshRoot = ..
 include $(MeshRoot)/make/Makefile_lib
 
-Video.$(extobj): includes += $(if $(VisionToolsRoot),-I$(VisionToolsRoot)/inc)
-
 ifeq ($(use_pch),1)
   pch_root = precompiled_libHh
   ifeq ($(is_win_base),1)  # CONFIG=win

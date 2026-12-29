@@ -12,8 +12,7 @@
 
 #if defined(HH_HAVE_VIDEO_LOOP)
 #define WIN32_LEAN_AND_MEAN
-#include <Windows.h>  // HRESULT, used by SLooperBase.h.
-// From ~/git/CompPhoto/Applications/VideoLooping/LoopAPILib/LoopAPILib/src/.
+#include <Windows.h>  // HRESULT.
 #include "OptSetting.h"
 #include "PipeAPI.h"
 #include "mafTime.h"

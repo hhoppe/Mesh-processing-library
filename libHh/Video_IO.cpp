@@ -379,7 +379,7 @@ class Initialize_COM_MF {
   }
   ~Initialize_COM_MF() {
     if (--s_num_video_uses) return;
-    if (1) return;  // There may still be other users, such as Vision Tools.
+    if (1) return;  // There may still be other users in the process.
     AS(MFShutdown());
     CoUninitialize();
   }
@@ -676,8 +676,6 @@ class Mf_WVideo_Implementation : public WVideo::Implementation {
     //  https://learn.microsoft.com/en-us/windows/win32/medfound/tutorial--using-the-sink-writer-to-encode-video
     // Color conversion bug:
     // Use Color Converter DSP (https://learn.microsoft.com/en-us/windows/win32/medfound/colorconverter)
-    // See "Work around for XVP color conversion problem" in
-    //   ~/git/CompPhoto/ClassLibs/VisionTools/src/fileio/MFVideoSrc.h
     {
       com_ptr<IMFAttributes> pAttributes;
       AS(MFCreateAttributes(&pAttributes, 10));

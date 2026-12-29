@@ -805,7 +805,7 @@ void do_merge(Args& args) {
     mesh.merge(omesh);
     i++;
   }
-  assertw(i >= 2);
+  assertw(i >= 1);
 }
 
 void do_outmesh() {

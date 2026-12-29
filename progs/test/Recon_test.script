@@ -8,5 +8,6 @@ export SHOW_TIMES=-1
 
 contouring_statistics() { perl -ne 'BEGIN { binmode(STDOUT); } print if /March:/..eof'; }
 
+# (Pipe only stderr; discard the output on stdout.)
 Recon ../../demos/data/curve1.pts -samplingd 0.06 -grid 30 2>&1 >/dev/null | contouring_statistics
 Recon ../../demos/data/distcap.pts -samplingd 0.02 -grid 20 2>&1 >/dev/null | contouring_statistics

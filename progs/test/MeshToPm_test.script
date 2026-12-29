@@ -8,6 +8,9 @@ export SHOW_TIMES=-1
 export NO_CONSOLE_PROGRESS=1
 export NO_DIAGNOSTICS_IN_STDOUT=1
 
+# Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
+warnings() { grep -v '^# ' || true; }
+
 d=data/meshtopm
 tmp=MeshToPm_test.tmp
 rm -rf "$tmp" && mkdir "$tmp" || exit 1
@@ -33,7 +36,7 @@ MeshToPm $d/bad_ids.m -outmesh $t.out.m -nooutput 2>&1 |
 # The .ply and .m versions of a mesh must give the same snapshot, apart from the numbering of the wedges.
 for f in tetra tetra_normals tetra_corner_uvs; do
   for ext in ply m; do
-    MeshToPm $d/$f.$ext -outmesh $t.$ext.m -nooutput 2>/dev/null
+    MeshToPm $d/$f.$ext -outmesh $t.$ext.m -nooutput 2>&1 | warnings
     perl -ne 'BEGIN { binmode(STDOUT); } next if /^#/; s/wid=\d+ ?//; print' $t.$ext.m >$t.$ext.txt
   done
   if cmp -s $t.ply.txt $t.m.txt; then echo "$f: ply and m agree"; else echo "$f: ply and m differ"; fi
@@ -45,8 +48,8 @@ for args in "data/cathead.m" ../../demos/data/57chevy.orig.m "$d/sliver.m" "$d/v
   "$d/hemisphere_4charts.m -strict_sharp 2 -min_chart_bnd_vertices 5"; do
   MeshToPm $args -roundtrip_check -original_indices $t.oi.txt >$t.pm 2>$t.err
   A=$(basename ${args%% *}) perl -ne 'BEGIN { binmode(STDOUT); } print "$ENV{A}: $1\n" if /(roundtrip: ok.*)/' $t.err
-  FilterPM $t.pm -finest -outmesh 2>/dev/null |
-    perl -ne 'BEGIN { binmode(STDOUT); } $n++ if /^Face/; END { print "  FilterPM finest faces=$n\n"; }'
+  FilterPM $t.pm -finest -outmesh 2>&1 >$t.m | warnings
+  perl -ne 'BEGIN { binmode(STDOUT); } $n++ if /^Face/; END { print "  FilterPM finest faces=$n\n"; }' $t.m
   perl -ne 'BEGIN { binmode(STDOUT); } print "  original indices=$_" if $. == 1' $t.oi.txt
 done
 
@@ -74,12 +77,12 @@ for args in "data/cathead.m" "$d/variants.m" "$d/sliver.m" "$d/hemisphere_4chart
 done
 
 # The progressive mesh must not depend on the number of threads.
-FilterPM ../../demos/data/spheretext.pm -nf 1400 -outmesh >$t.m 2>/dev/null
-MeshToPm $t.m >$t.a.pm 2>/dev/null
-OMP_NUM_THREADS=1 MeshToPm $t.m >$t.b.pm 2>/dev/null
+FilterPM ../../demos/data/spheretext.pm -nf 1400 -outmesh 2>&1 >$t.m | warnings
+MeshToPm $t.m 2>&1 >$t.a.pm | warnings
+OMP_NUM_THREADS=1 MeshToPm $t.m 2>&1 >$t.b.pm | warnings
 if cmp -s $t.a.pm $t.b.pm; then echo "PM independent of the number of threads"; else echo "PM depends on threads"; fi
 
 # With -toply, the final output is the simplified mesh as PLY instead of the progressive mesh.
-MeshToPm data/cathead.m -nfaces 100 -toply 2>/dev/null |
-  perl -ne 'BEGIN { binmode(STDOUT); } print "toply: $_" if /^(ply|element face)/'
+MeshToPm data/cathead.m -nfaces 100 -toply 2>&1 >$t.ply | warnings
+perl -ne 'BEGIN { binmode(STDOUT); } print "toply: $_" if /^(ply|element face)/' $t.ply
 

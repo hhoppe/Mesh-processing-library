@@ -6,6 +6,9 @@
 set -e -o pipefail
 export SHOW_TIMES=-1
 
+# Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
+warnings() { grep -v '^# ' || true; }
+
 mesh=../../demos/data/cessna.orig.m
 
 # Where two triangles barely touch, rounding determines whether they intersect in an edge of length about 1e-5, so
@@ -16,8 +19,10 @@ omit_tiny_edges() {
       ($1 - $4) ** 2 + ($2 - $5) ** 2 + ($3 - $6) ** 2 < 1e-4 ** 2 ? "" : $&}gme'
 }
 
-(Filtermesh $mesh -toa3d | Filtera3d -intersect 2>/dev/null | omit_tiny_edges |
-  Filtera3d -stat 2>&1 | grep -v 'edgel:') 2>&1
+Filtermesh $mesh -toa3d | Filtera3d -intersect 2>&1 >Filtera3d_test.a3d | warnings
+(omit_tiny_edges <Filtera3d_test.a3d | Filtera3d -stat 2>&1 | grep -v 'edgel:') 2>&1
 
 (Filtermesh $mesh -toa3d | Filtera3d -tessellate 2 |
   Filtera3d -stat 2>&1 | grep -v Splanar)
+
+rm -f Filtera3d_test.a3d

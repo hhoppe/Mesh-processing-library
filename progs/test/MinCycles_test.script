@@ -5,11 +5,16 @@
 set -e -o pipefail
 export SHOW_TIMES=-1
 
-(FilterPM ../../demos/data/office.pm -nf 10000 -outmesh 2>/dev/null |
-  MinCycles - -frac_cycle_length 1.2 -max_cycle_length .10 -noo >/dev/null) 2>&1 |
+# Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
+warnings() { grep -v '^# ' || true; }
+
+FilterPM ../../demos/data/office.pm -nf 10000 -outmesh 2>&1 >MinCycles_test.m | warnings
+
+MinCycles MinCycles_test.m -frac_cycle_length 1.2 -max_cycle_length .10 -noo 2>&1 |
   perl -ne 'BEGIN { binmode(STDOUT); } print unless /Computed total of .* iterations|Scount|Szipper|Scyclelen/'
 
 # The maximum length as a fraction of the diagonal of the bounding box, which is 6.15 here.
-FilterPM ../../demos/data/office.pm -nf 10000 -outmesh 2>/dev/null |
-  MinCycles - -frac_cycle_length 1.2 -max_cycle_frac .02 -noo 2>&1 |
+MinCycles MinCycles_test.m -frac_cycle_length 1.2 -max_cycle_frac .02 -noo 2>&1 |
   perl -ne 'BEGIN { binmode(STDOUT); } print if /No more cycles|^# Closed|assertion/'
+
+rm -f MinCycles_test.m

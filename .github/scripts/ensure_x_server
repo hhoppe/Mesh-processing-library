@@ -14,7 +14,7 @@ if [[ $(uname -s) == Darwin ]]; then
   export LIBGL_ALWAYS_SOFTWARE=1  # The hosted runners have no GPU.
 fi
 
-is_up() { xset q >/dev/null 2>&1; }
+is_up() { xset q >&/dev/null; }
 
 if is_up; then exit 0; fi
 

@@ -11,7 +11,7 @@ FilterPM $mesh | FilterPM -info -nf 4000 -minfo -finest -minfo -coarsest -minfo 
 
 echo '++'
 
-FilterPM $mesh -reorder_vspl -compression -noo 2>&1 | cat
+FilterPM $mesh -reorder_vspl -compression -noo >/dev/null
 
 echo '++'
 

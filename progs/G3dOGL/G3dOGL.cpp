@@ -3487,16 +3487,18 @@ int fill_flat_vertex_buffer(unsigned vertex_buffer, ArrayView<Vec3<int>> triangl
   const Array<int> old_index = make_flat_vertices(triangles, triangle_normals, positions.num(), normals);
   const bool has_uvs = uvs.num() > 0;
   const int stride = int(sizeof(Point) + sizeof(Vector) + (has_uvs ? sizeof(Uv) : 0));
-  Array<uint8_t> vertices(old_index.num() * stride);
+  // The size in bytes may exceed the range of int, and thus that of Array.
+  const int64_t num_bytes = int64_t{old_index.num()} * stride;
+  const auto vertices = std::make_unique_for_overwrite<uint8_t[]>(num_bytes);
   parallel_for({.cycles_per_elem = 60}, range(old_index.num()), [&](int i) {
     const int vi = old_index[i];
-    uint8_t* const p = vertices.data() + int64_t{i} * stride;
+    uint8_t* const p = vertices.get() + int64_t{i} * stride;
     std::memcpy(p, positions[vi].data(), sizeof(Point));
     std::memcpy(p + sizeof(Point), normals[i].data(), sizeof(Vector));
     if (has_uvs) std::memcpy(p + sizeof(Point) + sizeof(Vector), uvs[vi].data(), sizeof(Uv));
   });
   glBindBuffer(GL_ARRAY_BUFFER, vertex_buffer);
-  glBufferData(GL_ARRAY_BUFFER, vertices.num(), vertices.data(), usage);
+  glBufferData(GL_ARRAY_BUFFER, num_bytes, vertices.get(), usage);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   return stride;
 }
@@ -5474,17 +5476,19 @@ void PlyState::create_buffers() {
   allocate(ply._normals.num() > 0, int(sizeof(Vector)), _offset_normals);
   allocate(ply._colors.num() > 0, int(sizeof(Pixel)), _offset_colors);
   allocate(ply._uvs.num() > 0, int(sizeof(Uv)), _offset_uvs);
-  Array<uint8_t> vertices(nv * _stride);
+  // The size in bytes may exceed the range of int, and thus that of Array.
+  const int64_t num_bytes = int64_t{nv} * _stride;
+  const auto vertices = std::make_unique_for_overwrite<uint8_t[]>(num_bytes);
   for_int(i, nv) {
     const int vi = old_index[i];
-    uint8_t* const p = vertices.data() + int64_t{i} * _stride;
+    uint8_t* const p = vertices.get() + int64_t{i} * _stride;
     std::memcpy(p, ply._points[vi].data(), sizeof(Point));
     if (_offset_normals >= 0) std::memcpy(p + _offset_normals, ply._normals[vi].data(), sizeof(Vector));
     if (_offset_colors >= 0) std::memcpy(p + _offset_colors, ply._colors[vi].data(), sizeof(Pixel));
     if (_offset_uvs >= 0) std::memcpy(p + _offset_uvs, ply._uvs[vi].data(), sizeof(Uv));
   }
   glBindBuffer(GL_ARRAY_BUFFER, _buffers[0]);
-  glBufferData(GL_ARRAY_BUFFER, vertices.num(), vertices.data(), GL_STATIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, num_bytes, vertices.get(), GL_STATIC_DRAW);
   glBindBuffer(GL_ARRAY_BUFFER, 0);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, _buffers[1]);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.num() * int64_t{sizeof(int)}, indices.data(), GL_STATIC_DRAW);

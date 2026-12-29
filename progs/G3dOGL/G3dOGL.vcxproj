@@ -49,6 +49,7 @@
     <ClInclude Include="ScGeomorph.h" />
     <ClInclude Include="SimplicialComplex.h" />
     <ClInclude Include="SplitRecord.h" />
+    <ResourceCompile Include="G3dOGL.rc" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MeshRoot)\libHh\libHh.vcxproj">

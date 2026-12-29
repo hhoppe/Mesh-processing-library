@@ -38,6 +38,7 @@
     <ClCompile Include="..\G3dOGL\G3devent.cpp" />
     <ClCompile Include="..\G3dOGL\G3dio.cpp" />
     <ClCompile Include="G3dVec.cpp" />
+    <ResourceCompile Include="G3dVec.rc" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MeshRoot)\libHh\libHh.vcxproj">

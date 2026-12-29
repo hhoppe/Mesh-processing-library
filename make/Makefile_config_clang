@@ -49,6 +49,8 @@ endif
 
 AR = llvm-ar
 RANLIB = llvm-ranlib
+extres = res
+cmd_res = llvm-rc -fo $@ $<
 
 LDFLAGS += -fuse-ld=lld#  Use the (faster) linker from the LLVM toolchain; implies "-Wl,-incremental:no".
 LDFLAGS += -Wl,-debug#  Write a *.pdb file (adjacent to *.exe) to enable stacktrace.

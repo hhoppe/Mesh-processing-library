@@ -21,6 +21,11 @@ outputs = $(exe:%=%.ou)
 
 extra_objs +=#  This variable must be defined prior to use as a dependency.
 
+# On Windows, link the resource script $(prog).rc, if any, into the executable; its icon 1 is that of the program.
+extres ?= res.o
+cmd_res ?= windres $< $@
+res = $(if $(is_mswin:0=),$(patsubst %.rc,%.$(extres),$(wildcard $(prog).rc)))
+
 all: progs
 
 depend $(make_dep): $(MeshRoot)/make/Makefile_defs#  Regenerate if the recipe (cmd_makedep) may have changed.
@@ -36,8 +41,11 @@ libs:
 
 progs: $(exe)
 
-$(exe): $(obj) $(extra_objs) $(foreach n,$(LDLIBS),$(if $(findstring /,$(n)),$(n)))
-	$(CXX) $(LDOUTPUT) $(TARGET_ARCH) $(call add_drive,$(obj) $(extra_objs) $(LDLIBS)) $(LDFLAGS)
+$(exe): $(obj) $(extra_objs) $(res) $(foreach n,$(LDLIBS),$(if $(findstring /,$(n)),$(n)))
+	$(CXX) $(LDOUTPUT) $(TARGET_ARCH) $(call add_drive,$(obj) $(extra_objs) $(res) $(LDLIBS)) $(LDFLAGS)
+
+%.$(extres): %.rc $(wildcard *.ico)
+	$(cmd_res)
 
 test: $(outputs)
 	$(cmd_diffs_summary)
@@ -53,7 +61,7 @@ built_ou.$(build_variant):
 	@touch built_ou.$(build_variant)
 
 mostlyclean:
-	rm -f $(obj) built_ob.$(extobj).* built_ou.* $(outputs) $(outputs:%.ou=%.diff) built_as.$(extasm).* $(CRUMBS)
+	rm -f $(obj) built_ob.$(extobj).* built_ou.* $(outputs) $(outputs:%.ou=%.diff) built_as.$(extasm).* $(res) $(CRUMBS)
 clean: mostlyclean
 	rm -f $(exe) $(exe:%=%.ilk) $(exe:%=%.pdb)
 deepclean: clean

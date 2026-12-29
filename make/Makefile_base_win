@@ -8,6 +8,8 @@ include $(dir $(lastword $(MAKEFILE_LIST)))Makefile_base_vc
 extobj = obj
 extlib = lib
 extasm = asm
+extres = res
+cmd_res = rc -nologo -fo $@ $<
 CRUMBS ?= *.$(extasm) tmp_*.$(extobj) *.ilk *.pdb *[A-Za-z_0-9]?.pch#  *.pch would incorrectly include clang "*.h.pch".
 LDOUTPUT ?= -Fe$@
 obj_output = -Fo$(1)#  Use $(call obj_output,...) to invoke this macro.
@@ -107,19 +109,6 @@ ifeq ($(use_pch),1)
   cxxall += -Yu$(abs_pch_file) -FI$(abs_pch_file) -Fp$(abs_pch_file:.h=.pch)
 endif
 
-
-## Embedding resources:
-# If I wanted to embed a *.ICO icon resource into the executable, I would need rules to achieve the following:
-# Windows: http://stackoverflow.com/a/1208113/1190077
-#  resource.rc:
-#  101          ICON                    "my_icon.ico"
-#  rc -fo resource.res resource.rc
-#  cvtres -machine:ix86 -out:resource.obj resource.res
-#  and then link with resource.obj (or maybe link directly with resource.res?)
-# gcc: http://fragglet.livejournal.com/4448.html
-#  windres resource.rc resource.o
-#  %.o : %.rc
-#         windres $^ -o $@
 
 ## Linking issues:
 # ~/prevproj/2004/geomclipmap/Other/PTCV2_x64/:

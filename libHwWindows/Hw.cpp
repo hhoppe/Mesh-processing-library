@@ -1065,7 +1065,12 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
   wnd_class.cbClsExtra = 0;
   wnd_class.cbWndExtra = 0;
   wnd_class.hInstance = _hInstance;
-  wnd_class.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+  // The icon is the resource numbered 1 in the executable (see make/Makefile_prog), or else a generic one.
+  const auto load_icon = [&](int size) {
+    const HANDLE icon = LoadImageW(_hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, size, size, LR_DEFAULTCOLOR);
+    return icon ? static_cast<HICON>(icon) : LoadIcon(nullptr, IDI_APPLICATION);
+  };
+  wnd_class.hIcon = load_icon(GetSystemMetrics(SM_CXICON));
   wnd_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
   // Here, hbrBackground was (HBRUSH) GetStockObject(BLACK_BRUSH), then nullptr, then HBRUSH(COLOR_WINDOW + 1),
   //  which stays white under a dark theme and so flashed white before the first frame.
@@ -1074,9 +1079,7 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
   wnd_class.lpszMenuName = nullptr;
   const std::wstring wargv0 = utf16_from_utf8(_argv0);  // Must live until the RegisterClassExW() call.
   wnd_class.lpszClassName = wargv0.c_str();
-  wnd_class.hIconSm = LoadIcon(nullptr, IDI_APPLICATION);
-  // wnd_class.hIconSm      = LoadImage(_hInstance, MAKEINTRESOURCE(5), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
-  //                                    GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+  wnd_class.hIconSm = load_icon(GetSystemMetrics(SM_CXSMICON));
   assertx(RegisterClassExW(&wnd_class));
   RECT rect = {0, 0, _win_dims[1], _win_dims[0]};  // Left, top, right, bottom.
   assertx(AdjustWindowRect(&rect, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0));

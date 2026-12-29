@@ -35,6 +35,7 @@
     </ClCompile>
     <ClInclude Include="GradientDomainLoop.h" />
     <ClInclude Include="LoopParameters.h" />
+    <ResourceCompile Include="VideoViewer.rc" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(MeshRoot)\libHh\libHh.vcxproj">

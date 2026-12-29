@@ -14,6 +14,7 @@ class CloseMinCycles {
  public:
   struct Options {
     float max_cycle_length{BIGFLOAT};                       // Maximum Euclidean length of found cycles.
+    float max_cycle_frac{BIGFLOAT};                         // Same, as a fraction of the mesh bbox diagonal.
     int max_cycle_nedges{std::numeric_limits<int>::max()};  // Maximum number of edges of found cycles.
     int num_cycles{std::numeric_limits<int>::max()};        // Maximum number of found cycles.
     int genus{0};                                           // Minimum genus of topologically simplified mesh.
@@ -35,6 +36,7 @@ class CloseMinCycles {
   int _total_handles{0};
   int _total_tunnels{0};
   float _offset_magnitude{0.f};
+  float _max_cycle_length;  // The smaller of the two limits in _options.
   Flag e_joined(Edge e);
   void flood_reinitialize(Vertex vseed);
   Array<Vertex> close_cycle(CArrayView<Vertex> vertex_loop);

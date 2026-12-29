@@ -17,6 +17,7 @@ int main(int argc, const char** argv) {
   HH_ARGSC("A mesh is read from stdin or first arg.  Subsequent options are:");
   HH_ARGSC(HH_ARGS_INDENT "Criteria for stopping topological simplification:");
   HH_ARGSP_O(max_cycle_length, "len : when smallest cycle exceeds specified length");
+  HH_ARGSP_O(max_cycle_frac, "f : same, as fraction of bounding box diagonal (.02)");
   HH_ARGSP_O(max_cycle_nedges, "n : when smallest cycle has > n edges");
   HH_ARGSP_O(num_cycles, "n : after removing this number of cycles");
   HH_ARGSP_O(genus, "g : when mesh genus <= g");

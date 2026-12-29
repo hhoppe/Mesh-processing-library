@@ -76,9 +76,12 @@ bool difference_is_within_relative_eps(float a, float b, float eps) { return abs
 }  // namespace
 
 CloseMinCycles::CloseMinCycles(GMesh& mesh, Options options) : _mesh(mesh), _options(std::move(options)) {
-  if (_options.frac_offset) {
+  _max_cycle_length = _options.max_cycle_length;
+  if (_options.frac_offset || _options.max_cycle_frac < BIGFLOAT) {
     const Bbox bbox{_mesh.vertices() | views::transform([&](Vertex v) { return _mesh.point(v); })};
     _offset_magnitude = _options.frac_offset * bbox.max_side();
+    if (_options.max_cycle_frac < BIGFLOAT)
+      _max_cycle_length = min(_max_cycle_length, _options.max_cycle_frac * mag(bbox[1] - bbox[0]));
   }
 }
 
@@ -549,8 +552,8 @@ void CloseMinCycles::find_cycles() {
       showdf("No more cycles at all\n");
       break;
     }
-    if (lbsr > _options.max_cycle_length / 2.f) {
-      showdf("No more cycles of size <= %g\n", _options.max_cycle_length);
+    if (lbsr > _max_cycle_length / 2.f) {
+      showdf("No more cycles of size <= %g\n", _max_cycle_length);
       break;
     }
     ++iter;

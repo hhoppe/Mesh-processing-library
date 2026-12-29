@@ -8,3 +8,8 @@ export SHOW_TIMES=-1
 (FilterPM ../../demos/data/office.pm -nf 10000 -outmesh 2>/dev/null |
   MinCycles - -frac_cycle_length 1.2 -max_cycle_length .10 -noo >/dev/null) 2>&1 |
   perl -ne 'BEGIN { binmode(STDOUT); } print unless /Computed total of .* iterations|Scount|Szipper|Scyclelen/'
+
+# The maximum length as a fraction of the diagonal of the bounding box, which is 6.15 here.
+FilterPM ../../demos/data/office.pm -nf 10000 -outmesh 2>/dev/null |
+  MinCycles - -frac_cycle_length 1.2 -max_cycle_frac .02 -noo 2>&1 |
+  perl -ne 'BEGIN { binmode(STDOUT); } print if /No more cycles|^# Closed|assertion/'

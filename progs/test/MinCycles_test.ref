@@ -47,3 +47,5 @@
 # Genus: c=89 b=217  v=6166 f=10097 e=16318  genus=8
 # Summary of statistics:
 # Scyclene:           (42     )           3:4            av=3.1666667      sd=0.37719547
+# No more cycles of size <= 0.122909
+# Closed 44 cycles (30 handles and 14 tunnels), resulting in mesh of genus 6

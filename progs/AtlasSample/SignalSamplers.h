@@ -12,8 +12,8 @@ namespace hh {
 // A signal defined on the surface, evaluated at a surface point with a given unit normal.
 using SignalSampler = std::function<Vec3<float>(const Point& point, const Vector& normal)>;
 
-// A signal defined by a per-corner attribute ("rgb" or "normal") of a separate (typically more detailed) mesh, which
-// is transferred onto the surface by normal shooting: the signal at a surface point is the attribute interpolated at
+// A signal defined by a per-corner attribute ("normal", "rgb", or "uv", whose third component is zero) of a separate
+// (typically more detailed) mesh, which is transferred onto the surface by normal shooting: the signal at a surface point is the attribute interpolated at
 // the nearest intersection of the normal line with the detailed mesh, within a maximum distance; if there is no such
 // intersection, it is the attribute at the closest point of the detailed mesh.
 class NormalShootingSampler {

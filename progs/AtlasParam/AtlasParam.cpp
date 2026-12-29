@@ -165,7 +165,7 @@ int main(int argc, const char** argv) {
   HH_ARGSF_O(visualize, ": pipe progress of domain parameterization to a G3dOGL viewer");
   HH_ARGSF_O(wait_on_visualizer, ": exit only after the user closes the G3dOGL viewer");
   HH_ARGSC("Signal-specialized parameterization:");
-  HH_ARGSP(signal, "name : signal to specialize for (rgb, normal, or position)");
+  HH_ARGSP(signal, "name : signal to specialize for (position, normal, or rgb)");
   HH_ARGSP(signal_mesh, "mesh : take signal by normal-shooting this detailed mesh");
   HH_ARGSP(signal_image, "image : take the rgb signal by projecting this image");
   HH_ARGSP(signal_frame, "view.s3d : viewpoint for -signal_image");

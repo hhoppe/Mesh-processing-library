@@ -8,6 +8,7 @@ rgb_position: sae < .003: yes
 voxel: sae < .5: yes
 shoot: sae < .06: yes
 project: sae < .15: yes
+texture_signal_mesh: sae < .06: yes
 evaluate: sae < .006: yes
 filled: some faces omitted
 ply: same

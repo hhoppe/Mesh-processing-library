@@ -53,6 +53,11 @@ AtlasSample $t.m -texture_size 128 -signal normal -signal_mesh $t.full.m \
   $sae -write_texture $t.7.png 2>&1 | check shoot .06
 AtlasSample $t.m -texture_size 128 -signal rgb -signal_image data/lake.png \
   -signal_frame $t.s3d $sae -write_texture $t.8.png 2>&1 | check project .15
+# A texture created from an image using the "Ouv" of the mesh itself has a small error with respect to the same image
+# looked up using the "uv" of a separate mesh, here with the same geometry.
+perl -pe 'BEGIN { binmode(STDOUT); } s/uv=(\([^)]*\))/uv=$1 Ouv=$1/' $t.m >$t.ouv.m
+AtlasSample $t.ouv.m -texture_size 128 -signal texture -texture_file data/lake.png -write_texture $t.10.png \
+  -signal_mesh $t.m $sae -evaluate_texture $t.10.png 2>&1 | check texture_signal_mesh .06
 # The error of an existing texture, here the supersampled normal map.
 AtlasSample $t.m -signal normal $sae -evaluate_texture $t.2.png 2>&1 | check evaluate .006
 

@@ -22,8 +22,8 @@ class NormalShootingSampler::Implementation {
   Implementation(GMesh mesh, const string& signal_name, float max_distance_fraction)
       : _mesh(std::move(mesh)), _mesh_search(_mesh, {}) {
     if (!_mesh.num_faces()) assertnever("The detailed mesh has no faces");
-    if (!(signal_name == "rgb" || signal_name == "normal"))
-      assertnever("Signal '" + signal_name + "' of the detailed mesh is not rgb or normal");
+    if (!contains(V<std::string_view>("normal", "rgb", "uv"), signal_name))
+      assertnever("Signal '" + signal_name + "' of the detailed mesh is not normal, rgb, or uv");
     const Bbox<float, 3> bbox{_mesh.vertices() | views::transform([&](Vertex v) { return _mesh.point(v); })};
     _max_distance = max_distance_fraction * mag(bbox[1] - bbox[0]);
     int max_face_id = 0;
@@ -33,8 +33,16 @@ class NormalShootingSampler::Implementation {
       const Vec3<Vertex> vertices = _mesh.triangle_vertices(f);
       Vec3<Vec3<float>>& corner_signals = _corner_signals[_mesh.face_id(f)];
       for_int(j, 3) {
-        if (!_mesh.parse_corner_key_vec(_mesh.corner(vertices[j], f), signal_name.c_str(), corner_signals[j]))
-          assertnever("Detailed mesh lacks '" + signal_name + "' attribute");
+        const Corner c = _mesh.corner(vertices[j], f);
+        bool present;
+        if (signal_name == "uv") {
+          Uv uv;
+          present = _mesh.parse_corner_key_vec(c, "uv", uv);
+          if (present) corner_signals[j] = Vec3<float>(uv[0], uv[1], 0.f);
+        } else {
+          present = _mesh.parse_corner_key_vec(c, signal_name.c_str(), corner_signals[j]);
+        }
+        if (!present) assertnever("Detailed mesh lacks '" + signal_name + "' attribute");
       }
     }
   }

@@ -593,6 +593,9 @@ G3dOGL bunny.lod.atlas.m -st demos/data/bunny.s3d -texturemap bunny.lod.normalma
 - shows the simplified mesh using flat shading (`Dm`) and mesh edges (`De`), and
 - after 1 second, enables normal mapping.
 
+Similarly, `AtlasSample -signal texture -signal_mesh original.obj -texture_file original.jpg` transfers the colors of a
+textured original mesh, looked up using its own `uv` coordinates, so the simplified mesh need not preserve them.
+
 Among other options, `AtlasParam -straight_boundaries` creates a parameterization that is valid for all the meshes of
 the progressive mesh, so that they can share one texture
 \[[Sander et al. 2001](https://hhoppe.com/proj/tmpm/)\], and `AtlasParam -signal` allocates more texture area to the

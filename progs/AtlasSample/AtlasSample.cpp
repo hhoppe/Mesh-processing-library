@@ -22,10 +22,10 @@ using namespace hh;
 namespace {
 
 string mesh_filename;  // Parameterized mesh (".m" or ".ply"), with per-corner "uv" texture coordinates.
-string signal_;        // Surface signal {normal, rgb, texture, position, voxel}.
+string signal_;        // Surface signal {position, normal, rgb, texture, voxel}.
 AtlasSampler::Options options;
-string texture_file;  // Source image for the "texture" signal, looked up using the per-corner "Ouv".
-string signal_mesh;   // Detailed mesh from which the "normal" or "rgb" signal is taken by normal shooting.
+string texture_file;  // Source image for the "texture" signal, looked up using "Ouv" (or the "uv" of signal_mesh).
+string signal_mesh;   // Detailed mesh from which the "normal", "rgb", or "texture" signal is taken by normal shooting.
 string signal_image;  // Image projected onto the surface to give the "rgb" signal.
 string signal_frame;  // View frame (.s3d) for signal_image.
 int voxel_grid_resolution = 50;
@@ -394,14 +394,45 @@ Vector get_normal(int f, const Bary& bary) {
   return normal;
 }
 
+// Returns a function that evaluates the image `texture_file` at given texture coordinates.
+std::function<Vec3<float>(const Uv& uv)> get_texture_lookup() {
+  if (texture_file == "") assertnever("Signal 'texture' requires -texture_file");
+  // The source texture is kept for subsequent actions.
+  static string loaded_texture_file;
+  static std::shared_ptr<Matrix<Vector4>> loaded_texture;
+  if (texture_file != loaded_texture_file) {
+    HH_TIMER("_read_texture_file");
+    const Image image(texture_file);
+    loaded_texture = std::make_shared<Matrix<Vector4>>(image.dims());
+    convert(image, *loaded_texture);
+    loaded_texture_file = texture_file;
+  }
+  const std::shared_ptr<Matrix<Vector4>> texture = loaded_texture;
+  const auto sampler =
+      std::make_shared<Sampler<2, Vector4>>(*texture, SamplingOptions<2>{.filter = "cubic", .boundary = "reflect"});
+  return [texture, sampler](const Uv& uv) {
+    // The image origin is at the upper left, whereas the uv origin is at the lower left.
+    const Vector4 color = (*sampler)(V(1.f - uv[1], uv[0]));
+    return Vec3<float>(color[0], color[1], color[2]);
+  };
+}
+
 // The signal taken from a detailed mesh (-signal_mesh) or an image (-signal_image); AtlasParam has the same options.
 AtlasSampler::FaceSignal get_external_signal() {
   SignalSampler sampler;
   if (signal_mesh != "") {
     if (signal_image != "") assertnever("-signal_mesh and -signal_image are mutually exclusive");
-    if (signal_ != "normal" && signal_ != "rgb") assertnever("-signal_mesh requires -signal normal or -signal rgb");
+    if (!contains(V<std::string_view>("normal", "rgb", "texture"), signal_))
+      assertnever("-signal_mesh requires -signal normal, rgb, or texture");
+    const auto lookup = signal_ == "texture" ? get_texture_lookup() : nullptr;
     GMesh detailed_mesh;
     detailed_mesh.read(RFile(signal_mesh)());
+    if (lookup) {
+      const NormalShootingSampler uv_sampler(std::move(detailed_mesh), "uv");
+      return [lookup, uv_sampler](int f, const Bary& bary) {
+        return lookup(uv_sampler(interp(g_faces.points[f], bary), get_normal(f, bary)).head<2>());
+      };
+    }
     sampler = NormalShootingSampler(std::move(detailed_mesh), signal_);
   } else {
     if (signal_ != "rgb") assertnever("-signal_image requires -signal rgb");
@@ -446,26 +477,7 @@ AtlasSampler::FaceSignal get_signal() {
   }
   if (signal_ == "texture") {
     require(!g_faces.ouvs.empty(), "per-corner Ouv in the mesh");
-    require(texture_file != "", "-texture_file");
-    // The source texture is kept for subsequent actions.
-    static string loaded_texture_file;
-    static std::shared_ptr<Matrix<Vector4>> loaded_texture;
-    if (texture_file != loaded_texture_file) {
-      HH_TIMER("_read_texture_file");
-      const Image image(texture_file);
-      loaded_texture = std::make_shared<Matrix<Vector4>>(image.dims());
-      convert(image, *loaded_texture);
-      loaded_texture_file = texture_file;
-    }
-    const std::shared_ptr<Matrix<Vector4>> texture = loaded_texture;
-    const auto sampler =
-        std::make_shared<Sampler<2, Vector4>>(*texture, SamplingOptions<2>{.filter = "cubic", .boundary = "reflect"});
-    return [texture, sampler](int f, const Bary& bary) {
-      const Uv uv = interp(g_faces.ouvs[f], bary);
-      // The image origin is at the upper left, whereas the uv origin is at the lower left.
-      const Vector4 color = (*sampler)(V(1.f - uv[1], uv[0]));
-      return Vec3<float>(color[0], color[1], color[2]);
-    };
+    return [lookup = get_texture_lookup()](int f, const Bary& bary) { return lookup(interp(g_faces.ouvs[f], bary)); };
   }
   if (signal_ == "position" || signal_ == "voxel") {
     const Bbox bbox{g_faces.points | views::join};
@@ -493,7 +505,7 @@ void report_error(const string& what, const SignalApproximationError& error) {
 
 void do_signal(Args& args) {
   signal_ = args.get_string();
-  if (!contains(V<std::string_view>("normal", "rgb", "texture", "position", "voxel"), signal_))
+  if (!contains(V<std::string_view>("position", "normal", "rgb", "texture", "voxel"), signal_))
     assertnever("Signal '" + signal_ + "' not recognized");
   // The signal "normal" encodes unit vectors, unless a subsequent -unit_normals says otherwise.
   options.unit_normals = signal_ == "normal";
@@ -532,8 +544,8 @@ void do_evaluate_texture(Args& args) {
 int main(int argc, const char** argv) {
   ParseArgs args(argc, argv);
   HH_ARGSC("A parameterized .m or .ply mesh (with per-corner uv) is read from stdin or first arg.  Options are:");
-  HH_ARGSD(signal, "name : select {normal, rgb, texture, position, voxel}");
-  HH_ARGSP(texture_file, "image : source of 'texture' signal, via per-corner Ouv");
+  HH_ARGSD(signal, "name : select {position, normal, rgb, texture, voxel}");
+  HH_ARGSP(texture_file, "image : 'texture' signal, via Ouv (or uv of signal_mesh)");
   HH_ARGSP(signal_mesh, "mesh : take signal by normal-shooting this detailed mesh");
   HH_ARGSP(signal_image, "image : take the rgb signal by projecting this image");
   HH_ARGSP(signal_frame, "view.s3d : viewpoint for -signal_image");
@@ -556,6 +568,8 @@ int main(int argc, const char** argv) {
   HH_ARGSC("  AtlasSample bunny.lo.m -signal normal -signal_mesh bunny.atlas.m -texture_size 1024 \\");
   HH_ARGSC("    -write_texture bunny.lo.normal.png");
   HH_ARGSC("  AtlasSample mesh.uv.m -signal texture -texture_file orig.jpg -texture_size 8192 -write_texture rgb.png");
+  HH_ARGSC("  AtlasSample simplified.atlas.m -signal texture -signal_mesh orig.obj -texture_file orig.jpg \\");
+  HH_ARGSC("    -texture_size 4096 -write_texture simplified.rgb.png");
 
   const string arg0 = args.num() ? args.peek_string() : "";
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);

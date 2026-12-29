@@ -108,7 +108,7 @@ for variant in light dark; do
     2>/dev/null
   render bunny_sphere 1100x1100 "$tmp/bunny_sphere.m" -st $data/unitsphere_ang.s3d
   render bunny_remesh 1100x1100 "$tmp/bunny_remesh.m" -st $data/bunny.s3d -key DmDe
-  normalmap=$results/bunny.spheresample.octaflat.unrotated.normalmap.png
+  normalmap=$results/bunny.octaflat.unrotated.normalmap.png
   render bunny_normalmap 1100x1100 "$tmp/bunny_remesh.m" -st $data/bunny.s3d \
     -texturemap $normalmap -texturenormal 1 -key Dt
   side=$((height * 9 / 10)); pad=$(((height - side) / 2))  # The normal map, as a square slightly smaller.

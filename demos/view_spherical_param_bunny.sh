@@ -19,7 +19,7 @@ fi
 # The windows are linked in raster order, and the last one waits for a first frame before opening (-waitframe in
 # g3d_cmp), so the third window writes a single frame ('!') and then turns off its output ('O').
 show_normal_mapped() {
-  local normalmap=results/bunny.spheresample.$1.unrotated.normalmap.png
+  local normalmap=results/bunny.$1.unrotated.normalmap.png
   (
     export PM_LOD_LEVEL=0.0145
     g3d_cmp -win1 "-texturemap $normalmap -texturenormal 1 -key Dt -lighta .25 -lights .8 -st data/bunny.s3d" \

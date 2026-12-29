@@ -24,7 +24,7 @@ set PM_LOD_LEVEL=0.0145
 echo.
 echo Here is a progressive mesh with an octaflat-parameterized normal map.
 echo.
-set normalmap=results/bunny.spheresample.octaflat.unrotated.normalmap.png
+set normalmap=results/bunny.octaflat.unrotated.normalmap.png
 call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25 -lights .8 -st data/bunny.s3d" ^
              -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0 -st data/bunny.s3d" ^
              -win3 "-key DU -edgecolor #00b000 -hwdelay .2 -hwkey O -st data/bunny.s3d" ^
@@ -35,7 +35,7 @@ call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25
 echo.
 echo Here is a progressive mesh with a longitude-latitude-parameterized normal map.
 echo.
-set normalmap=results/bunny.spheresample.lonlat.unrotated.normalmap.png
+set normalmap=results/bunny.lonlat.unrotated.normalmap.png
 call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25 -lights .8 -st data/bunny.s3d" ^
              -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0 -st data/bunny.s3d" ^
              -win3 "-key DU -edgecolor #00b000 -hwdelay .2 -hwkey O -st data/bunny.s3d" ^

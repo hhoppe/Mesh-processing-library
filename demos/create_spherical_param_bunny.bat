@@ -44,15 +44,19 @@ SphereParam results/bunny.for_sphereparam.pm -rot data/bunny.s3d -split_meridian
 echo.
 echo Create an octaflat normal map.
 echo.
-SphereSample -domain octaflat -grid 1024 -domain_file results/octaflat_eg128.uv.sphparam.m ^
-             -param results/bunny.sphparam.octaflat.m -signal normal ^
-             -write_texture results/bunny.spheresample.octaflat.unrotated.normalmap.png
+AtlasSample results/bunny.sphparam.octaflat.m -sphere_domain octaflat -signal normal -texture_size 1024 ^
+            -write_texture results/bunny.octaflat.unrotated.normalmap.png
+
+:: Alternatively, SphereSample uses a map from the domain to the sphere, rather than the uv of the mesh:
+:: SphereSample -domain octaflat -grid 1024 -domain_file results/octaflat_eg128.uv.sphparam.m ^
+::              -param results/bunny.sphparam.octaflat.m -signal normal ^
+::              -write_texture results/bunny.octaflat.unrotated.normalmap.png
 
 echo.
 echo Create a longitude-latitude normal map.
 echo.
 SphereSample -grid 1024 -param results/bunny.sphparam.lonlat.m -signal normal ^
-             -write_lonlat_texture results/bunny.spheresample.lonlat.unrotated.normalmap.png
+             -write_lonlat_texture results/bunny.lonlat.unrotated.normalmap.png
 
 
 echo.

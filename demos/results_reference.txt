@@ -29,7 +29,7 @@ gaudipark.orig.m 4683456
 gaudipark.pm 2240644
 cessna.pm 391574
 57chevy.pm 719841
-standingblob.geomorphs 4717324
+standingblob.geomorphs 5141044
 bunny.outer_hull.pm 2231632
 bunny.inner_hull.pm 2231082
 bunny.outer_hull.approximation_error.txt 0.0416 0.08564 0.2659 0.6792

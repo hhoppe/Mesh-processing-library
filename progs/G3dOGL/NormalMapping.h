@@ -3,22 +3,21 @@
 #define MESH_PROCESSING_G3DOGL_NORMALMAPPING_H_
 
 #include "libHh/Geometry.h"
-#include "libHh/Pixel.h"
 
 namespace hh {
 
+// A GLSL program that shades a surface using the object-space normals stored in a texture map.
 class NormalMapping {
  public:
-  virtual ~NormalMapping() = default;
-  [[nodiscard]] virtual string name() const = 0;
-  [[nodiscard]] virtual bool is_supported() const = 0;
-  virtual void init() = 0;
-  virtual void set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float lambient,
-                              float lightsource, const Pixel& meshcolor_s) = 0;
-  virtual void activate() = 0;
-  virtual void deactivate() = 0;
+  [[nodiscard]] static bool is_supported();  // Requires a current OpenGL context, as do all the other functions.
+  NormalMapping();
+  void set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float ambient, float lightsource);
+  void activate();
+  void deactivate();  // Go back to the fixed-function pipeline.
 
-  [[nodiscard]] static NormalMapping* get();
+ private:
+  unsigned _program_id;
+  [[nodiscard]] int get_loc(const char* name) const;
 };
 
 }  // namespace hh

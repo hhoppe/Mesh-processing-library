@@ -615,29 +615,15 @@ inline void maybe_update_mat_diffuse(const Pixel& cd) {
 
 // *** normal mapping
 
-NormalMapping* pnormalmap = nullptr;
+unique_ptr<NormalMapping> pnormalmap;
 
 bool normalmap_init() {
-  if (pnormalmap) return true;
-  pnormalmap = NormalMapping::get();
-  if (!pnormalmap) return false;
-  pnormalmap->init();
-  if (pnormalmap->name() == "dot3") {
-    Warning("Resorting to 'dot3' for normal-mapping");
-    if (1) {  // Make material brighter.
-      const uint8_t meshca = mesh_color.d[3];
-      A3dColor material = convert<float>(mesh_color.d.head<3>()) / 255.f;
-      material /= assertx(max(material));
-      mesh_color.d = pack_color(material);
-      mesh_color.d[3] = meshca;
-    }
-  }
-  if (0) SHOW(pnormalmap->name());
-  return true;
+  if (!pnormalmap && NormalMapping::is_supported()) pnormalmap = make_unique<NormalMapping>();
+  return !!pnormalmap;
 }
 
 void normalmap_setlight(const Vector& lightdirmodel, const Vector& eyedirmodel, float lambient) {
-  assertx(pnormalmap)->set_parameters(lightdirmodel, eyedirmodel, lambient, lightsource, mesh_color.s);
+  assertx(pnormalmap)->set_parameters(lightdirmodel, eyedirmodel, lambient, lightsource);
 }
 
 void normalmap_activate() { assertx(pnormalmap)->activate(); }

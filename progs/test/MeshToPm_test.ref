@@ -33,4 +33,4 @@ hemisphere_4charts.m: legal edges agree (436 of 456)
 PM independent of the number of threads
 toply: ply
 toply: element face 100
-minaps: element face 99
+minaps: simplified to 100 faces: yes

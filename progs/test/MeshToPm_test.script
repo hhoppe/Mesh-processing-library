@@ -90,4 +90,5 @@ perl -ne 'BEGIN { binmode(STDOUT); } print "toply: $_" if /^(ply|element face)/'
 # chart boundary.
 AtlasParam data/hemisphere_4charts.pm -effort 0 -texture_size 512 2>&1 >$t.m | warnings
 MeshToPm $t.m -minaps -nfaces 100 -toply 2>&1 >$t.ply | warnings
-perl -ne 'BEGIN { binmode(STDOUT); } print "minaps: $_" if /^element face \d/' $t.ply
+perl -ne 'BEGIN { binmode(STDOUT); }  # (The last collapse removes one or two faces.)
+  printf "minaps: simplified to 100 faces: %s\n", $1 == 99 || $1 == 100 ? "yes" : "no" if /^element face (\d+)/' $t.ply

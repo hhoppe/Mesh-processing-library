@@ -475,7 +475,8 @@ AtlasSampler::FaceSignal get_signal() {
   }
   if (signal_ == "texture") {
     require(!g_faces.ouvs.empty(), "per-corner Ouv in the mesh");
-    return [lookup = get_texture_lookup()](int f, const Bary& bary) { return lookup(interp(g_faces.ouvs[f], bary)); };
+    const auto lookup = get_texture_lookup();
+    return [lookup](int f, const Bary& bary) { return lookup(interp(g_faces.ouvs[f], bary)); };
   }
   if (signal_ == "position" || signal_ == "voxel") {
     const Bbox bbox{g_faces.points | views::join};

@@ -1953,7 +1953,9 @@ class AtlasMapper::Implementation {
         // The kernel of the ring is empty, typically because a nearly degenerate domain triangle constrains it.
         // Repair the neighborhood by moving vertices to positions that maximize the minimum face size.
         Warning("Untangling the neighborhood of a vertex split");
-        if (!untangle_neighborhood(cvt)) Warning("Failed to untangle the neighborhood of a vertex split");
+        if (!untangle_neighborhood(cvt))  // Stop, because the flipped faces would spread.
+          assertnever(sform("Failed to parameterize chart %d near vertex %d (at %d vertices).  %s", _cv_chart[cvt], vt,
+                            _pmi._vertices.num(), k_failure_hint));
         untangled = true;
         nei_iter = max(nei_iter, 5);  // It can be a large number because this case is rare.
       }
@@ -2170,6 +2172,10 @@ class AtlasMapper::Implementation {
     verify_embedding();
   }
 
+  static constexpr const char* k_failure_hint =
+      "This is often due to sliver faces, or to sharp edges within the charts (which the PM preserves).  "
+      "Try removing them using: Filtermesh -removekey sharp -inscribedc -normalized_maxcrit .02 -reduce";
+
   void verify_embedding() const {
     if (_options.straight_boundaries) {
       const int num_flipped_coarser = num_flipped_snapshot_faces();
@@ -2179,8 +2185,8 @@ class AtlasMapper::Implementation {
     }
     const int num_flipped = int(ranges::count_if(range(_pmi._faces.num()), [&](int f) { return face_flipped(f); }));
     if (num_flipped)
-      assertnever(sform("The parameterization is not an embedding: %d of %d faces are flipped", num_flipped,
-                        _pmi._faces.num()));
+      assertnever(sform("The parameterization is not an embedding: %d of %d faces are flipped.  %s", num_flipped,
+                        _pmi._faces.num(), k_failure_hint));
     for_int(chart, _num_charts) for (const int cv : _chart_boundary_cvs[chart]) if (boundary_edges_cross_boundary(
                                                                                         cv, get_vertex_ring(cv)))
         assertnever(sform("The parameterization is not an embedding: the boundary of chart %d self-intersects at "

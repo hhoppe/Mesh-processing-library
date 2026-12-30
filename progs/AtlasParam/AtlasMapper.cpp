@@ -1839,6 +1839,16 @@ class AtlasMapper::Implementation {
         if (fraction == 0. && ring_has_flipped_face(ring)) continue;
         if (!boundary_edges_cross_boundary(cvt, ring)) return true;
       }
+      // If the chart nearly surrounds the vertex, the valid positions may all lie in the part of the kernel on the
+      // inner side of the line through the two boundary neighbors, away from the positions above.
+      if (const std::optional<Uvd> inner_centroid = polygon_centroid(ring_kernel_polygon(ring_uvds, false))) {
+        for (const double fraction : {0., .5, .9}) {
+          for (const Uvd& neighbor_uvd : {ring_uvds.last(), ring_uvds[0]}) {
+            _uv[cvt] = convert<float>(*inner_centroid + (neighbor_uvd - *inner_centroid) * fraction);
+            if (!ring_has_flipped_face(ring) && !boundary_edges_cross_boundary(cvt, ring)) return true;
+          }
+        }
+      }
     }
     Uvd centroid{0., 0.};
     for (const Uvd& uvd : ring_uvds) centroid += uvd;

@@ -112,6 +112,14 @@ AtlasParam $t.min5.pm -effort 0 -texture_size 512 -straight_boundaries -natural_
     print "natural_corners: $1\n" if /given boundary uv coordinates: (.*)/;
     printf "natural_corners: L2 efficiency > 0.9: %s\n", $1 > 0.9 ? "yes" : "no" if /^# L2 stretch efficiency=(\S+)/;'
 
+# A chart that nearly surrounds a new boundary vertex, whose valid positions are then all behind one of its neighbors.
+# (Without considering these positions, the parameterization fails.)
+MeshToPm data/dragon3.nf1500.m -norfac 0 -nfaces 400 -simplify -toply 2>&1 >$t.ply | warnings
+MeshChartify $t.ply -num_charts 148 2>&1 >$t.m | warnings
+MeshToPm $t.m -strict_sharp 2 2>&1 >$t.dragon.pm | warnings
+AtlasParam $t.dragon.pm -texture_size 512 -nogrow -nooutput 2>&1 |
+  check surrounded_vertex 'L2 stretch efficiency' 0.7
+
 # The PLY output gives the same texture as the .m output.
 for arg in '' -toply; do
   AtlasParam $t.pm -effort 0 -texture_size 128 $arg 2>&1 >$t.m | warnings

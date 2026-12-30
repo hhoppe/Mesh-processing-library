@@ -348,8 +348,10 @@ double evaluate_aps(const WorkMesh& mesh, const EdgeContext& ec, int ii, float a
     const MCorner cs1 = WorkMesh::ccw_face_corner(c), cs2 = WorkMesh::clw_face_corner(c);
     const int vs1 = mesh.corner_vertex(cs1), vs2 = mesh.corner_vertex(cs2);
     if (vs1 == v2 || vs2 == v2) continue;  // The face becomes degenerate after the collapse.
+    const int wid = mesh.corner_wedge(c);
+    if (wid != wid_v1f1 && wid != wid_v1f2) return -1.;  // The collapse would move a parametric discontinuity.
     const int ft = face_of_wedge(c);
-    assertx(matid(f) == matid(ft));  // (Necessary but not sufficient.)
+    if (matid(f) != matid(ft)) return -1.;  // The collapse would move a material boundary.
     const Vec3<Uv> pt{uv(mesh.corner(v2, ft)), uv(cs1), uv(cs2)};
     if (signed_area(pt[0], pt[1], pt[2]) <= 0.f) return -1.;  // Parametric foldover (non-bijectivity).
     const Uv& pt1 = uv(c);

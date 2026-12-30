@@ -16,4 +16,5 @@ base faces: 4
 base faces: 12
 natural_corners: 4 of 4
 natural_corners: L2 efficiency > 0.9: yes
+surrounded_vertex: charts=148 L2 stretch efficiency > 0.7: yes
 ply: same texture

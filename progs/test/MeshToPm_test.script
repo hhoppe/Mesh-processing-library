@@ -86,3 +86,8 @@ if cmp -s $t.a.pm $t.b.pm; then echo "PM independent of the number of threads"; 
 MeshToPm data/cathead.m -nfaces 100 -toply 2>&1 >$t.ply | warnings
 perl -ne 'BEGIN { binmode(STDOUT); } print "toply: $_" if /^(ply|element face)/' $t.ply
 
+# Appearance-preserving simplification of an atlas (without -strict_sharp 2) rejects the collapses that would move a
+# chart boundary.
+AtlasParam data/hemisphere_4charts.pm -effort 0 -texture_size 512 2>&1 >$t.m | warnings
+MeshToPm $t.m -minaps -nfaces 100 -toply 2>&1 >$t.ply | warnings
+perl -ne 'BEGIN { binmode(STDOUT); } print "minaps: $_" if /^element face \d/' $t.ply

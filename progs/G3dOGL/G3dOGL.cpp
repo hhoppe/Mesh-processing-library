@@ -3226,13 +3226,32 @@ bool HB::special_keypress(char ch) {
     case '?': {
       const string s = &R"(
 Device commands (prefixed by 'D'):
-   Per object:
-<b>ackfacecull  <r>eversecull  <s>hading  s<m>ooth_shading  <e>dges
-   Global:
-<t>extures (of which: <d>iffuse_colors  <n>ormal_maps)
-depthc<u>e  <a>ntialiasing  <p>erspective  <S>liders
-<q>uickmode  button<Q>uick   <[>, <]>:change_quicki
-</>statefile  set<R>enderedimage  <P>rint_image  <esc>quit
+VISIBLE OBJECTS (toggles):
+b       backface culling                          r       reverse culling
+s       shading (filled faces)                    m       smooth shading
+e       mesh edges
+TEXTURE MAPS:
+t       toggle all texture maps                   y       double the anisotropy (or back to 1)
+d       toggle just the diffuse colors            n       toggle just the normal maps
+U       toggle view of the uv domain
+RENDERING:
+a       toggle antialiasing                       p       toggle perspective
+u       toggle depth cue                          o       toggle view outside the frustum
+E       toggle ordinary (not sharp) edges         T       show triangle strips (3 states)
+q       toggle quick mode (draw 1/n of mesh)      Q       toggle quick mode during mouse drags
+[ ]     halve, double n for quick mode            C       toggle display-list caching
+S       toggle sliders (LOD or lighting)
+PROGRESSIVE MESHES (instead of the keys above):
+c a     coarsest, finest level of detail
+SELECTIVE REFINEMENT (-sr_mode; instead of the keys above):
+c a     coarsest, finest mesh (and freeze)        f       toggle freezing of the refinement
+K       coarsest mesh, or unfreeze                r       toggle radar (top) view
+g       toggle geomorphs                          G       double the geomorph time (2-256 frames)
+R       toggle regulation of number of faces      T       toggle triangle strips
+OTHER:
+/       set the state file (*.s3d)                Z       reset all
+P       write an image                            R       set the image file name
+<ret>   toggle full screen
 )"[1];
       std::cerr << s;
       break;

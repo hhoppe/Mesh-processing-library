@@ -19,22 +19,25 @@ so that the simple mesh looks nearly like the original one.  They demonstrate th
    mesh with many handles may need more.
 4. `MeshToPm -strict_sharp 2` creates a progressive mesh that preserves the charts, and `AtlasParam` uses it to
    parameterize them.
-5. `AtlasSample` samples the normals of the repaired original mesh and the colors of its texture image into the
-   atlas.  It finds the corresponding point of the original mesh by shooting a ray along the surface normal.
+5. `AtlasSample` samples the normals (from the repaired original mesh, or its normal map if it has one) and the
+   colors into the atlas.  It finds the corresponding point of the original mesh by shooting a ray along the
+   surface normal.
 
 ## Running the scripts
 
 [`create_atlas_all.sh`](create_atlas_all.sh) runs these steps on 11 models.  It also gives the provenance and
 license of each model, which are recorded in the headers of the resulting meshes.
 
-To process a single model, e.g. the bunny (in about 20 seconds):
+To process a single model, e.g. the Stanford bunny (in about 20 seconds):
 ```bash
-demos/atlas/create_atlas_all.sh bunny
+demos/atlas/create_atlas_all.sh bunny_postfit
 ```
-This reads the original mesh of 691k faces directly from the web.  To view the result with its normal map:
+This reads the original mesh, of 691k faces, directly from the web.  (It was refitted to the scanned points by the
+[postfit](../postfit/README.md) demo; it is not the well-known mesh of 69k faces.)  To view the result with its
+normal map:
 ```bash
-G3dOGL demos/atlas/results/bunny.atlas.ply -st demos/atlas/views/bunny.s3d -key Dt \
-  -texturemap demos/atlas/results/bunny.normals.png -texturenormal 1
+G3dOGL demos/atlas/results/bunny_postfit.atlas.ply -st demos/atlas/views/bunny_postfit.s3d -key Dt \
+  -texturemap demos/atlas/results/bunny_postfit.normals.png -texturenormal 1
 ```
 
 The other original models are larger, so they are downloaded (into `demos/atlas/original/`) only if requested:
@@ -44,7 +47,7 @@ G3dOGL demos/atlas/results/nefertiti.atlas.ply -st demos/atlas/views/nefertiti.s
   -texturemap demos/atlas/results/nefertiti.colors.png
 ```
 Three of the models (`hydria`, `loewenfeld`, and `transmission`) are on Sketchfab, which requires a free account.
-Download their OBJ versions by hand from the URLs given in the script, which skips the models that are missing.
+Download their OBJ versions by hand, from the URLs given in the script.
 
 Without arguments, the script processes all the models that are present.  The largest ones take several minutes and
 about 16 GB of memory.  Then, [`create_readme_images.py`](create_readme_images.py) creates images of the results.

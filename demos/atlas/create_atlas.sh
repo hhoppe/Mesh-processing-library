@@ -3,16 +3,17 @@
 read -r -d '' usage << 'END_USAGE' || true
 Usage: set the environment variables below, and run create_atlas.sh without arguments (see create_atlas_all.sh).
 
-Create a simplified mesh from a detailed original model (e.g., a scan), together with a texture atlas containing the
-normals and colors of the original:
+Create a simplified mesh from a detailed original model (e.g., a scan), together with a texture atlas containing
+the normals and colors of the original:
 - repair the mesh, fill its small holes (of at most 100 edges), keep its largest component, and simplify it;
 - partition it into charts, create a progressive mesh that preserves them, and parameterize them;
-- sample the normals of the repaired original mesh, and the colors of its texture image, into the atlas.
+- sample the normals and colors of the original mesh into the atlas.
 
 Input:
   MODEL              name of the results
-  ORIGINAL           original mesh (*.ply or *.obj; possibly compressed as *.gz), in $ORIGINAL_DIR, or a URL
-  TEXTURE            texture image of the original mesh, in $ORIGINAL_DIR [none]
+  ORIGINAL           original mesh (*.ply or *.obj, possibly compressed as *.gz), in $ORIGINAL_DIR, or a URL
+  TEXTURE_NORMAL     tangent-space normal map of the original mesh, in $ORIGINAL_DIR [none]
+  TEXTURE_COLOR      color texture of the original mesh, in $ORIGINAL_DIR [none]
   INFO, URL, LICENSE provenance, recorded in the headers of the resulting meshes [unknown]
   ORIGINAL_DIR       directory of the original models [original/ beside this script]
 Parameters:
@@ -24,8 +25,8 @@ Output, in the directory OUT [results/ beside this script]:
   $MODEL.simplified.ply  simplified mesh, without texture coordinates
   $MODEL.charts.pm       its progressive mesh, which preserves the charts
   $MODEL.atlas.ply       simplified mesh with the texture coordinates of the atlas
-  $MODEL.normals.png     object-space normals of the original mesh
-  $MODEL.colors.png      colors of the original mesh (if TEXTURE)
+  $MODEL.normals.png     object-space normals of the original mesh (or of TEXTURE_NORMAL)
+  $MODEL.colors.png      colors of the original mesh (if TEXTURE_COLOR)
 END_USAGE
 
 if [[ $# -gt 0 ]]; then echo "$usage"; exit 0; fi
@@ -39,7 +40,7 @@ if [[ $ORIGINAL == http* ]]; then original=$ORIGINAL; fi
 mkdir -p "$out"
 tmp=$(mktemp -d "$out/$MODEL.tmp.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-export INFO URL LICENSE ORIGINAL_DIR=$original_dir SHOW_TIMES=-1 NO_CONSOLE_PROGRESS=1
+export INFO URL LICENSE ORIGINAL_DIR=$original_dir SHOW_TIMES=-1
 
 # Insert the provenance at the start of the comments of a PLY file.
 add_provenance() {
@@ -55,8 +56,8 @@ add_provenance() {
 
 echo "** $MODEL"
 
-# Repair the mesh.  (The steps communicate through files rather than pipes, so that only one program at a time has a
-# large mesh in memory.  Filterply is given the name of the original file so that it appears in the headers.)
+# Repair the mesh.  (The steps communicate through files rather than pipes, so that only one program at a time has
+# a large mesh in memory.  Filterply is given the name of the original file so that it appears in the headers.)
 Filterply "$original" -removekey uv -removekey mat -removekey groups -removekey sharp -removekey normal \
   -removekey rgb >"$tmp/original.ply"
 Filtermesh - -removekey wid -genus -fillholes 100 -fairtriangulate -genus -rmcompn 1 -fixvertices -fixfaces -nice \
@@ -80,9 +81,19 @@ AtlasParam "$out/$MODEL.charts.pm" -texture_size "${TEXTURE_SIZE:-4096}" -toply 
 
 # Sample the normals and colors of the original mesh.
 sample=(AtlasSample "$out/$MODEL.atlas.ply" -texture_size "${TEXTURE_SIZE:-4096}" -sae)
-sample+=(-signal normal -signal_mesh "$tmp/repaired.ply" -write_texture "$out/$MODEL.normals.png")
-if [[ -n $TEXTURE ]]; then
-  sample+=(-signal texture -signal_mesh "$original" -texture_file "$original_dir/$TEXTURE")
+if [[ -n $TEXTURE_NORMAL ]]; then
+  # Convert the normal map from tangent space to object space, using the tangent frames of the original mesh.
+  Filtermesh "$original" -slowcornermerge -triangulate -assign_normals -renumber -assign_tangents -slowcornermerge \
+    -splitcorners -renamekey v uv P -toply >"$tmp/tangents.ply"
+  Filterimage "$original_dir/$TEXTURE_NORMAL" -tangent_to_object_normals "$tmp/tangents.ply" -color 0 0 0 0 \
+    -voronoidilate >"$tmp/object_normals.png"
+  sample+=(-signal texture -unit_normals 1 -signal_mesh "$original" -texture_file "$tmp/object_normals.png")
+else
+  sample+=(-signal normal -signal_mesh "$tmp/repaired.ply")
+fi
+sample+=(-write_texture "$out/$MODEL.normals.png")
+if [[ -n $TEXTURE_COLOR ]]; then
+  sample+=(-signal texture -signal_mesh "$original" -texture_file "$original_dir/$TEXTURE_COLOR")
   sample+=(-write_texture "$out/$MODEL.colors.png")
 fi
 "${sample[@]}"

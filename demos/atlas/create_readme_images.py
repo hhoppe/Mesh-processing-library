@@ -4,8 +4,8 @@
 Create images of the results of create_atlas_all.sh (in results/ next to this script, or in the
 directory $OUT), for all the models or the given ones, in the subdirectory images/ of the results:
 - X.charts.jpg: the simplified mesh, with each face colored according to its chart;
-- X.colors.jpg, X.normals.jpg: the simplified mesh with the color texture or the normal map;
-- X.colors.atlas.jpg, X.normals.atlas.jpg: these textures, in which the space between the charts is
+- X.normals.jpg, X.colors.jpg: the simplified mesh with the normal map or the color texture;
+- X.normals.atlas.jpg, X.colors.atlas.jpg: these textures, in which the space between the charts is
   white (rather than filled with nearby colors) to show the shapes of the charts.
 The executables AtlasSample, Filtermesh, and G3dOGL of this library must be in the PATH.
 """
@@ -42,7 +42,7 @@ def create_images(model: str, results: pathlib.Path, images: pathlib.Path, tmp: 
   atlas = (results / f'{model}.atlas.ply').as_posix()
   textures = {
       kind: path
-      for kind in ('colors', 'normals')
+      for kind in ('normals', 'colors')
       if (path := results / f'{model}.{kind}.png').exists()
   }
 

@@ -17,7 +17,7 @@ class NormalMapping {
   // This does not activate the program.  It must not be recorded in a display list, which would freeze the values.
   void set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float ambient, float lightsource,
                       bool has_color);
-  void activate();
+  void activate() const;
   void deactivate();  // Go back to the fixed-function pipeline.
 
  private:

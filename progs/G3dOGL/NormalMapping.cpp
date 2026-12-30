@@ -97,7 +97,7 @@ void NormalMapping::set_parameters(const Vector& lightdirmodel, const Vector& ey
   assertx(!gl_report_errors());
 }
 
-void NormalMapping::activate() {
+void NormalMapping::activate() const {
   USE_GL_EXT(glUseProgram, PFNGLUSEPROGRAMPROC);
   glUseProgram(_program_id);
   assertx(!gl_report_errors());

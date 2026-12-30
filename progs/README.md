@@ -627,6 +627,14 @@ represented as
   and texture coordinates, and with their face colors if the vertices have none (see
   [the PLY format](#stanford-ply-ply)).
 
+The keys <kbd>Dt</kbd> show the texture maps of a mesh with texture coordinates: a color texture `X.colors.png` or
+`X.rgb.png`, and an object-space normal map `X.normals.png`, `X.normalmap.png`, or `X.nor.png`, for a mesh `X.ply`,
+`X.atlas.ply`, `X.pm`, or `X.m`.
+Otherwise, the options `-texturemap` and `-normalmap` name these files; if several meshes are shown, the options
+are repeated in the same order, with `none` for a missing map.
+The keys <kbd>Dd</kbd> and <kbd>Dn</kbd> toggle the color (diffuse) textures and the normal maps separately.
+A color texture is lit, unless `-texturelit 0`.
+
 A Wavefront `*.obj` file is not read by the viewer itself, but `Filtermesh` converts it (see
 [the OBJ format](#wavefront-obj-obj)), e.g. `Filtermesh model.obj | G3dOGL`.
 

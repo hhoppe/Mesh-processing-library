@@ -12,6 +12,7 @@
 #include "libHh/Matrix.h"
 #include "libHh/Parallel.h"
 #include "libHh/PlyMesh.h"
+#include "libHh/PlyMeshOp.h"
 #include "libHh/Resample.h"
 #include "libHh/Timer.h"
 #include "libHh/Vector4.h"
@@ -425,15 +426,13 @@ AtlasSampler::FaceSignal get_external_signal() {
     if (!contains(V<std::string_view>("normal", "rgb", "texture"), signal_))
       assertnever("-signal_mesh requires -signal normal, rgb, or texture");
     const auto lookup = signal_ == "texture" ? get_texture_lookup() : nullptr;
-    GMesh detailed_mesh;
-    detailed_mesh.read(RFile(signal_mesh)());
     if (lookup) {
-      const NormalShootingSampler uv_sampler(std::move(detailed_mesh), "uv");
+      const NormalShootingSampler uv_sampler(read_mesh_as_ply(signal_mesh), "uv");
       return [lookup, uv_sampler](int f, const Bary& bary) {
         return lookup(uv_sampler(interp(g_faces.points[f], bary), get_normal(f, bary)).head<2>());
       };
     }
-    sampler = NormalShootingSampler(std::move(detailed_mesh), signal_);
+    sampler = NormalShootingSampler(read_mesh_as_ply(signal_mesh), signal_);
   } else {
     if (signal_ != "rgb") assertnever("-signal_image requires -signal rgb");
     if (signal_frame == "") assertnever("-signal_image requires -signal_frame");
@@ -546,7 +545,7 @@ int main(int argc, const char** argv) {
   HH_ARGSC("A parameterized .m or .ply mesh (with per-corner uv) is read from stdin or first arg.  Options are:");
   HH_ARGSD(signal, "name : select {position, normal, rgb, texture, voxel}");
   HH_ARGSP(texture_file, "image : 'texture' signal, via Ouv (or uv of signal_mesh)");
-  HH_ARGSP(signal_mesh, "mesh : take signal by normal-shooting this detailed mesh");
+  HH_ARGSP(signal_mesh, "mesh : normal-shoot this detailed .ply, .obj, or .m mesh");
   HH_ARGSP(signal_image, "image : take the rgb signal by projecting this image");
   HH_ARGSP(signal_frame, "view.s3d : viewpoint for -signal_image");
   HH_ARGSP(voxel_grid_resolution, "n : resolution of 3D checkerboard for 'voxel' signal");

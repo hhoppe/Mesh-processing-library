@@ -25,19 +25,20 @@ namespace hh {
 // Unlike the uniform grid of MeshSearch, it adapts to the density of the triangles, and it remains fast for points
 // that are far from the mesh.  The mesh must not be modified during the lifetime of the hierarchy.
 // MeshSearch uses it for its global searches.
-// It is a complete binary tree: the children of node i are nodes 2 * i and 2 * i + 1, the root is node 1, and the node
-// at offset j within level l spans the triangles [j * n / 2^l, (j + 1) * n / 2^l).
-class TriangleBvh : noncopyable {
+// The type TFace identifies a face, with the value k_no_face for none.  It is usually hh::Face (see TriangleBvh
+// below), but it can be an index, for a mesh that is not a GMesh, e.g. GeneralTriangleBvh<int, -1>.
+template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyable {
  public:
   struct Triangle {
     Vec3<Point> points;
-    Face face;
+    TFace face;
   };
 
-  explicit TriangleBvh(const GMesh& mesh) : TriangleBvh(triangles_of_mesh(mesh)) {}
+  explicit GeneralTriangleBvh(const GMesh& mesh) requires std::same_as<TFace, Face>
+      : GeneralTriangleBvh(triangles_of_mesh(mesh)) {}
 
   // Several triangles may be associated with the same face (e.g., the two triangles of a quadrilateral).
-  explicit TriangleBvh(CArrayView<Triangle> triangles) {
+  explicit GeneralTriangleBvh(CArrayView<Triangle> triangles) {
     HH_STIMER("__trianglebvh_build");
     // The references to the triangles.  A long thin triangle whose box is much larger than the triangle (e.g., a
     // sliver oblique to the axes) is entered as several pieces, each with the box of its part within a slab, so that
@@ -112,7 +113,7 @@ class TriangleBvh : noncopyable {
   }
 
   struct Result {
-    Face face;  // It is nullptr if no triangle lies closer than the max_d2 of search().
+    TFace face;  // It is k_no_face if no triangle lies closer than the max_d2 of search().
     Bary bary;
     Point clp;  // The closest point on the triangle.
     float d2;   // The squared distance from the query point to clp.
@@ -121,7 +122,7 @@ class TriangleBvh : noncopyable {
   // triangles, the result is deterministic but arbitrary.  (Seeding the search with the triangle of a nearby query
   // was measured to be slower: the closest-first descent already finds the closest triangle quickly.)
   [[nodiscard]] Result search(const Point& p, float max_d2 = BIGFLOAT) const {
-    Result result{nullptr, Bary{}, Point{}, max_d2};
+    Result result{k_no_face, Bary{}, Point{}, max_d2};
     const Vector4 p4 = to_vector4(p);
     struct Pending {
       int node;
@@ -156,13 +157,13 @@ class TriangleBvh : noncopyable {
   }
 
   struct SegmentResult {
-    Face face;   // It is nullptr if the segment intersects no triangle.
+    TFace face;  // It is k_no_face if the segment intersects no triangle.
     Point pint;  // The intersection point closest to p1.
   };
   // Find the first intersection of the segment (p1, p2) with the triangles, i.e., the one closest to p1.  The test is
   // watertight: a segment that crosses an edge or vertex shared by triangles intersects at least one of them.
   [[nodiscard]] SegmentResult first_along_segment(const Point& p1, const Point& p2) const {
-    SegmentResult result{nullptr, Point{}};
+    SegmentResult result{k_no_face, Point{}};
     const Vector vray = p2 - p1;
     const float vray2 = mag2(vray);
     if (!vray2) return result;
@@ -299,6 +300,8 @@ class TriangleBvh : noncopyable {
     return intersect_segment_with_plane(p1, p2, plane_of_triangle(triangle));
   }
 };
+
+using TriangleBvh = GeneralTriangleBvh<Face, nullptr>;
 
 }  // namespace hh
 

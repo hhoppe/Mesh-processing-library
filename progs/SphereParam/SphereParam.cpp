@@ -701,14 +701,7 @@ void write_original_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_mer
   PlyMesh ply;
   {
     HH_TIMER("_read_original_mesh");
-    RFile fi(original_mesh);
-    if (fi().peek() == 'p') {
-      ply = read_ply(fi());
-    } else {
-      GMesh gmesh;
-      gmesh.read(fi());
-      ply = gmesh.to_ply();
-    }
+    ply = read_mesh_as_ply(original_mesh);
   }
   const int nv = ply.num_mesh_vertices();
   if (nv != original_vertex_indices.num())

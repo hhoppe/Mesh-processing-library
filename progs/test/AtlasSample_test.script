@@ -51,6 +51,9 @@ AtlasSample $t.m -texture_size 128 -signal voxel -voxel_grid_resolution 8 \
   $sae -write_texture $t.6.png 2>&1 | check voxel .5
 AtlasSample $t.m -texture_size 128 -signal normal -signal_mesh $t.full.m \
   $sae -write_texture $t.7.png 2>&1 | check shoot .06
+Filtermesh $t.full.m -toply 2>&1 >$t.full.ply | warnings
+AtlasSample $t.m -texture_size 128 -signal normal -signal_mesh $t.full.ply -write_texture $t.4.png 2>&1 | warnings
+printf "shoot ply: %s\n" "$(cmp -s $t.4.png $t.7.png && echo same || echo DIFFERENT)"
 AtlasSample $t.m -texture_size 128 -signal rgb -signal_image data/lake.png \
   -signal_frame $t.s3d $sae -write_texture $t.8.png 2>&1 | check project .15
 # A texture created from an image using the "Ouv" of the mesh itself has a small error with respect to the same image

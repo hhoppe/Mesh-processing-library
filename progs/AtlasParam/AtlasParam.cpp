@@ -3,6 +3,7 @@
 #include "libHh/FileIO.h"
 #include "libHh/GMesh.h"
 #include "libHh/PMesh.h"
+#include "libHh/PlyMeshOp.h"
 #include "libHh/Timer.h"
 #include "progs/AtlasParam/AtlasMapper.h"
 #include "progs/AtlasParam/ChartPacker.h"
@@ -166,7 +167,7 @@ int main(int argc, const char** argv) {
   HH_ARGSF_O(wait_on_visualizer, ": exit only after the user closes the G3dOGL viewer");
   HH_ARGSC("Signal-specialized parameterization:");
   HH_ARGSP(signal, "name : signal to specialize for (position, normal, or rgb)");
-  HH_ARGSP(signal_mesh, "mesh : take signal by normal-shooting this detailed mesh");
+  HH_ARGSP(signal_mesh, "mesh : normal-shoot this detailed .ply, .obj, or .m mesh");
   HH_ARGSP(signal_image, "image : take the rgb signal by projecting this image");
   HH_ARGSP(signal_frame, "view.s3d : viewpoint for -signal_image");
   HH_ARGSP(signal_subdivisions, "k : integrate signal over 4^k subtriangles per face");
@@ -227,9 +228,7 @@ int main(int argc, const char** argv) {
   // The signal, if it is shot from a detailed mesh or projected from an image (rather than per-wedge).
   SignalSampler sampler;
   if (signal_mesh != "") {
-    GMesh detailed_mesh;
-    detailed_mesh.read(RFile(signal_mesh)());
-    sampler = NormalShootingSampler(std::move(detailed_mesh), signal);
+    sampler = NormalShootingSampler(read_mesh_as_ply(signal_mesh), signal);
   } else if (signal_image != "") {
     if (signal_frame == "") assertnever("-signal_image requires -signal_frame");
     string frame_string;

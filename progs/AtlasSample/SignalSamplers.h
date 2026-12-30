@@ -5,7 +5,8 @@
 #include <functional>  // std::function
 #include <memory>      // std::shared_ptr
 
-#include "libHh/GMesh.h"
+#include "libHh/Geometry.h"
+#include "libHh/PlyMesh.h"
 
 namespace hh {
 
@@ -18,9 +19,8 @@ using SignalSampler = std::function<Vec3<float>(const Point& point, const Vector
 // intersection, it is the attribute at the closest point of the detailed mesh.
 class NormalShootingSampler {
  public:
-  // The maximum shooting distance is `max_distance_fraction` times the bounding-box diagonal of the detailed mesh,
-  // which the sampler takes over.
-  NormalShootingSampler(GMesh detailed_mesh, const string& signal_name, float max_distance_fraction = .05f);
+  // The maximum shooting distance is .05 times the bounding-box diagonal of the detailed mesh.
+  NormalShootingSampler(PlyMesh detailed_mesh, const string& signal_name);
   [[nodiscard]] Vec3<float> operator()(const Point& point, const Vector& normal) const;
 
  private:

@@ -9,8 +9,10 @@
 #include "libHh/GridOp.h"
 #include "libHh/Image.h"
 #include "libHh/Matrix.h"
-#include "libHh/MeshSearch.h"
+#include "libHh/Parallel.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/Resample.h"
+#include "libHh/TriangleBvh.h"
 #include "libHh/Vector4.h"
 
 namespace hh {
@@ -19,65 +21,69 @@ namespace hh {
 
 class NormalShootingSampler::Implementation {
  public:
-  Implementation(GMesh mesh, const string& signal_name, float max_distance_fraction)
-      : _mesh(std::move(mesh)), _mesh_search(_mesh, {}) {
+  Implementation(PlyMesh mesh, const string& signal_name) : _mesh(std::move(mesh)) {
     if (!_mesh.num_faces()) assertnever("The detailed mesh has no faces");
     if (!contains(V<std::string_view>("normal", "rgb", "uv"), signal_name))
       assertnever("Signal '" + signal_name + "' of the detailed mesh is not normal, rgb, or uv");
-    const Bbox<float, 3> bbox{_mesh.vertices() | views::transform([&](Vertex v) { return _mesh.point(v); })};
-    _max_distance = max_distance_fraction * mag(bbox[1] - bbox[0]);
-    int max_face_id = 0;
-    for (Face f : _mesh.faces()) max_face_id = max(max_face_id, _mesh.face_id(f));
-    _corner_signals.init(max_face_id + 1);
-    for (Face f : _mesh.faces()) {
-      const Vec3<Vertex> vertices = _mesh.triangle_vertices(f);
-      Vec3<Vec3<float>>& corner_signals = _corner_signals[_mesh.face_id(f)];
-      for_int(j, 3) {
-        const Corner c = _mesh.corner(vertices[j], f);
-        bool present;
-        if (signal_name == "uv") {
-          Uv uv;
-          present = _mesh.parse_corner_key_vec(c, "uv", uv);
-          if (present) corner_signals[j] = Vec3<float>(uv[0], uv[1], 0.f);
-        } else {
-          present = _mesh.parse_corner_key_vec(c, signal_name.c_str(), corner_signals[j]);
-        }
-        if (!present) assertnever("Detailed mesh lacks '" + signal_name + "' attribute");
-      }
+    _mesh.fold_corner_uvs();
+    std::optional<PlyMesh::Key> key = _mesh.get_attribute(PlyMesh::EElement::wedge, signal_name);
+    if (!key || key->dim != (signal_name == "uv" ? 2 : 3))
+      assertnever("Detailed mesh lacks '" + signal_name + "' attribute");
+    _signal = std::move(*key);
+    const Bbox<float, 3> bbox{_mesh._points};
+    _max_distance = .05f * mag(bbox[1] - bbox[0]);
+    for_int(f, _mesh.num_faces()) {  // Triangulate each polygon as a fan.
+      const CArrayView<int> wedges = _mesh.face(f);
+      for (const int w : wedges)
+        if (!_signal.has_value(w)) assertnever("Detailed mesh lacks '" + signal_name + "' attribute");
+      for_int(i, wedges.num() - 2) _triangles.push(V(wedges[0], wedges[i + 1], wedges[i + 2]));
     }
+    Array<Bvh::Triangle> triangles(_triangles.num());
+    parallel_for({.cycles_per_elem = 100}, range(triangles.num()), [&](const int i) {  //
+      triangles[i] = {triangle_points(i), i};
+    });
+    _bvh.emplace(triangles);
   }
 
   [[nodiscard]] Vec3<float> sample(const Point& point, const Vector& normal) const {
-    Face best_f = nullptr;
+    int best = -1;  // The index of the triangle.
     Point best_point;
     float best_distance = _max_distance;
     for (const float sign : {1.f, -1.f}) {
       // After a hit in the first direction, the second direction only needs to look for a closer one.
       const Point p2 = point + normal * (sign * best_distance / max(mag(normal), 1e-20f));
-      if (const auto [f, pint] = _mesh_search.first_along_segment(point, p2); f) {
-        if (const float distance = dist(pint, point); !best_f || distance < best_distance)
-          best_f = f, best_point = pint, best_distance = distance;
+      if (const auto [id, pint] = _bvh->first_along_segment(point, p2); id >= 0) {
+        if (const float distance = dist(pint, point); best < 0 || distance < best_distance)
+          best = id, best_point = pint, best_distance = distance;
       }
     }
-    if (!best_f) {  // Fall back to the closest point on the detailed mesh.
-      const auto [f, unused_bary, clp, unused_d2] = _mesh_search.search(point, nullptr);
-      best_f = f, best_point = clp;
+    if (best < 0) {  // Fall back to the closest point on the detailed mesh.
+      const auto result = _bvh->search(point);
+      best = result.face, best_point = result.clp;
     }
-    const Bary bary = project_point_triangle(best_point, _mesh.triangle_points(best_f)).bary;
-    const Vec3<Vec3<float>>& corner_signals = _corner_signals[_mesh.face_id(best_f)];
-    return corner_signals[0] * bary[0] + corner_signals[1] * bary[1] + corner_signals[2] * bary[2];
+    const Bary bary = project_point_triangle(best_point, triangle_points(best)).bary;
+    const Vec3<int>& wedges = _triangles[best];
+    Vec3<float> value(0.f, 0.f, 0.f);
+    for_int(j, 3) for_int(c, _signal.dim) value[c] += _signal.values[wedges[j] * _signal.dim + c] * bary[j];
+    return value;
   }
 
  private:
-  GMesh _mesh;
-  MeshSearch _mesh_search;  // (It refers to _mesh, so it is declared after it.)
+  using Bvh = GeneralTriangleBvh<int, -1>;  // Each triangle is identified by its index.
+  PlyMesh _mesh;
+  Array<Vec3<int>> _triangles;  // The wedges of each triangle.
+  PlyMesh::Key _signal;         // Per wedge.
   float _max_distance;
-  Array<Vec3<Vec3<float>>> _corner_signals;  // Indexed by face_id.
+  std::optional<Bvh> _bvh;
+
+  [[nodiscard]] Vec3<Point> triangle_points(int i) const {
+    const Vec3<int>& wedges = _triangles[i];
+    return V(_mesh._points[wedges[0]], _mesh._points[wedges[1]], _mesh._points[wedges[2]]);
+  }
 };
 
-NormalShootingSampler::NormalShootingSampler(GMesh detailed_mesh, const string& signal_name,
-                                             float max_distance_fraction)
-    : _impl(std::make_shared<Implementation>(std::move(detailed_mesh), signal_name, max_distance_fraction)) {}
+NormalShootingSampler::NormalShootingSampler(PlyMesh detailed_mesh, const string& signal_name)
+    : _impl(std::make_shared<Implementation>(std::move(detailed_mesh), signal_name)) {}
 
 Vec3<float> NormalShootingSampler::operator()(const Point& point, const Vector& normal) const {
   return _impl->sample(point, normal);

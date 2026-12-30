@@ -8,6 +8,9 @@ directory $OUT), for all the models or the given ones, in the subdirectory image
 - X.normals.atlas.jpg, X.colors.atlas.jpg: these textures, in which the space between the charts is
   white (rather than filled with nearby colors) to show the shapes of the charts.
 The executables AtlasSample, Filtermesh, and G3dOGL of this library must be in the PATH.
+
+README.md shows these images from the atlas-data release; to update them there:
+gh release upload atlas-data --clobber results/images/*.jpg
 """
 
 import os

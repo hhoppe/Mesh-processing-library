@@ -18,6 +18,7 @@ Input:
   ORIGINAL_DIR       directory of the original models [original/ beside this script]
 Parameters:
   MAX_CYCLE_FRAC     if nonempty, close the handles and tunnels shorter than this fraction of the diagonal [none]
+  NUM_FACES          number of faces of the simplified mesh [determined by MAXQEMDIST]
   MAXQEMDIST         error of the simplification, as a fraction of the diagonal of the bounding box [5e-5]
   NUM_CHARTS         desired number of charts [50]
   TEXTURE_SIZE       size of the square textures [4096]
@@ -70,8 +71,9 @@ if [[ -n $MAX_CYCLE_FRAC ]]; then
   mv "$tmp/closed.ply" "$tmp/repaired.ply"
 fi
 
-# Simplify it.  (A small weight of the face normals improves its flat-shaded appearance at almost no cost.)
-MeshToPm - -facenorfac .01 -maxqemdist "${MAXQEMDIST:-5e-5}" -simplify -toply <"$tmp/repaired.ply" |
+# Simplify it.  (Ignoring its normals, which the normal map replaces, makes the geometry more accurate.)
+if [[ -n $NUM_FACES ]]; then limit=(-nfaces "$NUM_FACES"); else limit=(-maxqemdist "${MAXQEMDIST:-5e-5}"); fi
+MeshToPm - -norfac 0 "${limit[@]}" -simplify -toply <"$tmp/repaired.ply" |
   add_provenance >"$out/$MODEL.simplified.ply"
 
 # Create the texture atlas.

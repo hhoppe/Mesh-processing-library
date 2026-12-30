@@ -1,7 +1,8 @@
 #!/bin/bash
 
 read -r -d '' usage << 'END_USAGE' || true
-Usage: set the environment variables below, and run create_atlas.sh without arguments (see create_atlas_all.sh).
+Usage: set the environment variables below (whose defaults are shown in brackets), and run create_atlas.sh without
+arguments (see create_atlas_all.sh).
 
 Create a simplified mesh from a detailed original model (e.g., a scan), together with a texture atlas containing
 the normals and colors of the original:
@@ -76,10 +77,14 @@ if [[ -n $NUM_FACES ]]; then limit=(-nfaces "$NUM_FACES"); else limit=(-maxqemdi
 MeshToPm - -norfac 0 "${limit[@]}" -simplify -toply <"$tmp/repaired.ply" |
   add_provenance >"$out/$MODEL.simplified.ply"
 
-# Create the texture atlas.
-MeshChartify "$out/$MODEL.simplified.ply" -num_charts "${NUM_CHARTS:-50}" -toply >"$tmp/charts.ply"
-MeshToPm "$tmp/charts.ply" -strict_sharp 2 >"$out/$MODEL.charts.pm"
-AtlasParam "$out/$MODEL.charts.pm" -texture_size "${TEXTURE_SIZE:-4096}" -toply >"$out/$MODEL.atlas.ply"
+# Create the texture atlas.  (This runs in the output directory so that the headers of the files omit its path.)
+(
+  cd "$out"
+  tmp_name=$(basename "$tmp")
+  MeshChartify "$MODEL.simplified.ply" -num_charts "${NUM_CHARTS:-50}" -toply >"$tmp_name/charts.ply"
+  MeshToPm "$tmp_name/charts.ply" -strict_sharp 2 >"$MODEL.charts.pm"
+  AtlasParam "$MODEL.charts.pm" -texture_size "${TEXTURE_SIZE:-4096}" -toply >"$MODEL.atlas.ply"
+)
 
 # Sample the normals and colors of the original mesh.
 sample=(AtlasSample "$out/$MODEL.atlas.ply" -texture_size "${TEXTURE_SIZE:-4096}" -sae)

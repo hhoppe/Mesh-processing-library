@@ -125,8 +125,7 @@ float fdisplacepolygon = 1.f;
 float flinewidth = 1.f;
 float sphereradius = 0.f;  // Was .005.
 Array<string> texturemaps;
-int texturenormal = -1;  // -1: unassigned; 0: false; 1: true.
-bool texture_lit;
+int texturenormal = -1;    // -1: unassigned; 0: false; 1: true.
 float texturescale = 0.f;  // 0 == no wrapping
 bool worldlight;
 int anisotropy = 1;
@@ -173,8 +172,14 @@ bool lcullface;
 bool lreverse_cull;
 int button_active;
 int num_concave;
-bool textures_loaded;
-bool texture_active;
+bool texture_active;  // Show the texture maps of the objects that have any.
+
+// State of the current object, set by setup_ob().
+bool lcolormap;     // The faces show a color texture map.
+bool lnormalmap;    // The faces are shaded using a normal map.
+bool ltexture;      // Either of these, so the faces need texture coordinates.
+bool ltexture_lit;  // The color texture map modulates the shading.
+
 int strip_lines;  // 0..2
 string edgecolor = "black";
 Pixel pix_edgecolor;
@@ -287,10 +292,17 @@ struct NodePoint : Node {
 };
 
 struct Texture {
-  GLuint texture_name;
+  GLuint texture_name{0};  // Zero if there is no texture.
+  Vec2<int> dims{0, 0};
+  [[nodiscard]] explicit operator bool() const { return texture_name != 0; }
 };
 
-Array<Texture> g_textures;
+// The texture maps of an object, loaded when it is first drawn with textures.
+struct ObTextures {
+  Texture color, normal;
+};
+
+Map<int, ObTextures> g_ob_textures;  // The key is the object number.
 
 // By default, a progressive mesh is shown at full resolution but with at most this number of faces, unless the
 // environment variable PM_LOD_MAX_INITIAL_NFACES sets another limit (or none if -1).
@@ -975,6 +987,7 @@ void display_texture_size_info() {
   }
 }
 
+// Apply the variable anisotropy to the currently bound texture.
 void set_anisotropy() {
   static const bool debug = getenv_bool("OPENGL_DEBUG");
   if (!gl_extensions_string().contains("GL_EXT_texture_filter_anisotropic")) {
@@ -982,17 +995,11 @@ void set_anisotropy() {
     anisotropy = 1;
     return;
   }
-  {
-    float max_anisotropy;
-    glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_anisotropy);
-    if (debug) SHOW(max_anisotropy);
-    if (anisotropy > max_anisotropy) anisotropy = int(max_anisotropy);
-  }
-  {
-    Vec1<float> ani;
-    ani[0] = float(anisotropy);
-    glTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, ani.data());
-  }
+  float max_anisotropy;
+  glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_anisotropy);
+  if (debug) SHOW(max_anisotropy);
+  if (anisotropy > max_anisotropy) anisotropy = int(max_anisotropy);
+  glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, float(anisotropy));
 }
 
 void update_anisotropy() {
@@ -1000,7 +1007,9 @@ void update_anisotropy() {
   glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &max_anisotropy);
   anisotropy *= 2;
   if (anisotropy > max_anisotropy) anisotropy = 1;
-  set_anisotropy();
+  for (const ObTextures& textures : g_ob_textures.values())
+    for (const Texture& texture : {textures.color, textures.normal})
+      if (texture) glBindTexture(GL_TEXTURE_2D, texture.texture_name), set_anisotropy();
   SHOW(anisotropy);
 }
 
@@ -1009,238 +1018,235 @@ void set_light_ambient(float lambient) {
   glLightModelfv(GL_LIGHT_MODEL_AMBIENT, a.data());
 }
 
-void load_texturemaps() {
+// Returns the texture map that an object uses if none is given: that of its file name with another extension.
+string find_texturemap(string name) {
+  for (const char* suffix : {".gz", ".pm", ".s3d", ".m", ".obj"}) remove_at_end(name, suffix);
+  if (name.contains(".nf")) name.erase(name.find(".nf"));
+  name = replace_all(name, "Mesh-", "Atlas-");  // Kent data.
+  static constexpr auto exts = to_Vec<std::string_view>(
+      {"nor.bmp", "nor.jpg", "nor.ppm", "nor.rgb", "nor.png", "bmp", "jpg", "ppm", "rgb", "png"});
+  for (const auto& ext : exts)
+    if (const string s = name + "." + string(ext); file_exists(s)) return s;
+  return "";
+}
+
+// Set the OpenGL state that is common to all texture maps, before the first one is loaded.
+void init_texture_state() {
   static const bool debug = getenv_bool("TEXTURE_DEBUG");
   if (debug) display_texture_size_info();
-  // HH_TIMER("_load_texturemap");
-  textures_loaded = true;
-  if (texturemaps.empty()) {
-    string name = g3d::g_filename;
-    if (name == "") {
-      Warning("No name for texture map");
-      texture_active = false;
-      return;
-    }
-    remove_at_end(name, ".gz");
-    remove_at_end(name, ".pm");
-    remove_at_end(name, ".s3d");
-    remove_at_end(name, ".m");
-    remove_at_end(name, ".obj");
-    if (name.contains(".nf")) name.erase(name.find(".nf"));
-    name = replace_all(name, "Mesh-", "Atlas-");  // Kent data.
-    static constexpr auto exts = to_Vec<std::string_view>(
-        {"nor.bmp", "nor.jpg", "nor.ppm", "nor.rgb", "nor.png", "bmp", "jpg", "ppm", "rgb", "png"});
-    string s;
-    for (const auto& ext : exts) {
-      s = name + "." + string(ext);
-      if (file_exists(s)) break;
-      s.clear();
-    }
-    if (s == "") {
-      Warning("Texture map file not found");
-      texture_active = false;
-      return;
-    }
-    texturemaps.push(s);
+  glEnable(GL_ALPHA_TEST);
+  glAlphaFunc(GL_GREATER, 0.0);  // Discard fragments with zero alpha if partially transparent texture.
+  if (getenv_bool("G3D_TEX_CLAMP")) Warning("G3D_TEX_CLAMP now obsolete; enabled by -texturescale 0");
+  if (texturescale && texturescale != 1.f) {
+    const auto m1 = V(V(texturescale, 0.f, 0.f, 0.f), V(0.f, texturescale, 0.f, 0.f),  //
+                      V(0.f, 0.f, 1.f, 0.f), V(0.f, 0.f, 0.f, 1.f));
+    glMatrixMode(GL_TEXTURE);
+    glLoadMatrixf(m1.grid_view().data());
+    glMatrixMode(GL_MODELVIEW);
   }
-  if (texturenormal < 0 && ranges::any_of(texturemaps, [](const string& name) { return name.contains(".nor"); }))
-    texturenormal = 1;
-  assertx(g_textures.empty());
-  g_textures.init(texturemaps.num());
-  for_int(i, texturemaps.num()) {
-    if (debug) SHOW("defining texture", i);
-    glGenTextures(1, &g_textures[i].texture_name);
-    glBindTexture(GL_TEXTURE_2D, g_textures[i].texture_name);
-    const string filename = texturemaps[i];
-    Image itexture(filename);
-    if (1) itexture.reverse_y();  // Because glTexImage2D() has image pixel-grid origin at lower-left.
-    const int orig_xsize = itexture.xsize(), orig_ysize = itexture.ysize();
+  anisotropy = std::numeric_limits<int>::max();
+  if (getenv_bool("NO_ANISO")) {
+    showdf("NO_ANISO\n");
+    anisotropy = 1;
+  }
+  anisotropy = getenv_int("ANISOTROPY", anisotropy);
+
+  bool texture_elev = getenv_bool("TEXTURE_ELEV");
+  if (texture_elev && !gl_extensions_string().contains("GL_ARB_multitexture")) {
+    Warning("GL_ARB_multitexture unsupported -> texture_elev=false");
+    texture_elev = false;
+  }
+  if (texture_elev) {
+    showf("Defining texture_elev\n");
+    USE_GL_EXT(glActiveTexture, PFNGLACTIVETEXTUREPROC);
+    GLint max_texture_units;
+    glGetIntegerv(GL_MAX_TEXTURE_UNITS, &max_texture_units);
+    if (0) SHOW(max_texture_units);
+    assertx(max_texture_units >= 2);
+    glActiveTexture(GL_TEXTURE1);
+    glEnable(GL_TEXTURE_1D);
+    GLuint texture_name1;
+    glGenTextures(1, &texture_name1);
+    glBindTexture(GL_TEXTURE_1D, texture_name1);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    // On ATI, default GL_RGB is in fact GL_RGB5.
-    GLenum internal_format = GL_RGBA8;  // Was GL_RGB8.
-    bool define_mipmap = true;
-    if (getenv_bool("NO_MIPMAP")) {
-      showdf("NO_MIPMAP\n");
-      define_mipmap = false;
-    }
-    if (itexture.zsize() == 4) internal_format = GL_RGBA8;
-    if (1) {
-      int max_texture_size;
-      glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
-      if (max(itexture.dims()) > max_texture_size) {
-        showf("texture too large (maxsize=%d), so downsampling\n", max_texture_size);
-        const float s = min(twice(float(max_texture_size)) / convert<float>(itexture.dims()));
-        itexture = resize(itexture, scaled_dims(itexture, twice(s)), {.filter = "triangle", .boundary = "reflect"});
-      }
-    }
-    // Use modern approach with glGenerateMipmap().
-    {
-      glEnable(GL_TEXTURE_2D);  // May need to come before glGenerateMipmap on old AMD drivers.
-      const int level = 0, border = 0;
-      glTexImage2D(GL_TEXTURE_2D, level, internal_format, itexture.xsize(), itexture.ysize(), border, GL_RGBA,
-                   GL_UNSIGNED_BYTE, itexture.data());
-      USE_GL_EXT_MAYBE(glGenerateMipmap, PFNGLGENERATEMIPMAPPROC);
-      if (glGenerateMipmap && define_mipmap) glGenerateMipmap(GL_TEXTURE_2D);  // Not supported on Remote Desktop.
-    }
-    {
-      int w, h, r, g, b, a;
-      glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
-      glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
-      glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_RED_SIZE, &r);
-      glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_GREEN_SIZE, &g);
-      glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_BLUE_SIZE, &b);
-      glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_ALPHA_SIZE, &a);
-      showf("Loaded texture '%s' (%dx%d) [%d,%d,%d,%d]\n", filename.c_str(), w, h, r, g, b, a);
-    }
-    {
-      // GL_REPLACE is the same as GL_DECAL except it does the "right thing" on texture with alphas.
-      glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
-      texture_lit = false;  // Compatible with old.
-      if (getenv_bool("G3D_TEXTURE_LIT")) texture_lit = true;
-      if (texturenormal > 0) texture_lit = false;
-      if (texture_lit) {
-        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-        // And must later set material color to white.
-        if (1) {
-          // More expensive: apply specular highlight post texture.
-          // (Default: GL_SINGLE_COLOR).
-          glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR);
-          // Remember to set "-meshcols 0 0 0" if you don't want the white specular lights.
-        }
-      }
-      {
-        glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
-        glTexGenfv(GL_S, GL_OBJECT_PLANE, V((orig_ysize > orig_xsize ? 2.f : 1.f), 0.f, 0.f, 0.f).data());
-      }
-      {
-        glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
-        glTexGenfv(GL_T, GL_OBJECT_PLANE, V(0.f, (orig_ysize < orig_xsize ? 2.f : 1.f), 0.f, 0.f).data());
-      }
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);  // Default.
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);  // Default.
-      glEnable(GL_ALPHA_TEST);
-      glAlphaFunc(GL_GREATER, 0.0);  // Discard fragments with zero alpha if partially transparent texture.
-      if (getenv_bool("G3D_TEX_CLAMP")) Warning("G3D_TEX_CLAMP now obsolete; enabled by -texturescale 0");
-      if (!texturescale) {
-        // showf("Setting texture clamp mode\n");
-        unsigned wrap_mode = GL_CLAMP_TO_EDGE;
-        if (!gl_extensions_string().contains("GL_EXT_texture_edge_clamp")) {
-          // Warning("No texture_edge_clamp extension!");  // It could be due to Remote Desktop, or Apple.
-          wrap_mode = GL_CLAMP;  // (Obsolete; uses border texels; seems to work though.)
-        }
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_mode);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_mode);
-      }
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
-                      define_mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);  // Default is NEAREST_MIPMAP_LINEAR.
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);      // Default is GL_LINEAR.
-      if (getenv_bool("G3D_TEX_NEAREST"))
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);  // Show pixels blocks.
-    }
-    if (texturescale && texturescale != 1.f) {
-      // Matrix4 m1; m1.ident();
-      const auto m1 = V(V(texturescale, 0.f, 0.f, 0.f), V(0.f, texturescale, 0.f, 0.f),  //
-                        V(0.f, 0.f, 1.f, 0.f), V(0.f, 0.f, 0.f, 1.f));
-      glMatrixMode(GL_TEXTURE);
-      glLoadMatrixf(m1.grid_view().data());
-      glMatrixMode(GL_MODELVIEW);
-    }
-
-    anisotropy = std::numeric_limits<int>::max();
-    if (getenv_bool("NO_ANISO")) {
-      showdf("NO_ANISO\n");
-      anisotropy = 1;
-    }
-    anisotropy = getenv_int("ANISOTROPY", anisotropy);
-    set_anisotropy();
-
-    if (texturenormal > 0 && !normalmap_init()) {
-      Warning("Normal mapping unsupported -> texturenormal=0");
-      texturenormal = 0;
-    }
-
-    bool texture_elev = getenv_bool("TEXTURE_ELEV");
-    if (texture_elev && !gl_extensions_string().contains("GL_ARB_multitexture")) {
-      Warning("GL_ARB_multitexture unsupported -> texture_elev=false");
-      texture_elev = false;
-    }
-    if (texture_elev) {
-      showf("Defining texture_elev\n");
-      USE_GL_EXT(glActiveTexture, PFNGLACTIVETEXTUREPROC);
-      GLint max_texture_units;
-      glGetIntegerv(GL_MAX_TEXTURE_UNITS, &max_texture_units);
-      if (0) SHOW(max_texture_units);
-      assertx(max_texture_units >= 2);
-      glActiveTexture(GL_TEXTURE1);
-      glEnable(GL_TEXTURE_1D);
-      GLuint texture_name1;
-      glGenTextures(1, &texture_name1);
-      glBindTexture(GL_TEXTURE_1D, texture_name1);
-      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-      const GLenum internal_format2 = GL_RGBA8;
-      if (0) {
-        const int n = 128;
-        int level = 0, nl = n;
-        for (;;) {
-          Image etexture(V(1, nl));
-          for_int(x, nl) {
-            uint8_t v = 255;
-            if (level == 1) {
-              if (x < 2)
-                v = 0;
-              else if (x % (nl / 4) < 1)
-                v = 0;
-            } else if (level == 2) {
-              if (x < 1)
-                v = 0;
-              else if (x % (nl / 4) < 1)
-                v = 128;
-            } else if (level == 3 && x < 1) {
+    const GLenum internal_format2 = GL_RGBA8;
+    if (0) {
+      const int n = 128;
+      int level = 0, nl = n;
+      for (;;) {
+        Image etexture(V(1, nl));
+        for_int(x, nl) {
+          uint8_t v = 255;
+          if (level == 1) {
+            if (x < 2)
+              v = 0;
+            else if (x % (nl / 4) < 1)
+              v = 0;
+          } else if (level == 2) {
+            if (x < 1)
+              v = 0;
+            else if (x % (nl / 4) < 1)
               v = 128;
-            }
-            etexture[0, x] = Pixel::gray(v);
+          } else if (level == 3 && x < 1) {
+            v = 128;
           }
-          const int border = 0;
-          glTexImage1D(GL_TEXTURE_1D, level, internal_format2, etexture.xsize(), border, GL_RGBA, GL_UNSIGNED_BYTE,
-                       etexture.data());
-          if (etexture.xsize() == 1) break;
-          level++;
-          nl /= 2;
+          etexture[0, x] = Pixel::gray(v);
         }
-        glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
-        glTexGenfv(GL_S, GL_OBJECT_PLANE, V(0.f, 0.f, 1000.f, 0.f).data());
-        glEnable(GL_TEXTURE_GEN_S);
-      } else {
-        Image etexture("ramp1.png");
-        const int level = 0, border = 0;
+        const int border = 0;
         glTexImage1D(GL_TEXTURE_1D, level, internal_format2, etexture.xsize(), border, GL_RGBA, GL_UNSIGNED_BYTE,
                      etexture.data());
-        USE_GL_EXT_MAYBE(glGenerateMipmap, PFNGLGENERATEMIPMAPPROC);
-        if (glGenerateMipmap) glGenerateMipmap(GL_TEXTURE_1D);  // Not supported on Remote Desktop.
-        // To map it to elevation (in meters) use
-        //   z = 10 x - 7995
-        // where z is the elevation and x is the horizontal index of the texture, with the leftmost pixel
-        // being centered at x = 0.
-        //
-        // Horizontal spacing is 10m -> 16385 samples span 163'840m
-        //  x = 799.5 + z * 0.10
-        //  x' in [0, 1]:  x' = x / 1600  [shift by 0.5?]
-        //  z' in world_units:  z' = z / 163'840
-        //  1600 * x' = 799.5 + z' * 163'840 * 0.10
-        //  x' = 0.5 + z' * 10.24
-        glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
-        glTexGenfv(GL_S, GL_OBJECT_PLANE, V(0.f, 0.f, 10.24f, 0.5f).data());
-        glEnable(GL_TEXTURE_GEN_S);
+        if (etexture.xsize() == 1) break;
+        level++;
+        nl /= 2;
       }
-      {
-        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-        glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-        glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-      }
-      glActiveTexture(GL_TEXTURE0);
+      glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+      glTexGenfv(GL_S, GL_OBJECT_PLANE, V(0.f, 0.f, 1000.f, 0.f).data());
+      glEnable(GL_TEXTURE_GEN_S);
+    } else {
+      Image etexture("ramp1.png");
+      const int level = 0, border = 0;
+      glTexImage1D(GL_TEXTURE_1D, level, internal_format2, etexture.xsize(), border, GL_RGBA, GL_UNSIGNED_BYTE,
+                   etexture.data());
+      USE_GL_EXT_MAYBE(glGenerateMipmap, PFNGLGENERATEMIPMAPPROC);
+      if (glGenerateMipmap) glGenerateMipmap(GL_TEXTURE_1D);  // Not supported on Remote Desktop.
+      // To map it to elevation (in meters) use
+      //   z = 10 x - 7995
+      // where z is the elevation and x is the horizontal index of the texture, with the leftmost pixel
+      // being centered at x = 0.
+      //
+      // Horizontal spacing is 10m -> 16385 samples span 163'840m
+      //  x = 799.5 + z * 0.10
+      //  x' in [0, 1]:  x' = x / 1600  [shift by 0.5?]
+      //  z' in world_units:  z' = z / 163'840
+      //  1600 * x' = 799.5 + z' * 163'840 * 0.10
+      //  x' = 0.5 + z' * 10.24
+      glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+      glTexGenfv(GL_S, GL_OBJECT_PLANE, V(0.f, 0.f, 10.24f, 0.5f).data());
+      glEnable(GL_TEXTURE_GEN_S);
+    }
+    {
+      glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+      glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+      glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+      glTexParameteri(GL_TEXTURE_1D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
+    glActiveTexture(GL_TEXTURE0);
+  }
+}
+
+Texture load_texture(const string& filename) {
+  Texture texture;
+  Image itexture(filename);
+  itexture.reverse_y();  // Because glTexImage2D() has image pixel-grid origin at lower-left.
+  texture.dims = itexture.dims();
+  glGenTextures(1, &texture.texture_name);
+  glBindTexture(GL_TEXTURE_2D, texture.texture_name);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  bool define_mipmap = true;
+  if (getenv_bool("NO_MIPMAP")) {
+    showdf("NO_MIPMAP\n");
+    define_mipmap = false;
+  }
+  int max_texture_size;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
+  if (max(itexture.dims()) > max_texture_size) {
+    showf("texture too large (maxsize=%d), so downsampling\n", max_texture_size);
+    const float s = min(twice(float(max_texture_size)) / convert<float>(itexture.dims()));
+    itexture = resize(itexture, scaled_dims(itexture, twice(s)), {.filter = "triangle", .boundary = "reflect"});
+  }
+  {
+    glEnable(GL_TEXTURE_2D);  // May need to come before glGenerateMipmap on old AMD drivers.
+    const int level = 0, border = 0;
+    glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, itexture.xsize(), itexture.ysize(), border, GL_RGBA, GL_UNSIGNED_BYTE,
+                 itexture.data());
+    USE_GL_EXT_MAYBE(glGenerateMipmap, PFNGLGENERATEMIPMAPPROC);
+    if (glGenerateMipmap && define_mipmap) glGenerateMipmap(GL_TEXTURE_2D);  // Not supported on Remote Desktop.
+    glDisable(GL_TEXTURE_2D);
+  }
+  {
+    int w, h, r, g, b, a;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_RED_SIZE, &r);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_GREEN_SIZE, &g);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_BLUE_SIZE, &b);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_ALPHA_SIZE, &a);
+    showf("Loaded texture '%s' (%dx%d) [%d,%d,%d,%d]\n", filename.c_str(), w, h, r, g, b, a);
+  }
+  int wrap_mode = GL_REPEAT;
+  if (!texturescale) {
+    wrap_mode = GL_CLAMP_TO_EDGE;
+    if (!gl_extensions_string().contains("GL_EXT_texture_edge_clamp")) {
+      // Warning("No texture_edge_clamp extension!");  // It could be due to Remote Desktop, or Apple.
+      wrap_mode = GL_CLAMP;  // (Obsolete; uses border texels; seems to work though.)
     }
   }
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap_mode);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap_mode);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                  define_mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);  // Default is NEAREST_MIPMAP_LINEAR.
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);      // Default is GL_LINEAR.
+  if (getenv_bool("G3D_TEX_NEAREST"))
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);  // Show pixels blocks.
+  set_anisotropy();
+  return texture;
+}
+
+// Returns the texture maps of object obn, after loading them if necessary.
+const ObTextures& get_ob_textures(int obn) {
+  static const bool all_textured = getenv_bool("G3D_ALL_TEXTURED");
+  if (all_textured && texturemaps.num()) obn = min(obn, texturemaps.num());  // Share the last maps.
+  bool is_new;
+  ObTextures& textures = g_ob_textures.enter(obn, ObTextures{}, is_new);
+  if (!is_new || obn < 1) return textures;
+  static bool is_init = false;
+  if (!is_init) is_init = true, init_texture_state();
+  string name;
+  if (texturemaps.num()) {
+    if (obn <= texturemaps.num()) name = texturemaps[obn - 1];
+  } else if (obn == 1) {
+    name = find_texturemap(g3d::g_filename);
+    if (name == "") Warning("Texture map file not found");
+  }
+  if (name == "") return textures;
+  bool is_normal = texturenormal >= 0 ? texturenormal > 0 : name.contains(".nor");
+  if (is_normal && !normalmap_init()) {
+    Warning("Normal mapping is unsupported");
+    is_normal = false;
+  }
+  (is_normal ? textures.normal : textures.color) = load_texture(name);
+  return textures;
+}
+
+// Set the texture state for object obn, given the light and view directions in its frame.
+void setup_ob_textures(int obn, const Vector& lightdirmodel, const Vector& eyedirmodel, float lambient) {
+  lcolormap = lnormalmap = ltexture = ltexture_lit = false;
+  glDisable(GL_TEXTURE_2D);
+  // Do not load the textures of hidden objects.
+  if (!texture_active || !g_xobs.vis[obn] || !g_xobs.defined(obn)) return;
+  const ObTextures& textures = get_ob_textures(obn);
+  lcolormap = !!textures.color;
+  lnormalmap = !!textures.normal;
+  ltexture = lcolormap || lnormalmap;
+  if (!ltexture) return;
+  static const bool g3d_texture_lit = getenv_bool("G3D_TEXTURE_LIT");
+  ltexture_lit = lcolormap && g3d_texture_lit;
+  const Texture& texture = lcolormap ? textures.color : textures.normal;
+  glBindTexture(GL_TEXTURE_2D, texture.texture_name);
+  if (lcolormap) glEnable(GL_TEXTURE_2D);  // Only the shader uses a normal map.
+  // GL_REPLACE is the same as GL_DECAL except it does the "right thing" on texture with alphas.
+  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, ltexture_lit ? GL_MODULATE : GL_REPLACE);
+  // Apply any specular highlight after the texture.
+  glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, ltexture_lit ? GL_SEPARATE_SPECULAR_COLOR : GL_SINGLE_COLOR);
+  // Texture coordinates for a mesh without any.
+  const auto [ysize, xsize] = texture.dims;
+  glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+  glTexGenfv(GL_S, GL_OBJECT_PLANE, V((ysize > xsize ? 2.f : 1.f), 0.f, 0.f, 0.f).data());
+  glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
+  glTexGenfv(GL_T, GL_OBJECT_PLANE, V(0.f, (ysize < xsize ? 2.f : 1.f), 0.f, 0.f).data());
+  glEnable(GL_TEXTURE_GEN_S);
+  glEnable(GL_TEXTURE_GEN_T);
+  if (lnormalmap) normalmap_setlight(lightdirmodel, eyedirmodel, lambient);
 }
 
 void enable_polygon_offset() {
@@ -1341,7 +1347,6 @@ void gl_init() {
     set_thickness(thicka3d);
     if (num_concave) Warning("Have concave polygons");
   }
-  if (texture_active && !textures_loaded) load_texturemaps();
   static const bool depthfunc_lequal = getenv_bool("DEPTHFUNC_LEQUAL");
   if (depthfunc_lequal) glDepthFunc(GL_LEQUAL);
 }
@@ -1430,20 +1435,8 @@ bool setup_ob(int i) {
     }
   }
   glPolygonMode(GL_FRONT_AND_BACK, lshading ? GL_FILL : GL_LINE);
-  static const bool all_textured = getenv_bool("G3D_ALL_TEXTURED");
-  int texture_id = i - 1;
-  if (texture_active && texture_id >= 0 && (texture_id < g_textures.num() || all_textured)) {
-    if (texture_id >= g_textures.num()) texture_id = g_textures.num() - 1;
-    glBindTexture(GL_TEXTURE_2D, g_textures[texture_id].texture_name);
-    glEnable(GL_TEXTURE_2D);
-    glEnable(GL_TEXTURE_GEN_S);
-    glEnable(GL_TEXTURE_GEN_T);
-    if (texturenormal > 0) {
-      const Vector lightdirmodel = ok_normalized(k_lightdir_eye0 * ~fmodeltoeye);
-      const Vector eyedirmodel = ok_normalized(Vector(-1.f, 0.f, 0.f) * ~fmodeltoeye);
-      normalmap_setlight(lightdirmodel, eyedirmodel, lambient);
-    }
-  }
+  setup_ob_textures(i, ok_normalized(k_lightdir_eye0 * ~fmodeltoeye),
+                    ok_normalized(Vector(-1.f, 0.f, 0.f) * ~fmodeltoeye), lambient);
   if (ledges || strip_lines) enable_polygon_offset();
   return true;
 }
@@ -1774,7 +1767,7 @@ void mesh_init(GMesh& mesh) {
 // }
 
 inline void setup_face(const GMesh& mesh, Face f) {
-  if (texture_active && !texture_lit) {
+  if (ltexture && !ltexture_lit) {
   } else {
     if (!lsmooth) glNormal3fv(f_pnor(f).data());
     if (mesh.flags(f).flag(fflag_color)) {
@@ -1788,7 +1781,7 @@ inline void setup_face(const GMesh& mesh, Face f) {
 
 inline void render_corner(const GMesh& mesh, Corner c) {
   Vertex v = mesh.corner_vertex(c);
-  if (texture_active) {
+  if (ltexture) {
     if (mesh.gflags().flag(mflag_uv)) {
       Uv uv = c_uv(c);
       if (uv[0] != BIGFLOAT) {
@@ -1800,7 +1793,7 @@ inline void render_corner(const GMesh& mesh, Corner c) {
       // Use GL_TEXTURE_GEN.
     }
   }
-  if (texture_active && !texture_lit) {
+  if (ltexture && !ltexture_lit) {
   } else {
     if (mesh.flags(v).flag(vflag_c_color)) {
       maybe_update_mat_diffuse(c_color(c));
@@ -1821,7 +1814,7 @@ inline void render_face(const GMesh& mesh, Face f) {
 }
 
 inline bool same_corner_attrib(const GMesh& mesh, Vertex v1, Corner c1a, Corner c1b) {
-  if (texture_active && mesh.gflags().flag(mflag_uv) && c_uv(c1a) != c_uv(c1b)) return false;
+  if (ltexture && mesh.gflags().flag(mflag_uv) && c_uv(c1a) != c_uv(c1b)) return false;
   if (mesh.flags(v1).flag(vflag_c_color) && c_color(c1a) != c_color(c1b)) return false;
   if (lsmooth && c_nor(c1a) != c_nor(c1b)) return false;
   return true;
@@ -2006,7 +1999,7 @@ void draw_mesh_faces(GMesh& mesh, bool cannot_strip) {
         Vertex vwaspiv = va[mod3(vi + pivot)];
         va = mesh.triangle_vertices(ff);
         vi = index(va, vwaspiv);
-        if (texture_active && !texture_lit) {
+        if (ltexture && !ltexture_lit) {
         } else {
           if (!lsmooth) glNormal3fv(f_pnor(ff).data());
           if (mesh.flags(ff).flag(fflag_color)) maybe_update_mat_diffuse(f_color(ff));
@@ -2064,29 +2057,29 @@ void draw_mesh(GMesh& mesh) {
     const bool cannot_strip = !lsmooth && smooth_shade_model;
     initialize_lit();
     update_mat_color(mesh_color);
-    if (texture_active) {
+    if (ltexture) {
       if (mesh.gflags().flag(mflag_uv)) {
         glDisable(GL_TEXTURE_GEN_S);
         glDisable(GL_TEXTURE_GEN_T);
       }
-      if (!texture_lit) {
+      if (!ltexture_lit) {
         glShadeModel(GL_FLAT);
         initialize_unlit();
         update_cur_color(mesh_color.d);
         set_light_ambient(0.f);
-        if (texturenormal > 0) normalmap_activate();
+        if (lnormalmap) normalmap_activate();
       }
       if (0) {  // Debug: peek at primary colors.
         glDisable(GL_TEXTURE_2D);
-        if (texturenormal > 0) normalmap_deactivate();
+        if (lnormalmap) normalmap_deactivate();
       }
     }
     draw_lit_faces(false, [&] { draw_mesh_faces(mesh, cannot_strip); });
   }
-  if (texture_active) {
+  if (ltexture) {
     glDisable(GL_TEXTURE_2D);
     set_light_ambient(ambient);
-    if (texturenormal > 0) normalmap_deactivate();
+    if (lnormalmap) normalmap_deactivate();
   }
   if (ledges) {
     glShadeModel(GL_FLAT);
@@ -3286,9 +3279,10 @@ void HB::segment_morph_mesh(int segn, float finterp) {
 }
 
 void HB::reload_textures() {
-  for_int(i, g_textures.num()) glDeleteTextures(1, &g_textures[i].texture_name);
-  g_textures.clear();
-  textures_loaded = false;
+  for (const ObTextures& textures : g_ob_textures.values())
+    for (const Texture& texture : {textures.color, textures.normal})
+      if (texture) glDeleteTextures(1, &texture.texture_name);
+  g_ob_textures.clear();  // They are loaded again when next drawn.
 }
 
 void HB::flush() { hw.hard_flush(); }
@@ -3862,27 +3856,27 @@ void PmState::draw() {
     glShadeModel(lsmooth || info._has_rgb ? GL_SMOOTH : GL_FLAT);
     initialize_lit();
     update_mat_color(mesh_color);
-    if (texture_active && !texture_lit) {
+    if (ltexture && !ltexture_lit) {
       glShadeModel(GL_FLAT);
       initialize_unlit();
       update_cur_color(mesh_color.d);
       set_light_ambient(0.f);
-      if (texturenormal > 0) normalmap_activate();
+      if (lnormalmap) normalmap_activate();
     }
     // A material without "rgb" has the mesh color.
     if (wmesh.ogl_material_colors().empty()) wmesh.ogl_process_materials(mesh_color.d);
     draw_lit_faces(use_buffers, [&] {
       if (use_buffers)
-        draw_faces_from_buffers(texture_active);
+        draw_faces_from_buffers(ltexture);
       else
-        draw_faces_immediate(texture_active);
+        draw_faces_immediate(ltexture);
     });
     initialize_unlit(), initialize_lit();  // Re-synchronize.
   }
-  if (texture_active) {
+  if (ltexture) {
     glDisable(GL_TEXTURE_2D);
     set_light_ambient(ambient);
-    if (texturenormal > 0) normalmap_deactivate();
+    if (lnormalmap) normalmap_deactivate();
   }
   if (ledges) {
     // Options cullbackedges, lquickmode not handled.
@@ -4055,30 +4049,30 @@ void draw_sr() {
     glShadeModel(lsmooth ? GL_SMOOTH : GL_FLAT);
     initialize_lit();
     update_mat_color(mesh_color);
-    if (texture_active && !texture_lit) {
+    if (ltexture && !ltexture_lit) {
       glShadeModel(GL_FLAT);
       initialize_unlit();  // Disable lighting.
       update_cur_color(mesh_color.d);
       set_light_ambient(0.f);
-      if (texturenormal > 0) normalmap_activate();
+      if (lnormalmap) normalmap_activate();
     }
     if (sr_no_strips) {
       Warning("SrMesh: not using strips for rendering");
-      srmesh.ogl_render_faces_individually(texture_active && !texture_lit);
+      srmesh.ogl_render_faces_individually(ltexture && !ltexture_lit);
     } else if (!sr_use_tvc) {
-      srmesh.ogl_render_faces_strips(texture_active && !texture_lit);
+      srmesh.ogl_render_faces_strips(ltexture && !ltexture_lit);
     } else {
-      srmesh.ogl_render_faces_tvc(texture_active && !texture_lit);
+      srmesh.ogl_render_faces_tvc(ltexture && !ltexture_lit);
     }
     initialize_unlit(), initialize_lit();  // Re-synchronize.
   }
-  if (texture_active) {
+  if (ltexture) {
     glDisable(GL_TEXTURE_2D);
     set_light_ambient(ambient);
-    if (texturenormal > 0) normalmap_deactivate();
+    if (lnormalmap) normalmap_deactivate();
   }
   if (sr_striplines) {
-    assertw(!texture_active);
+    assertw(!ltexture);
     glShadeModel(GL_FLAT);
     initialize_unlit();
     update_cur_color(pix_sharpedgecolor);
@@ -4089,7 +4083,7 @@ void draw_sr() {
       sr_ncachemiss = srmesh.ogl_render_tvclines();
     }
   }
-  if (ledges && !texture_active) {
+  if (ledges && !ltexture) {
     // Options cullbackedges, lquickmode not handled.
     glShadeModel(GL_FLAT);
     initialize_unlit();
@@ -5420,7 +5414,7 @@ bool PlyState::uses_buffers() const {
   // colors (GL_SMOOTH) and therefore needs the face normal at every corner.
   // Without shading, the faces are drawn as outlines, which must not show the triangulation of a polygon.
   // Face colors (used if there are no vertex colors) are drawn only in immediate mode.
-  const bool faces_ok = !(texture_active && !_ply->_corner_uvs.empty()) && (lsmooth || _ply->_colors.empty()) &&
+  const bool faces_ok = !(ltexture && !_ply->_corner_uvs.empty()) && (lsmooth || _ply->_colors.empty()) &&
                         (lshading || _all_triangles) && (_ply->_face_colors.empty() || !_ply->_colors.empty());
   return _ply->num_faces() > 0 && (!draws_faces || faces_ok) && buffer_objects_supported();
 }
@@ -5531,7 +5525,7 @@ void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
       glColorPointer(4, GL_UNSIGNED_BYTE, _stride, buffer_offset(size_t(_offset_colors)));
     }
     const int uvs_offset = flat ? _flat_offset_uvs : _offset_uvs;
-    if (texture_active && uvs_offset >= 0) {
+    if (ltexture && uvs_offset >= 0) {
       glEnableClientState(GL_TEXTURE_COORD_ARRAY);
       glTexCoordPointer(2, GL_FLOAT, vertex_stride, buffer_offset(size_t(uvs_offset)));
     }
@@ -5631,7 +5625,7 @@ void PlyState::draw_faces_immediate() const {
     if (use_face_rgb) glColor4ubv(ply._face_colors[i].data());
     for_int(j, indices.num()) {
       const int vi = indices[j];
-      if (texture_active) {
+      if (ltexture) {
         if (ply_fuv.num())
           glTexCoord2fv(ply_fuv[ply._face_start[i] + j].data());
         else if (ply_vuv.num())
@@ -5697,7 +5691,7 @@ void PlyState::draw() {
       (!_buffers[0] || (_offset_normals < 0 && !ply_vnor.empty())))
     create_buffers();
   if (use_buffers && draws_faces && !lsmooth && !_flat_buffers[0]) create_flat_buffers();
-  if (texture_active) {
+  if (ltexture) {
     glDisable(GL_TEXTURE_GEN_S);
     glDisable(GL_TEXTURE_GEN_T);
   }
@@ -5706,12 +5700,12 @@ void PlyState::draw() {
     glShadeModel(lsmooth || has_rgb ? GL_SMOOTH : GL_FLAT);
     initialize_lit();
     update_mat_color(mesh_color);
-    if (texture_active && !texture_lit) {
+    if (ltexture && !ltexture_lit) {
       glShadeModel(GL_FLAT);
       initialize_unlit();
       update_cur_color(mesh_color.d);
       set_light_ambient(0.f);
-      if (texturenormal > 0) normalmap_activate();
+      if (lnormalmap) normalmap_activate();
     }
     draw_lit_faces(use_buffers, [&] {
       if (use_buffers)
@@ -5721,10 +5715,10 @@ void PlyState::draw() {
     });
     initialize_unlit(), initialize_lit();  // Re-synchronize.
   }
-  if (texture_active) {
+  if (ltexture) {
     glDisable(GL_TEXTURE_2D);
     set_light_ambient(ambient);
-    if (texturenormal > 0) normalmap_deactivate();
+    if (lnormalmap) normalmap_deactivate();
   }
   if (ledges) {
     glShadeModel(GL_FLAT);

@@ -86,6 +86,7 @@ void NormalMapping::set_parameters(const Vector& lightdirmodel, const Vector& ey
   glUniform1f(get_loc("lightsource"), lightsource);
   static const int twolights = getenv_int("G3D_TWOLIGHTS");
   glUniform1i(get_loc("twolights"), twolights);
+  deactivate();
   assertx(!gl_report_errors());
 }
 

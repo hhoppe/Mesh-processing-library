@@ -11,6 +11,7 @@ class NormalMapping {
  public:
   [[nodiscard]] static bool is_supported();  // Requires a current OpenGL context, as do all the other functions.
   NormalMapping();
+  // This does not activate the program.  It must not be recorded in a display list, which would freeze the values.
   void set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float ambient, float lightsource);
   void activate();
   void deactivate();  // Go back to the fixed-function pipeline.

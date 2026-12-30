@@ -25,7 +25,7 @@ show_normal_mapped() {
     g3d_cmp -win1 "-texturemap $normalmap -texturenormal 1 -key Dt -lighta .25 -lights .8 -st data/bunny.s3d" \
             -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0 -st data/bunny.s3d" \
             -win3 "-key DU!O -edgecolor #00b000 -st data/bunny.s3d" \
-            -win4 "-texturemap $normalmap -texturenormal 0 -key Dt -st data/imagesquare.s3d" \
+            -win4 "-texturemap $normalmap -texturenormal 0 -texturelit 0 -key Dt -st data/imagesquare.s3d" \
             results/bunny.$1.pm{,,} data/imagesquare.pm $G3D_ARGS
   )
 }

@@ -20,6 +20,6 @@ if [[ -n $DEMOS_HIDDEN ]]; then hidden_hold='-hwkey \7\c'; fi
 Filterframe -add_mid_frames -frame <data/gcanyon_4k2k_fly4.edited.frames >results/gcanyon_4k2k_fly4.120fps.frames
 
 G3dOGL -eyeob data/unit_frustum.a3d -sr_mode data/gcanyon_4k2k.l1.srm -texturemap data/gcanyon_color_4k2k.png \
-       -sr_screen_thresh 0.003846 -lightambient .7 -st data/gcanyon_4k2k_fly2.s3d \
+       -sr_screen_thresh 0.003846 -texturelit 0 -lightambient .7 -st data/gcanyon_4k2k_fly2.s3d \
        -sr_regulatenf $nfaces -sr_fracvtrav .3333 -sr_gain .3333 -key De0------lDt \
        -hither .0001 -input_fps 120 $G3D_GEOM $G3D_ARGS $hidden_hold -input <results/gcanyon_4k2k_fly4.120fps.frames

@@ -17,19 +17,23 @@ constexpr std::string_view k_fragment_shader = R"(#version 120  // Using GLSL ve
     uniform float ambient;
     uniform float lightsource;
     uniform int twolights;
+    uniform bool has_color;
 
-    uniform sampler2D tex;
+    uniform sampler2D color_map;
+    uniform sampler2D normal_map;
 
     void main() {
       const float phong = 4.;
-      vec3 vnorm = normalize(texture2D(tex, gl_TexCoord[0].st).xyz * 2. - 1.);
+      vec4 color = vec4(gl_FrontMaterial.diffuse.rgb, 1.);
+      if (has_color) color *= texture2D(color_map, gl_TexCoord[0].st);
+      vec3 vnorm = normalize(texture2D(normal_map, gl_TexCoord[0].st).xyz * 2. - 1.);
       if (twolights > 0 && dot(vnorm, lightdirmodel) < 0.) vnorm = -vnorm;
       float vdot1 = max(0., dot(vnorm, lightdirmodel) * lightsource);
       vec3 vhalf = normalize(lightdirmodel + eyedirmodel);
       float vdot2 = max(0., dot(vnorm, vhalf));
-      gl_FragColor.rgb = (gl_FrontMaterial.diffuse.rgb * (ambient + vdot1) +
+      gl_FragColor.rgb = (color.rgb * (ambient + vdot1) +
                           gl_FrontMaterial.specular.rgb * pow(vdot2, phong) * lightsource);
-      gl_FragColor.a = 1.;
+      gl_FragColor.a = color.a;
     }
     )";
 
@@ -75,7 +79,7 @@ NormalMapping::NormalMapping() {
 }
 
 void NormalMapping::set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float ambient,
-                                   float lightsource) {
+                                   float lightsource, bool has_color) {
   USE_GL_EXT(glUniform3fv, PFNGLUNIFORM3FVPROC);
   USE_GL_EXT(glUniform1f, PFNGLUNIFORM1FPROC);
   USE_GL_EXT(glUniform1i, PFNGLUNIFORM1IPROC);
@@ -86,6 +90,9 @@ void NormalMapping::set_parameters(const Vector& lightdirmodel, const Vector& ey
   glUniform1f(get_loc("lightsource"), lightsource);
   static const int twolights = getenv_int("G3D_TWOLIGHTS");
   glUniform1i(get_loc("twolights"), twolights);
+  glUniform1i(get_loc("has_color"), has_color);
+  glUniform1i(get_loc("color_map"), 0);
+  glUniform1i(get_loc("normal_map"), k_normal_map_unit);
   deactivate();
   assertx(!gl_report_errors());
 }

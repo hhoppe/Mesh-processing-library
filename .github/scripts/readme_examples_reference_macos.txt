@@ -36,7 +36,7 @@ bade6723_1.png 202.17 74.19 202.34 73.95 202.17 74.19
 # Apple's software OpenGL renderer drops some large triangles that cross the near plane (Mesa clips them), so the
 # coarse foreground of this terrain has build-dependent gaps; the means are unchecked and the tolerance of the
 # standard deviations only rejects a blank image.
-d8b6f22c_1.png 135.64 46.79 98.64 49.07 43.56 63.15 tol=5,0.95,5,0.95,5,0.95
+17f9b31e_1.png 135.64 46.79 98.64 49.07 43.56 63.15 tol=5,0.95,5,0.95,5,0.95
 # FilterPM demos/data/office.pm -nf 200000 -outmesh | (screenshot 1)
 09b4df8a_1.png 237.97 27.65 237.97 27.65 238.01 27.50
 # G3dOGL bunny.vertexcache.m -st demos/data/bunny.s3d -key DmDTDC (screenshot 1)

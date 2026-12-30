@@ -53,6 +53,7 @@ extern Frame tview;        // To let SR access view matrix.
 extern int info;           // For SR diagnostics.
 extern string g_filename;  // To override filename for ob1.
 extern float lod_level;    // In movie/video.
+extern const string& object_filename(int obn);
 extern void UpdateOb1Bbox(const Bbox<float, 3>& bbox);
 extern void UpdateOb1Points(CArrayView<Point> points);
 extern void update_lod();
@@ -125,6 +126,8 @@ float fdisplacepolygon = 1.f;
 float flinewidth = 1.f;
 float sphereradius = 0.f;  // Was .005.
 Array<string> texturemaps;
+Array<string> normalmaps;
+bool texturelit = true;
 int texturenormal = -1;    // -1: unassigned; 0: false; 1: true.
 float texturescale = 0.f;  // 0 == no wrapping
 bool worldlight;
@@ -172,13 +175,14 @@ bool lcullface;
 bool lreverse_cull;
 int button_active;
 int num_concave;
-bool texture_active;  // Show the texture maps of the objects that have any.
+bool texture_active;           // Show the texture maps of the objects that have any.
+bool colormap_active = true;   // If texture_active, show the color texture maps.
+bool normalmap_active = true;  // If texture_active, show the normal maps.
 
 // State of the current object, set by setup_ob().
-bool lcolormap;     // The faces show a color texture map.
-bool lnormalmap;    // The faces are shaded using a normal map.
-bool ltexture;      // Either of these, so the faces need texture coordinates.
-bool ltexture_lit;  // The color texture map modulates the shading.
+bool lcolormap;   // The faces show a color texture map.
+bool lnormalmap;  // The faces are shaded using a normal map.
+bool ltexture;    // Either of these, so the faces need texture coordinates.
 
 int strip_lines;  // 0..2
 string edgecolor = "black";
@@ -261,6 +265,7 @@ const A3dVertexColor k_default_poly_color{A3dColor(0.f, 0.f, 0.f), A3dColor(0.f,
 // Default color for mesh polygons (now defined in meshcold, meshcols, meshcolp, meshca).
 // const A3dVertexColor MESHCOL{A3dColor(.8f, .5f, .4f), A3dColor(.5f, .5f, .5f), A3dColor(4.f, 0.f, 0.f)};
 Color mesh_color;
+Color lmesh_color;  // The material of the current object, set by setup_ob().
 Color cusp_color;
 
 struct Node : noncopyable {
@@ -303,6 +308,13 @@ struct ObTextures {
 };
 
 Map<int, ObTextures> g_ob_textures;  // The key is the object number.
+
+// The files of the texture maps of an object; an empty name means none.
+struct ObTextureFiles {
+  string color, normal;
+};
+
+Array<ObTextureFiles> g_ob_texture_files;  // Those given as arguments, for objects 1, 2, ...
 
 // By default, a progressive mesh is shown at full resolution but with at most this number of faces, unless the
 // environment variable PM_LOD_MAX_INITIAL_NFACES sets another limit (or none if -1).
@@ -635,7 +647,7 @@ bool normalmap_init() {
 }
 
 void normalmap_setlight(const Vector& lightdirmodel, const Vector& eyedirmodel, float lambient) {
-  assertx(pnormalmap)->set_parameters(lightdirmodel, eyedirmodel, lambient, lightsource);
+  assertx(pnormalmap)->set_parameters(lightdirmodel, eyedirmodel, lambient, lightsource, lcolormap);
 }
 
 void normalmap_activate() { assertx(pnormalmap)->activate(); }
@@ -683,6 +695,27 @@ void do_video(Args& args) {
 void do_texturemap(Args& args) {
   const string filename = args.get_filename();
   texturemaps.push(filename);
+}
+
+void do_normalmap(Args& args) {
+  const string filename = args.get_filename();
+  normalmaps.push(filename);
+}
+
+// Assign the files given as arguments to the objects.
+void assign_texture_files() {
+  g_ob_texture_files.init(max(texturemaps.num(), normalmaps.num()));
+  const auto assign = [](string& file, const string& name) {
+    if (name == "none") return;
+    if (file != "") assertnever("Object has two normal maps, '" + file + "' and '" + name + "'");
+    file = name;
+  };
+  for_int(i, normalmaps.num()) assign(g_ob_texture_files[i].normal, normalmaps[i]);
+  for_int(i, texturemaps.num()) {
+    const string& name = texturemaps[i];
+    const bool is_normal = texturenormal >= 0 ? texturenormal > 0 : name.contains(".nor");
+    assign(is_normal ? g_ob_texture_files[i].normal : g_ob_texture_files[i].color, name);
+  }
 }
 
 // *** Hw callback functions
@@ -1018,16 +1051,27 @@ void set_light_ambient(float lambient) {
   glLightModelfv(GL_LIGHT_MODEL_AMBIENT, a.data());
 }
 
-// Returns the texture map that an object uses if none is given: that of its file name with another extension.
-string find_texturemap(string name) {
-  for (const char* suffix : {".gz", ".pm", ".s3d", ".m", ".obj"}) remove_at_end(name, suffix);
+// Find the texture maps of a mesh by replacing the extension of its file name.
+ObTextureFiles find_texture_files(string name) {
+  remove_at_end(name, ".gz");
+  for (const char* suffix : {".ply", ".pm", ".s3d", ".m", ".obj"})
+    if (remove_at_end(name, suffix)) break;
   if (name.contains(".nf")) name.erase(name.find(".nf"));
   name = replace_all(name, "Mesh-", "Atlas-");  // Kent data.
-  static constexpr auto exts = to_Vec<std::string_view>(
-      {"nor.bmp", "nor.jpg", "nor.ppm", "nor.rgb", "nor.png", "bmp", "jpg", "ppm", "rgb", "png"});
-  for (const auto& ext : exts)
-    if (const string s = name + "." + string(ext); file_exists(s)) return s;
-  return "";
+  Array<string> stems{name};
+  if (remove_at_end(name, ".atlas")) stems.push(name);
+  const auto find = [&](std::initializer_list<const char*> endings) -> string {
+    for (const string& stem : stems)
+      for (const char* ending : endings)
+        if (file_exists(stem + ending)) return stem + ending;
+    return "";
+  };
+  ObTextureFiles files;
+  files.color = find({".colors.png", ".rgb.png"});
+  files.normal = find({".normals.png", ".normalmap.png", ".nor.bmp", ".nor.jpg", ".nor.ppm", ".nor.rgb", ".nor.png"});
+  // An image with just the name of the mesh may be unrelated to it, so consider it last.
+  if (files.color == "" && files.normal == "") files.color = find({".bmp", ".jpg", ".ppm", ".rgb", ".png"});
+  return files;
 }
 
 // Set the OpenGL state that is common to all texture maps, before the first one is loaded.
@@ -1195,51 +1239,70 @@ Texture load_texture(const string& filename) {
 // Returns the texture maps of object obn, after loading them if necessary.
 const ObTextures& get_ob_textures(int obn) {
   static const bool all_textured = getenv_bool("G3D_ALL_TEXTURED");
-  if (all_textured && texturemaps.num()) obn = min(obn, texturemaps.num());  // Share the last maps.
+  const int num_given = g_ob_texture_files.num();
+  if (all_textured && num_given) obn = min(obn, num_given);  // Share the last maps.
   bool is_new;
   ObTextures& textures = g_ob_textures.enter(obn, ObTextures{}, is_new);
   if (!is_new || obn < 1) return textures;
   static bool is_init = false;
   if (!is_init) is_init = true, init_texture_state();
-  string name;
-  if (texturemaps.num()) {
-    if (obn <= texturemaps.num()) name = texturemaps[obn - 1];
-  } else if (obn == 1) {
-    name = find_texturemap(g3d::g_filename);
-    if (name == "") Warning("Texture map file not found");
+  ObTextureFiles files;
+  if (!num_given) {
+    files = find_texture_files(g3d::object_filename(obn));
+    if (files.color == "" && files.normal == "") Warning("Texture map file not found");
+  } else if (obn <= num_given) {
+    files = g_ob_texture_files[obn - 1];
   }
-  if (name == "") return textures;
-  bool is_normal = texturenormal >= 0 ? texturenormal > 0 : name.contains(".nor");
-  if (is_normal && !normalmap_init()) {
+  if (files.normal != "" && !normalmap_init()) {
     Warning("Normal mapping is unsupported");
-    is_normal = false;
+    files.normal = "";
   }
-  (is_normal ? textures.normal : textures.color) = load_texture(name);
+  if (files.color != "") textures.color = load_texture(files.color);
+  if (files.normal != "") textures.normal = load_texture(files.normal);
+  if (textures.color && textures.normal) {
+    const Vec2<int> dims0 = textures.color.dims, dims1 = textures.normal.dims;
+    if (int64_t{dims0[0]} * dims1[1] != int64_t{dims0[1]} * dims1[0])
+      Warning("The color and normal maps have different aspect ratios");
+  }
   return textures;
 }
 
-// Set the texture state for object obn, given the light and view directions in its frame.
+// Set the texture state and material for object obn, given the light and view directions in its frame.
 void setup_ob_textures(int obn, const Vector& lightdirmodel, const Vector& eyedirmodel, float lambient) {
-  lcolormap = lnormalmap = ltexture = ltexture_lit = false;
+  lcolormap = lnormalmap = ltexture = false;
+  lmesh_color = mesh_color;
   glDisable(GL_TEXTURE_2D);
   // Do not load the textures of hidden objects.
   if (!texture_active || !g_xobs.vis[obn] || !g_xobs.defined(obn)) return;
   const ObTextures& textures = get_ob_textures(obn);
-  lcolormap = !!textures.color;
-  lnormalmap = !!textures.normal;
+  lcolormap = textures.color && colormap_active;
+  lnormalmap = textures.normal && normalmap_active;
   ltexture = lcolormap || lnormalmap;
   if (!ltexture) return;
-  static const bool g3d_texture_lit = getenv_bool("G3D_TEXTURE_LIT");
-  ltexture_lit = lcolormap && g3d_texture_lit;
-  const Texture& texture = lcolormap ? textures.color : textures.normal;
-  glBindTexture(GL_TEXTURE_2D, texture.texture_name);
-  if (lcolormap) glEnable(GL_TEXTURE_2D);  // Only the shader uses a normal map.
-  // GL_REPLACE is the same as GL_DECAL except it does the "right thing" on texture with alphas.
-  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, ltexture_lit ? GL_MODULATE : GL_REPLACE);
-  // Apply any specular highlight after the texture.
-  glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, ltexture_lit ? GL_SEPARATE_SPECULAR_COLOR : GL_SINGLE_COLOR);
+  glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SINGLE_COLOR);
+  if (lnormalmap) {  // Only the shader uses it.
+    USE_GL_EXT(glActiveTexture, PFNGLACTIVETEXTUREPROC);
+    glActiveTexture(GL_TEXTURE0 + NormalMapping::k_normal_map_unit);
+    glBindTexture(GL_TEXTURE_2D, textures.normal.texture_name);
+    glActiveTexture(GL_TEXTURE0);
+  }
+  if (lcolormap) {
+    glBindTexture(GL_TEXTURE_2D, textures.color.texture_name);
+    glEnable(GL_TEXTURE_2D);
+    if (texturelit) {
+      glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+      // Add the highlights after the texture.
+      glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SEPARATE_SPECULAR_COLOR);
+    } else {  // The texture replaces the lit color, including its highlights.  (A normal map ignores this.)
+      glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+    }
+    lmesh_color.d = Pixel(255, 255, 255, mesh_color.d[3]);
+    // The highlights of an untextured mesh would make most textured surfaces look metallic.
+    const float specular_factor = .4f;
+    for_int(c, 3) lmesh_color.s[c] = uint8_t(mesh_color.s[c] * specular_factor + .5f);
+  }
   // Texture coordinates for a mesh without any.
-  const auto [ysize, xsize] = texture.dims;
+  const auto [ysize, xsize] = lcolormap ? textures.color.dims : textures.normal.dims;
   glTexGeni(GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
   glTexGenfv(GL_S, GL_OBJECT_PLANE, V((ysize > xsize ? 2.f : 1.f), 0.f, 0.f, 0.f).data());
   glTexGeni(GL_T, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR);
@@ -1247,6 +1310,28 @@ void setup_ob_textures(int obn, const Vector& lightdirmodel, const Vector& eyedi
   glEnable(GL_TEXTURE_GEN_S);
   glEnable(GL_TEXTURE_GEN_T);
   if (lnormalmap) normalmap_setlight(lightdirmodel, eyedirmodel, lambient);
+}
+
+// Prepare to draw the faces of the current object with its texture maps (if any), given initialize_lit() and its
+// material.
+void begin_textured_faces() {
+  if (lnormalmap) {
+    glShadeModel(GL_FLAT);
+    initialize_unlit();
+    update_cur_color(lmesh_color.d);
+    set_light_ambient(0.f);
+    normalmap_activate();
+  } else if (lcolormap) {
+    glDisable(GL_COLOR_MATERIAL);  // Ignore any colors of the mesh.
+  }
+}
+
+void end_textured_faces() {
+  if (lnormalmap) {
+    normalmap_deactivate();
+    set_light_ambient(ambient);
+  }
+  initialize_unlit(), initialize_lit();  // Re-synchronize.
 }
 
 void enable_polygon_offset() {
@@ -1767,14 +1852,13 @@ void mesh_init(GMesh& mesh) {
 // }
 
 inline void setup_face(const GMesh& mesh, Face f) {
-  if (ltexture && !ltexture_lit) {
-  } else {
+  if (!lnormalmap) {
     if (!lsmooth) glNormal3fv(f_pnor(f).data());
     if (mesh.flags(f).flag(fflag_color)) {
       maybe_update_mat_diffuse(f_color(f));
     } else if (mesh.gflags().flag(mflag_f_colors)) {
       Warning("face without color");
-      maybe_update_mat_diffuse(mesh_color.d);
+      maybe_update_mat_diffuse(lmesh_color.d);
     }
   }
 }
@@ -1793,15 +1877,14 @@ inline void render_corner(const GMesh& mesh, Corner c) {
       // Use GL_TEXTURE_GEN.
     }
   }
-  if (ltexture && !ltexture_lit) {
-  } else {
+  if (!lnormalmap) {
     if (mesh.flags(v).flag(vflag_c_color)) {
       maybe_update_mat_diffuse(c_color(c));
     } else if (mesh.flags(v).flag(vflag_color)) {
       maybe_update_mat_diffuse(v_color(v));
     } else if (!mesh.flags(mesh.corner_face(c)).flag(fflag_color)) {
       // This may be optional.
-      maybe_update_mat_diffuse(mesh_color.d);
+      maybe_update_mat_diffuse(lmesh_color.d);
     }
     if (lsmooth) glNormal3fv(c_nor(c).data());
   }
@@ -1999,8 +2082,7 @@ void draw_mesh_faces(GMesh& mesh, bool cannot_strip) {
         Vertex vwaspiv = va[mod3(vi + pivot)];
         va = mesh.triangle_vertices(ff);
         vi = index(va, vwaspiv);
-        if (ltexture && !ltexture_lit) {
-        } else {
+        if (!lnormalmap) {
           if (!lsmooth) glNormal3fv(f_pnor(ff).data());
           if (mesh.flags(ff).flag(fflag_color)) maybe_update_mat_diffuse(f_color(ff));
         }
@@ -2056,31 +2138,16 @@ void draw_mesh(GMesh& mesh) {
     glShadeModel(smooth_shade_model ? GL_SMOOTH : GL_FLAT);
     const bool cannot_strip = !lsmooth && smooth_shade_model;
     initialize_lit();
-    update_mat_color(mesh_color);
-    if (ltexture) {
-      if (mesh.gflags().flag(mflag_uv)) {
-        glDisable(GL_TEXTURE_GEN_S);
-        glDisable(GL_TEXTURE_GEN_T);
-      }
-      if (!ltexture_lit) {
-        glShadeModel(GL_FLAT);
-        initialize_unlit();
-        update_cur_color(mesh_color.d);
-        set_light_ambient(0.f);
-        if (lnormalmap) normalmap_activate();
-      }
-      if (0) {  // Debug: peek at primary colors.
-        glDisable(GL_TEXTURE_2D);
-        if (lnormalmap) normalmap_deactivate();
-      }
+    update_mat_color(lmesh_color);
+    if (ltexture && mesh.gflags().flag(mflag_uv)) {
+      glDisable(GL_TEXTURE_GEN_S);
+      glDisable(GL_TEXTURE_GEN_T);
     }
+    begin_textured_faces();
     draw_lit_faces(false, [&] { draw_mesh_faces(mesh, cannot_strip); });
+    end_textured_faces();
   }
-  if (ltexture) {
-    glDisable(GL_TEXTURE_2D);
-    set_light_ambient(ambient);
-    if (lnormalmap) normalmap_deactivate();
-  }
+  if (lcolormap) glDisable(GL_TEXTURE_2D);
   if (ledges) {
     glShadeModel(GL_FLAT);
     initialize_unlit();
@@ -2461,6 +2528,7 @@ void all_reset() {
   flinewidth = 1.f;
   frustum_frac = 1.4f;
   texture_active = false;
+  colormap_active = normalmap_active = true;
   if (0) {
     ambient = .30f;
     lightsource = .65f;
@@ -2741,8 +2809,10 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   args.p("-meshcols[pecular]", meshcols, "r g b : mesh color specular");
   args.p("-meshcolp[hong]", meshcolp, "c 0 0 : mesh color phong coef");
   args.p("-meshcola[lpha]", meshcola, "a : mesh color alpha");
-  HH_ARGSD(texturemap, "image_filename : load texture map");
-  HH_ARGSP(texturenormal, "0 | 1 : normal (not bump) map instead of rgb map");
+  HH_ARGSD(texturemap, "image_filename : load color texture map");
+  HH_ARGSD(normalmap, "image_filename : load object-space normal map");
+  HH_ARGSP(texturenormal, "0 | 1 : whether -texturemap gives normal maps");
+  HH_ARGSP(texturelit, "0 | 1 : light color textures without normal maps");
   HH_ARGSP(texturescale, "fac : scale texture coordinates (0=no_wrap)");
   args.p("-sr_mode", sr_filename, "file.pm : selective refinement");
   args.p("-sc_mode", sc_filename, "file.sc : simplicial complex mode");
@@ -2764,6 +2834,7 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   args.disallow_prefixes();
   if (!args.parse_and_extract(aargs)) return false;  // After showing the help for "-?".
   if (!hw_success) exit(1);                          // Hw has reported why it could not open the display.
+  assign_texture_files();
   pix_edgecolor = parse_color(edgecolor);
   pix_sharpedgecolor = parse_color(sharpedgecolor);
   pix_bndedgecolor = parse_color(bndedgecolor);
@@ -3068,6 +3139,16 @@ bool HB::special_keypress(char ch) {
       invalidate_dls();
       hw.redraw_now();
       break;
+    case 'd':
+      colormap_active = !colormap_active;
+      invalidate_dls();
+      hw.redraw_now();
+      break;
+    case 'n':
+      normalmap_active = !normalmap_active;
+      invalidate_dls();
+      hw.redraw_now();
+      break;
     case 'y':
       update_anisotropy();
       hw.redraw_now();
@@ -3148,6 +3229,7 @@ Device commands (prefixed by 'D'):
    Per object:
 <b>ackfacecull  <r>eversecull  <s>hading  s<m>ooth_shading  <e>dges
    Global:
+<t>extures (of which: <d>iffuse_colors  <n>ormal_maps)
 depthc<u>e  <a>ntialiasing  <p>erspective  <S>liders
 <q>uickmode  button<Q>uick   <[>, <]>:change_quicki
 </>statefile  set<R>enderedimage  <P>rint_image  <esc>quit
@@ -3162,11 +3244,15 @@ depthc<u>e  <a>ntialiasing  <p>erspective  <S>liders
 
 string HB::show_info() {
   const int obn = cob;
+  const char texture_char = !texture_active                       ? ' '
+                            : colormap_active && normalmap_active ? 't'
+                            : colormap_active                     ? 'd'
+                            : normalmap_active                    ? 'n'
+                                                                  : ' ';
   return sform("[GL %c%c%c%c%c%c%c%c%c%c%c%c]",  //
                g_xobs.cullface[obn] ? 'b' : ' ', g_xobs.reverse_cull[obn] ? 'r' : ' ', g_xobs.shading[obn] ? 's' : ' ',
                g_xobs.smooth[obn] ? 'm' : ' ', g_xobs.edges[obn] ? 'e' : ' ', mdepthcue ? 'u' : ' ',
-               antialiasing ? 'a' : ' ', perspec ? 'p' : ' ', slidermode ? 'S' : ' ', texture_active ? 't' : ' ',
-               use_dl ? 'C' : ' ',
+               antialiasing ? 'a' : ' ', perspec ? 'p' : ' ', slidermode ? 'S' : ' ', texture_char, use_dl ? 'C' : ' ',
                quickmode  ? 'q'
                : butquick ? 'Q'
                           : ' ');
@@ -3855,14 +3941,8 @@ void PmState::draw() {
     if (!use_buffers && !info._has_rgb) assertw(lsmooth);
     glShadeModel(lsmooth || info._has_rgb ? GL_SMOOTH : GL_FLAT);
     initialize_lit();
-    update_mat_color(mesh_color);
-    if (ltexture && !ltexture_lit) {
-      glShadeModel(GL_FLAT);
-      initialize_unlit();
-      update_cur_color(mesh_color.d);
-      set_light_ambient(0.f);
-      if (lnormalmap) normalmap_activate();
-    }
+    update_mat_color(lmesh_color);
+    begin_textured_faces();
     // A material without "rgb" has the mesh color.
     if (wmesh.ogl_material_colors().empty()) wmesh.ogl_process_materials(mesh_color.d);
     draw_lit_faces(use_buffers, [&] {
@@ -3871,13 +3951,9 @@ void PmState::draw() {
       else
         draw_faces_immediate(ltexture);
     });
-    initialize_unlit(), initialize_lit();  // Re-synchronize.
+    end_textured_faces();
   }
-  if (ltexture) {
-    glDisable(GL_TEXTURE_2D);
-    set_light_ambient(ambient);
-    if (lnormalmap) normalmap_deactivate();
-  }
+  if (lcolormap) glDisable(GL_TEXTURE_2D);
   if (ledges) {
     // Options cullbackedges, lquickmode not handled.
     glShadeModel(GL_FLAT);
@@ -4048,29 +4124,19 @@ void draw_sr() {
     assertw(lsmooth);
     glShadeModel(lsmooth ? GL_SMOOTH : GL_FLAT);
     initialize_lit();
-    update_mat_color(mesh_color);
-    if (ltexture && !ltexture_lit) {
-      glShadeModel(GL_FLAT);
-      initialize_unlit();  // Disable lighting.
-      update_cur_color(mesh_color.d);
-      set_light_ambient(0.f);
-      if (lnormalmap) normalmap_activate();
-    }
+    update_mat_color(lmesh_color);
+    begin_textured_faces();
     if (sr_no_strips) {
       Warning("SrMesh: not using strips for rendering");
-      srmesh.ogl_render_faces_individually(ltexture && !ltexture_lit);
+      srmesh.ogl_render_faces_individually(lnormalmap);
     } else if (!sr_use_tvc) {
-      srmesh.ogl_render_faces_strips(ltexture && !ltexture_lit);
+      srmesh.ogl_render_faces_strips(lnormalmap);
     } else {
-      srmesh.ogl_render_faces_tvc(ltexture && !ltexture_lit);
+      srmesh.ogl_render_faces_tvc(lnormalmap);
     }
-    initialize_unlit(), initialize_lit();  // Re-synchronize.
+    end_textured_faces();
   }
-  if (ltexture) {
-    glDisable(GL_TEXTURE_2D);
-    set_light_ambient(ambient);
-    if (lnormalmap) normalmap_deactivate();
-  }
+  if (lcolormap) glDisable(GL_TEXTURE_2D);
   if (sr_striplines) {
     assertw(!ltexture);
     glShadeModel(GL_FLAT);
@@ -4845,7 +4911,7 @@ void draw_sc() {
   if (defining_dl) Warning("Display lists should be off ('DC') if zooming in/out");
   glShadeModel(GL_SMOOTH);
   initialize_lit();
-  update_mat_color(mesh_color);
+  update_mat_color(lmesh_color);
   if (!ledges || lshading) {
     // Options lsmooth, lquickmode not handled.
     assertw(lsmooth);
@@ -4912,7 +4978,7 @@ void draw_sc() {
         glVertex3fv(vk.data());
         glEnd();
         initialize_lit();
-        update_mat_color(mesh_color);
+        update_mat_color(lmesh_color);
       } else {
         // Draw as cylinder.
         maybe_update_mat_diffuse(s_color[s1->getVAttribute()]);
@@ -5079,7 +5145,7 @@ void draw_sc_gm(const SimplicialComplex& kmesh) {
   if (defining_dl) Warning("Display lists should be off ('DC') if zooming in/out");
   glShadeModel(GL_SMOOTH);
   initialize_lit();
-  update_mat_color(mesh_color);
+  update_mat_color(lmesh_color);
   if (!ledges || lshading) {
     // Options lsmooth, lquickmode not handled.
     assertw(lsmooth);
@@ -5146,7 +5212,7 @@ void draw_sc_gm(const SimplicialComplex& kmesh) {
         glVertex3fv(vk.data());
         glEnd();
         initialize_lit();
-        update_mat_color(mesh_color);
+        update_mat_color(lmesh_color);
       } else {
         // Draw as cylinder.
         maybe_update_mat_diffuse(s_color[s1->getVAttribute()]);
@@ -5699,27 +5765,17 @@ void PlyState::draw() {
   if (draws_faces) {
     glShadeModel(lsmooth || has_rgb ? GL_SMOOTH : GL_FLAT);
     initialize_lit();
-    update_mat_color(mesh_color);
-    if (ltexture && !ltexture_lit) {
-      glShadeModel(GL_FLAT);
-      initialize_unlit();
-      update_cur_color(mesh_color.d);
-      set_light_ambient(0.f);
-      if (lnormalmap) normalmap_activate();
-    }
+    update_mat_color(lmesh_color);
+    begin_textured_faces();
     draw_lit_faces(use_buffers, [&] {
       if (use_buffers)
         draw_from_buffers(true, has_rgb);
       else
         draw_faces_immediate();
     });
-    initialize_unlit(), initialize_lit();  // Re-synchronize.
+    end_textured_faces();
   }
-  if (ltexture) {
-    glDisable(GL_TEXTURE_2D);
-    set_light_ambient(ambient);
-    if (lnormalmap) normalmap_deactivate();
-  }
+  if (lcolormap) glDisable(GL_TEXTURE_2D);
   if (ledges) {
     glShadeModel(GL_FLAT);
     initialize_unlit();

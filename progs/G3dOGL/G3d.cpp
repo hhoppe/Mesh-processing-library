@@ -327,6 +327,14 @@ string object_statefile(int obn) {
   return found;
 }
 
+// Returns the name of the file that defined object obn, or "" if there is none, for use by HB.
+const string& object_filename(int obn) {
+  static const string empty;
+  const string& filename = g_obs[obn].filename();
+  if (filename != "" && filename != "-" && !is_pipe(filename) && !is_url(filename)) return filename;
+  return obn == 1 ? g_filename : empty;
+}
+
 void UpdateFrame(const ObjectFrame& object_frame) {
   const int obn = object_frame.obn;
   assertx(g_obs.legal(obn));

@@ -411,13 +411,13 @@ Then, the command
 ```shell
 (common="-eyeob demos/data/unit_frustum.a3d -sr_mode gcanyon_sq200.pm -st demos/data/gcanyon_fly_v98.s3d \
    -texturemap demos/data/gcanyon_color.1024.png -key DeDtDG -sr_screen_thresh .02292 -sr_gtime 64 \
-   -lightambient .5"
+   -texturelit 0 -lightambient .5"
  export G3D_REV_AUTO=1
  G3dOGL $common -geom 800x820+150+10 -key "&O" -key o----J |
    G3dOGL $common -geom 800x820+970+10 -async -killeof -input -key Dg)
 ```
 
-- opens two synchronized side-by-side windows of the same texture-mapped terrain,
+- opens two synchronized side-by-side windows of the same texture-mapped terrain (shown without lighting),
 - in which the first window shows the temporal pops resulting from instantaneous mesh operations,
 - whereas the second window shows the smooth appearance provided by runtime geomorphs (<kbd>Dg</kbd>).
 

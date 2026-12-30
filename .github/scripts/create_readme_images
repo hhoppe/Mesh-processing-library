@@ -93,7 +93,7 @@ for variant in light dark; do
   # View-dependent refinement of a terrain, textured and as a mesh.
   canyon="-eyeob $data/unit_frustum.a3d -sr_mode $data/gcanyon_4k2k.l1.srm -texturemap $data/gcanyon_color_4k2k.png
     -sr_screen_thresh 0.003846 -lightambient .7 -st $data/gcanyon_4k2k_fly2.s3d"
-  render canyon_tex 1280x960 $canyon -key Dt
+  render canyon_tex 1280x960 $canyon -texturelit 0 -key Dt
   render canyon_mesh 1280x960 $canyon -key De
   # For the overview, the textured terrain with the mesh shown on its left half.
   read -r w _ < <(Filterimage "$tmp/canyon_mesh.png" -sizes -nooutput)

@@ -32,7 +32,7 @@ fa2c4131_1.png 144.47 76.20 159.95 72.13 174.43 75.52
 # G3dOGL -eyeob demos/data/unit_frustum.a3d -sr_mode office.sr.pm -st demos/data/office_srfig.s3d (screenshot 1)
 bade6723_1.png 202.19 74.23 202.37 73.96 202.19 74.23
 # (common="-eyeob demos/data/unit_frustum.a3d -sr_mode gcanyon_sq200.pm -st demos/data/gcany (screenshot 1)
-d8b6f22c_1.png 135.65 46.79 98.71 49.16 43.66 63.22
+17f9b31e_1.png 135.65 46.79 98.71 49.16 43.66 63.22
 # FilterPM demos/data/office.pm -nf 200000 -outmesh | (screenshot 1)
 09b4df8a_1.png 238.08 27.89 238.08 27.89 238.13 27.69
 # G3dOGL bunny.vertexcache.m -st demos/data/bunny.s3d -key DmDTDC (screenshot 1)

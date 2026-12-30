@@ -190,6 +190,7 @@ extern objects g_obs;
 void UpdateFrame(const ObjectFrame& object_frame);
 void ExpandStateFilename();
 [[nodiscard]] string object_statefile(int obn);
+[[nodiscard]] const string& object_filename(int obn);
 void UpdateOb1Bbox(const Bbox<float, 3>& bbox);
 void UpdateOb1Points(CArrayView<Point> points);
 void CurrentObjectChanged();  // Call after changing cob.

@@ -8,6 +8,7 @@ The directory [`recon/`](recon/README.md) holds point sets and scripts for surfa
 The directory [`postfit/`](postfit/README.md) refits PoissonRecon reconstructions to their points using
 mesh optimization; its data is downloaded from a release.
 The demo `create_postfit_nefertiti` runs a smaller version of its running example on data included in `data/`.
+The directory [`atlas/`](atlas/README.md) creates simplified models with texture atlases from detailed scans.
 
 See [Demos](../make/README.md#demos) for how to run them, and the
 [list of publications](../README.md#publications) for the demos associated with each paper.

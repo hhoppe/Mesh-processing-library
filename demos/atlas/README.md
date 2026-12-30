@@ -33,8 +33,7 @@ To process a single model, e.g. the Stanford bunny (in about 20 seconds):
 demos/atlas/create_atlas_all.sh bunny_postfit
 ```
 This reads the original mesh, of 691k faces, directly from the web.  (It was refitted to the scanned points by the
-[postfit](../postfit/README.md) demo; it is not the well-known mesh of 69k faces.)  To view the result with its
-normal map:
+[postfit](../postfit/README.md) demo.)  To view the result with its normal map:
 ```bash
 G3dOGL demos/atlas/results/bunny_postfit.atlas.ply -st demos/atlas/views/bunny_postfit.s3d -key Dt \
   -texturemap demos/atlas/results/bunny_postfit.normals.png -texturenormal 1

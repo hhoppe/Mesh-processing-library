@@ -18,7 +18,7 @@ download=
 if [[ $1 == --download ]]; then download=1; shift; fi
 models=" $* "
 
-# Download the archive $DOWNLOAD, and extract $ORIGINAL and $TEXTURE_COLOR from it.
+# Download the archive $DOWNLOAD, and extract the original mesh and its textures from it.
 download_original() {
   local archive=$original_dir/${DOWNLOAD##*/}
   mkdir -p "$original_dir"
@@ -30,7 +30,8 @@ archive = zipfile.ZipFile(sys.argv[1])
 for name in archive.namelist():
   if os.path.basename(name) in sys.argv[3:]:
     with archive.open(name) as source, open(os.path.join(sys.argv[2], os.path.basename(name)), "wb") as target:
-      shutil.copyfileobj(source, target)' "$archive" "$original_dir" "$ORIGINAL" "$TEXTURE_COLOR"
+      shutil.copyfileobj(source, target)' "$archive" "$original_dir" "$ORIGINAL" \
+        "$TEXTURE_NORMAL" "$TEXTURE_COLOR"
       rm "$archive" ;;
     *.tar.gz)
       tar -xzf "$archive" -C "$original_dir" --strip-components 1
@@ -62,8 +63,7 @@ create_atlas() {
 # The text must be ASCII, since a binary PLY file (whose header records it) has no text encoding.
 STANFORD_LICENSE='See https://graphics.stanford.edu/data/3Dscanrep/; "Please be sure to acknowledge the source of the data and models you take from this repository. In each of the listings below, we have cited the source of the range data and reconstructed models. You are welcome to use the data and models for research purposes. You are also welcome to mirror or redistribute them for free. Finally, you may publish images made using these models, or the images on this web site, in a scholarly article or book - as long as credit is given to the Stanford Computer Graphics Laboratory. However, such models or images are not to be used for commercial purposes, nor should they appear in a product for sale (with the exception of scholarly journals or books), without our permission."'
 
-# (The surface refit to the scanned points, rather than that of PoissonRecon, whose noise would survive
-# simplification.)
+# (This result from the postfit demo is less noisy than the direct output of PoissonRecon.)
 MODEL=bunny_postfit \
   ORIGINAL=https://github.com/hhoppe/Mesh-processing-library/releases/download/postfit-data/bunny.postfit.ply \
   TEXTURE_SIZE=2048 \

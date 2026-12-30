@@ -3,7 +3,6 @@
 
 #include <algorithm>  // std::stable_sort()
 
-#include "libHh/FileIO.h"
 #include "libHh/GMesh.h"
 #include "libHh/Map.h"
 #include "libHh/Parallel.h"
@@ -364,19 +363,6 @@ void canonicalize(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency)
   normalize_faces(ply);
   normalize_keys(ply, EElement::face);
   normalize_edges(ply);
-}
-
-PlyMesh read_mesh_as_ply(const string& filename) {
-  RFile fi(filename);
-  if (fi().peek() == 'p') return read_ply(fi());
-  if (filename.ends_with(".obj") || filename.ends_with(".obj.gz")) {
-    PlyMesh ply = read_obj(fi());
-    canonicalize(ply, false);
-    return ply;
-  }
-  GMesh mesh;
-  mesh.read(fi());
-  return mesh.to_ply();
 }
 
 }  // namespace hh

@@ -97,11 +97,6 @@ void canonicalize(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency 
 // Pack two integers into a hash key, e.g. for a Set of directed edges (v0, v1).
 [[nodiscard]] inline uint64_t pack_int_pair(int i0, int i1) { return (uint64_t(uint32_t(i0)) << 32) | uint32_t(i1); }
 
-// Read a mesh file in any of the supported formats: PLY, OBJ, or a text mesh file (*.m), possibly compressed (*.gz).
-// A PLY file is read as is.  For the others, the result is that of GMesh::read() and GMesh::to_ply(), but an OBJ file
-// (named *.obj or *.obj.gz) is read without a GMesh, which is much faster and needs much less memory.
-[[nodiscard]] PlyMesh read_mesh_as_ply(const string& filename);
-
 }  // namespace hh
 
 #endif  // MESH_PROCESSING_LIBHH_PLYMESHOP_H_

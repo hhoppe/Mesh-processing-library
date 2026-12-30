@@ -12,7 +12,6 @@
 #include "libHh/Matrix.h"
 #include "libHh/Parallel.h"
 #include "libHh/PlyMesh.h"
-#include "libHh/PlyMeshOp.h"
 #include "libHh/Resample.h"
 #include "libHh/Timer.h"
 #include "libHh/Vector4.h"

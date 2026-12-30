@@ -166,6 +166,11 @@ struct PlyMesh {
 // is empty or has another format.
 [[nodiscard]] PlyMesh read_obj(std::istream& is);
 
+// Read a mesh file in any of the supported formats: PLY, OBJ, or a text mesh file (*.m), possibly compressed (*.gz).
+// A PLY file is read as is.  For the others, the result is that of GMesh::read() and GMesh::to_ply(), but an OBJ file
+// (named *.obj or *.obj.gz) is read without a GMesh, which is much faster and needs much less memory.
+[[nodiscard]] PlyMesh read_mesh_as_ply(const string& filename);
+
 // Write a PLY file, in the format binary_big_endian (network order) or else, if the environment variable PLY_BINARY
 // is 0 (read at each call), ascii, including the trailing elements above for the nonempty arrays.  A comment that
 // would read as a material definition is indented by a space.

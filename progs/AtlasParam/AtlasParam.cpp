@@ -3,7 +3,7 @@
 #include "libHh/FileIO.h"
 #include "libHh/GMesh.h"
 #include "libHh/PMesh.h"
-#include "libHh/PlyMeshOp.h"
+#include "libHh/PlyMesh.h"
 #include "libHh/Timer.h"
 #include "progs/AtlasParam/AtlasMapper.h"
 #include "progs/AtlasParam/ChartPacker.h"

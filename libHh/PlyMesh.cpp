@@ -7,6 +7,7 @@
 #include <cstring>   // memcmp(), memcpy(), memmove()
 #include <sstream>
 
+#include "libHh/FileIO.h"
 #include "libHh/GMesh.h"  // GMesh::string_update(), for_cstring_key_value_ptr()
 #include "libHh/LineWriter.h"
 #include "libHh/Map.h"
@@ -1176,6 +1177,19 @@ PlyMesh read_obj(std::istream& is) {
     showdf("obj: %d sharp edges\n", ne);
   }
   return ply;
+}
+
+PlyMesh read_mesh_as_ply(const string& filename) {
+  RFile fi(filename);
+  if (fi().peek() == 'p') return read_ply(fi());
+  if (filename.ends_with(".obj") || filename.ends_with(".obj.gz")) {
+    PlyMesh ply = read_obj(fi());
+    canonicalize(ply, false);
+    return ply;
+  }
+  GMesh mesh;
+  mesh.read(fi());
+  return mesh.to_ply();
 }
 
 namespace {

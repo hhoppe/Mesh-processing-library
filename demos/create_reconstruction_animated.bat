@@ -11,7 +11,7 @@ set RECON_RESULTS=results
 set RECON_SAMPLINGD=.02
 set RECON_ANGLE=52
 set RECON_RECORD=1
-call recon/recon_process.bat || exit /b 1
+call recon/create_recon.bat || exit /b 1
 
 echo.
 echo Use view_reconstruction_animated.bat to view the results.

@@ -1,7 +1,8 @@
-# Reference values for the files that "POSTFIT_QUICK=1 run_postfit_all.sh" writes into results/ (for nefertiti and
-# bunny), checked by "make -C demos postfit" (using ../../bin/check_reference_values): the per-channel "mean sd" of a
-# rendering, the errors "dL2 nL2 dLi nLi" with respect to the ground truth, the spring weight estimated by "Meshfit
-# -estimatevspring", or the size in bytes of a simplified mesh, each optionally followed by a tolerance "tol=...".
+# Reference values for the files that "POSTFIT_QUICK=1 create_postfit_all.sh" writes into results/ (for nefertiti
+# and bunny), checked by "make -C demos postfit" (using ../../bin/check_reference_values): the per-channel "mean sd"
+# of a rendering, the errors "dL2 nL2 dLi nLi" with respect to the ground truth, the spring weight estimated by
+# "Meshfit -estimatevspring", or the size in bytes of a simplified mesh, each optionally followed by a tolerance
+# "tol=...".
 # Update them with "../../bin/check_reference_values --update results_reference.txt results".
 nefertiti.vspring.txt 64.63
 nefertiti.points.png 237.95 63.69 237.95 63.69 237.95 63.69

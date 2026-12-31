@@ -119,7 +119,7 @@ view:
 # Reconstruct all the point sets of recon/ (in about two minutes) and check the results against
 # recon/results_reference.txt; the nightly CI runs it after the other demos.
 recon:
-	recon/recon_process_all
+	recon/create_recon_all.sh
 	check_reference_values recon/results_reference.txt recon/results
 
 # Refit the PoissonRecon surfaces of postfit/ (downloading the data into postfit/data) and check the results against
@@ -129,7 +129,7 @@ recon:
 # under Linux use the renderer of the reference values (llvmpipe rather than a GPU; the OpenGL of XQuartz lacks it).
 # Under macOS, whose software renderer blends the points even without multisampling, *.points.png are not checked.
 postfit:
-	if [ "$$(uname -s)" = Linux ]; then export GALLIUM_DRIVER=llvmpipe; fi; MULTISAMPLE=1 postfit/run_postfit_all.sh
+	if [ "$$(uname -s)" = Linux ]; then export GALLIUM_DRIVER=llvmpipe; fi; MULTISAMPLE=1 postfit/create_postfit_all.sh
 	reference=postfit/results_reference.txt; \
 	if [ "$$(uname -s)" = Darwin ]; then \
 	  grep -v '\.points\.png ' $$reference >postfit/results/reference_without_points.txt; \

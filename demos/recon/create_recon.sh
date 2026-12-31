@@ -5,20 +5,22 @@ Reconstruct a surface from a set of points in three phases: Recon (with Filterme
 filling holes), Meshfit, and Subdivfit.  The parameters are environment variables, listed below; the results are
 written into $RECON_RESULTS/$RECON_ROOT.*, as *.m meshes or (with RECON_MESH_EXT=ply) as *.ply files.  Relative
 paths are relative to the current directory; under Cygwin, an absolute path must have the Windows form (e.g.,
-c:/data/points.pts) for the native programs.  See recon_process_all for the parameters of each point set in this
-directory, and ../create_reconstruction_*.sh for other uses.  The script recon_process.bat does the same in the
+c:/data/points.pts) for the native programs.  See create_recon_all.sh for the parameters of each point set in this
+directory, and ../create_reconstruction_*.sh for other uses.  The script create_recon.bat does the same in the
 Windows command prompt.
 
-RECON_ROOT=mechpart RECON_SAMPLINGD=.035 RECON_GRID=60 RECON_FILLHOLES=0 RECON_ANGLE=50 ./recon_process
+RECON_ROOT=mechpart RECON_SAMPLINGD=.035 RECON_GRID=60 RECON_FILLHOLES=0 RECON_ANGLE=50 ./create_recon.sh
 
 G3dOGL -st mechpart.s3d results/mechpart.sub2limit.m
 
-RECON_ROOT=cactus RECON_SAMPLINGD=.04 RECON_GRID=30 RECON_FILLHOLES=0 RECON_ANGLE=55 RECON_MESH_EXT=ply ./recon_process
+RECON_ROOT=cactus RECON_SAMPLINGD=.04 RECON_GRID=30 RECON_FILLHOLES=0 RECON_ANGLE=55 RECON_MESH_EXT=ply \
+  ./create_recon.sh
 
 g3d_cmp -win1 "-key o---J" -winl "-key DmDe" \
         mechpart.pts results/mechpart.{recon,opt,sub0,sub2limit}.m -st mechpart.s3d -key DmDe
 
-RECON_ROOT=mechpart RECON_SAMPLINGD=.035 RECON_GRID=60 RECON_FILLHOLES=0 RECON_ANGLE=50 RECON_RECORD=1 ./recon_process
+RECON_ROOT=mechpart RECON_SAMPLINGD=.035 RECON_GRID=60 RECON_FILLHOLES=0 RECON_ANGLE=50 RECON_RECORD=1 \
+  ./create_recon.sh
 RECON_PTS=recon/mechpart.pts RECON_OUT=recon/results/mechpart RECON_S3D=recon/mechpart.s3d \
   ../view_reconstruction_animated.sh
 END_USAGE_EXAMPLES

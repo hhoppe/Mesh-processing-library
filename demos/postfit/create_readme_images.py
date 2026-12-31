@@ -2,11 +2,12 @@
 r"""Usage: create_readme_images.py [data_dir [results_dir [images_dir]]]
 
 Create the thumbnails of README.md in images_dir (default: results_dir/images/), from the outputs of
-run_postfit_all.sh in results_dir (default: results/ next to this script) and its inputs in data_dir
-(default: data/).  README.md shows them from the postfit-data release, so updating them needs no
-commit.  Every *.jpg image that it shows is created (but not images/torso.slab_outliers.png, a plot
-of a cross-section of the torso, which does not depend on these outputs):
-- X.Y.jpg: the close-up X.Y.jpg written by run_postfit.sh, reduced to a height of 800 pixels if
+create_postfit_all.sh in results_dir (default: results/ next to this script) and its inputs in
+data_dir (default: data/).  README.md shows them from the postfit-data release, so updating them
+needs no commit.  Every *.jpg image that it shows is created (but not
+images/torso.slab_outliers.png, a plot of a cross-section of the torso, which does not depend on
+these outputs):
+- X.Y.jpg: the close-up X.Y.jpg written by create_postfit.sh, reduced to a height of 800 pixels if
   taller;
 - X.Y.detail.jpg: a fixed square of the rendering X.Y.png, at 400x400;
 - washington.Y.full.jpg: the rendering washington.Y.png, cropped to the bust (that of the ground
@@ -23,7 +24,8 @@ Examples:
 create_readme_images.py
 
 To publish the new thumbnails, full-size renderings, and meshes together (maintainer only; run in
-this directory after run_postfit_all.sh and this script; immediately replaces the files on GitHub):
+this directory after create_postfit_all.sh and this script; immediately replaces the files on
+GitHub):
 gh release upload postfit-data --clobber results/images/*.jpg results/*.{postfit,simplified}.ply \
   results/*.{points,truth,poisson,postfit,simplified,taubin,mesh}.png \
   results/*.{poisson,postfit}.errors.png results/*.postfit_v*.png
@@ -54,8 +56,8 @@ DETAIL = {
     'eagle': (640, 480, 400),
     'torso': (700, 540, 380),
 }
-TORSO_CROP = '.308,.15,.55,.47'  # As in run_postfit_all.sh.
-NEFERTITI_CROP = '.39,.38,.735,.75'  # As in run_postfit_all.sh.
+TORSO_CROP = '.308,.15,.55,.47'  # As in create_postfit_all.sh.
+NEFERTITI_CROP = '.39,.38,.735,.75'  # As in create_postfit_all.sh.
 
 
 def save(image, path):

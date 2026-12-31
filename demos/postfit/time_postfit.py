@@ -4,7 +4,7 @@
 Time the five steps of the postfit pipeline (see README.md) for each model (default: all six), one
 step at a time, and print the rows of the table "Run times" of README.md.  The input files are those
 of the release, as downloaded into data_dir (default: data/ next to this script) by
-run_postfit_all.sh, and the intermediate files are written into out_dir (default: results/timing/
+create_postfit_all.sh, and the intermediate files are written into out_dir (default: results/timing/
 next to this script).  Step 1 runs PoissonRecon (and SurfaceTrimmer for the eagle), found in the
 PATH (under WSL, possibly as Windows executables), with the arguments of README.md; as in the README
 example, the later steps continue from the PoissonRecon mesh of the release rather than from that

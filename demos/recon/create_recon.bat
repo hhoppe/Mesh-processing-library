@@ -1,15 +1,15 @@
 @echo off
 setlocal
 
-:: The Windows command-prompt version of the bash script recon_process, whose comments describe the parameters
+:: The Windows command-prompt version of the bash script create_recon.sh, whose comments describe the parameters
 :: (the environment variables RECON_*); unlike it, this version does not detect misspelled variable names and does
 :: not report the execution time.  Relative paths are relative to the current directory.  For example:
 ::   set RECON_ROOT=mechpart& set RECON_SAMPLINGD=.035& set RECON_GRID=60& set RECON_FILLHOLES=0& set RECON_ANGLE=50
-::   recon_process.bat
+::   create_recon.bat
 ::   set RECON_ROOT=cactus& set RECON_SAMPLINGD=.04& set RECON_GRID=30& set RECON_FILLHOLES=0& set RECON_ANGLE=55
-::   set RECON_MESH_EXT=ply& recon_process.bat
+::   set RECON_MESH_EXT=ply& create_recon.bat
 
-:: Use the programs of this repository, as the demos do.
+:: Set PATH to use the programs of this repository.
 call "%~dp0../_initdemos.bat"
 
 if not defined RECON_ROOT (echo Error: RECON_ROOT not set. 1>&2 & exit /b 1)

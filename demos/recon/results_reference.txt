@@ -1,4 +1,4 @@
-# Reference values for the files that recon_process_all writes into results/, checked by "make -C demos recon"
+# Reference values for the files that create_recon_all.sh writes into results/, checked by "make -C demos recon"
 # (using ../../bin/check_reference_values): the file size in bytes, optionally followed by a tolerance "tol=...".
 # Update them with "../../bin/check_reference_values --update results_reference.txt results".
 # The sizes of the *.sub0.m and *.sub2limit.m files are proportional to the face count of the mesh fitted by

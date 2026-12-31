@@ -1,7 +1,7 @@
 #!/bin/bash
 
 read -r -d '' usage << 'END_USAGE_EXAMPLES' || true
-Usage: run_postfit.sh model [data_dir [out_dir [crop [error_scale [spring_weights]]]]]
+Usage: create_postfit.sh model [data_dir [out_dir [crop [error_scale [spring_weights]]]]]
 
 Refit the PoissonRecon surface data_dir/model.poisson.ply to the points data_dir/model.points.ply with
 "Meshfit -postfit", after simplifying it to half as many faces, and then simplify the result much further.  Render the
@@ -14,8 +14,8 @@ postfit, or simplified) as out_dir/model.S.approximation_error.txt.  The Meshfit
 data_dir defaults to ".", and all outputs are written to out_dir (default "results").
 
 Examples:
-run_postfit.sh nefertiti data results .39,.38,.735,.75 .002
-run_postfit.sh torso data results .308,.15,.55,.47 .002 '-vspring 50'
+create_postfit.sh nefertiti data results .39,.38,.735,.75 .002
+create_postfit.sh torso data results .308,.15,.55,.47 .002 '-vspring 50'
 END_USAGE_EXAMPLES
 
 if [[ $1 == --help || $# -lt 1 ]]; then echo "$usage"; exit 0; fi

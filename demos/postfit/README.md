@@ -178,10 +178,10 @@ g3d_cmp nefertiti.{postfit,simplified}.ply -st nefertiti.s3d -key DbDmDe  # 'De'
 The simplification hardly affects the accuracy with respect to the ground truth, because the distance that it adds is
 much smaller than that between the refitted surface and the truth.
 
-The script [`run_postfit.sh`](run_postfit.sh) performs all the above pipeline steps for a model;
+The script [`create_postfit.sh`](create_postfit.sh) performs all the above pipeline steps for a model;
 it saves all the views rather than opening interactive windows by using `G3D_IMAGE=<file.png> G3dOGL <args>`:
 ```bash
-run_postfit.sh nefertiti . results .39,.38,.735,.75 .002  # Close-up crop x0,y0,x1,y1; error-map scale.
+create_postfit.sh nefertiti . results .39,.38,.735,.75 .002  # Close-up crop x0,y0,x1,y1; error-map scale.
 ```
 
 ## Input point sets
@@ -289,11 +289,11 @@ All the data files, including the Postfit meshes (e.g., `nefertiti.postfit.ply`)
 can be downloaded from the page https://github.com/hhoppe/Mesh-processing-library/releases/tag/postfit-data.
 All thumbnails link to full-size images in this same directory;
 the small thumbnails link to signed-error maps.
-The script [`run_postfit_all.sh`](run_postfit_all.sh) downloads the data (into `data/`) and reproduces all the
-results of this page (in `results/`).
+The script [`create_postfit_all.sh`](create_postfit_all.sh) downloads the data (into `data/`)
+and reproduces all the results of this page (in `results/`).
 The script [`create_readme_images.py`](create_readme_images.py) then creates the thumbnails of this page from them
 (in `results/images/`); these are also stored in the release rather than in the repository.
-`make -C demos postfit` runs `run_postfit_all.sh` and checks the results against
+`make -C demos postfit` runs `create_postfit_all.sh` and checks the results against
 [`results_reference.txt`](results_reference.txt);
 the nightly CI runs `POSTFIT_QUICK=1 make -C demos postfit`, which processes only nefertiti and bunny.
 
@@ -450,7 +450,7 @@ the other two models.
 ## Using postfit on your own data
 
 - The points must have normals, consistently oriented (e.g., outward), as PoissonRecon requires anyway.
-- `postfit_tools.py`, which `run_postfit.sh` uses for the evaluation, reads only binary PLY files, whereas
+- `postfit_tools.py`, which `create_postfit.sh` uses for the evaluation, reads only binary PLY files, whereas
   Meshfit also reads ASCII PLY files; `Filterply file.ply >binary.ply` converts an ASCII PLY file (points
   or mesh) to binary.
 - The mesh must consist of triangles; it may have boundaries, as a trimmed PoissonRecon mesh does (e.g., the
@@ -472,7 +472,7 @@ the other two models.
   (`winget install astral-sh.uv`, then `uv venv` and `uv pip install numpy scipy pillow`).
 - For the renderings by `G3dOGL`, OpenGL (a GPU driver or Mesa's software renderer) and a window system,
   which on a Linux machine without a display can be the virtual X server `Xvfb`
-  (e.g., `xvfb-run -a run_postfit.sh ...`).
+  (e.g., `xvfb-run -a create_postfit.sh ...`).
 - To run postfit on your own points, [PoissonRecon](https://www.cs.jhu.edu/~misha/Code/PoissonRecon/);
   the demo downloads precomputed PoissonRecon meshes.
 

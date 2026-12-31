@@ -631,6 +631,72 @@ bool Qem<T, n>::ar_compute_minp_constr_lf(CArrayView<Qem<T, n>*> ar_q, MatrixVie
   return true;
 }
 
+// This is the same computation as FitSystem in progs/MeshToPm/EcolEval.cpp.  For any fixed position, the best
+// attributes of each wedge are linear functions of the position; substituting them leaves a quadratic function of
+// the position alone, whose minimum is the solution of a 3x3 linear system.  The coordinates are relative to the
+// initial position, because the matrix is nearly singular along a planar surface, so with world coordinates the
+// rounding errors of the right-hand side could exceed the attraction.
+template <typename T, int n>
+void Qem<T, n>::ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp,
+                                            const float* lf) const {
+  assertx(ar_q[0] == this);
+  const int nw = ar_q.num();
+  assertx(minp.ysize() >= nw && minp.xsize() >= n);
+  constexpr int ngeom = 3, nattrib = n - ngeom;
+  constexpr double k_attraction = 1e-6;  // Fraction of the trace of the matrix; anything from 1e-9 to 1e-3 works.
+  const auto index = [](int i, int j) { return i * n - i * (i - 1) / 2 + (j - i); };  // In _a, for i <= j.
+  const Vec3<double> origin(minp[0, 0], minp[0, 1], minp[0, 2]);
+  // Accumulate the symmetric matrix and the right-hand side, eliminating the attributes.
+  Vec3<Vec3<double>> mat;
+  fill(mat, Vec3<double>(0., 0., 0.));
+  Vec3<double> rhs(0., 0., 0.);
+  for (const Qem<T, n>* qem : ar_q) {
+    for_int(i, ngeom) {
+      rhs[i] -= double(qem->_b[i]);
+      for_int(j, ngeom) mat[i][j] += double(qem->_a[index(min(i, j), max(i, j))]);
+      for_int(j, ngeom) rhs[i] -= double(qem->_a[index(min(i, j), max(i, j))]) * origin[j];
+    }
+    if constexpr (nattrib > 0) {
+      const double weight = double(qem->_a[index(ngeom, ngeom)]);
+      if (!weight) continue;  // All the faces of the wedge are degenerate.
+      for_intL(k, ngeom, n) {
+        const Vec3<double> grad(qem->_a[index(0, k)], qem->_a[index(1, k)], qem->_a[index(2, k)]);
+        const double value = double(qem->_b[k]) + dot(grad, origin);
+        rhs += grad * (value / weight);
+        for_int(i, ngeom) mat[i] -= grad * (grad[i] / weight);
+      }
+    }
+  }
+  const double attraction = k_attraction * (mat[0][0] + mat[1][1] + mat[2][2]);
+  for_int(i, ngeom) mat[i][i] += attraction;
+  const Vec3<Vec3<double>> adjugate(cross(mat[1], mat[2]), cross(mat[2], mat[0]), cross(mat[0], mat[1]));
+  const double det = dot(mat[0], adjugate[0]);
+  Vec3<double> pos = origin;
+  if (det > 0.) {  // Else all the faces are degenerate.
+    const auto apply_inverse = [&](const Vec3<double>& v) {
+      return Vec3<double>(dot(adjugate[0], v), dot(adjugate[1], v), dot(adjugate[2], v)) / det;
+    };
+    pos += apply_inverse(rhs);
+    if (lf) {
+      const Vec3<double> nor(lf[0], lf[1], lf[2]);
+      const Vec3<double> u = apply_inverse(nor);
+      pos -= u * ((dot(nor, pos) + lf[n]) / dot(nor, u));
+    }
+  }
+  for_int(wi, nw) {
+    const Qem<T, n>& qem = *ar_q[wi];
+    for_int(i, ngeom) minp[wi, i] = float(pos[i]);
+    if constexpr (nattrib > 0) {
+      const double weight = double(qem._a[index(ngeom, ngeom)]);
+      if (!weight) continue;  // Keep the initial attributes.
+      for_intL(k, ngeom, n) {
+        const Vec3<double> grad(qem._a[index(0, k)], qem._a[index(1, k)], qem._a[index(2, k)]);
+        minp[wi, k] = float(-(double(qem._b[k]) + dot(grad, pos)) / weight);
+      }
+    }
+  }
+}
+
 template class Qem<float, 3>;
 template class Qem<double, 3>;
 template class Qem<float, 6>;

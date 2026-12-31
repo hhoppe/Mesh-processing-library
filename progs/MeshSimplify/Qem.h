@@ -40,6 +40,11 @@ template <typename T, int n> class Qem {
   // Linear functional constraint must be volumetric!
   [[nodiscard]] bool ar_compute_minp_constr_lf(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp,
                                                const float* lf) const;
+  // Regularized version, always successful: on input, minp[0] contains an initial position, toward which a weak
+  // attraction selects the solution if it is not unique (e.g., in a planar neighborhood).  The constraint lf is
+  // optional.  Requires that in each quadric, the matrix block of the attributes be a multiple of the identity, as
+  // is the case with set_distance_hh99().
+  void ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp, const float* lf) const;
 
   friend std::ostream& operator<<(std::ostream& os, const Qem<T, n>& qem) {
     os << "Qem{\n a={\n";

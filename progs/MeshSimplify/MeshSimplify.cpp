@@ -3949,45 +3949,49 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
       for_int(i, nw) create_qem_vector(newp, ar_wi[i], minp[i]);
       if (fakeii == 3) {
         // If colfac && !fit_colors, or if norfac && !fit_normals, should compute minimum subject to those constraints.
-        const float small_constr_cweight = 1e-3f;
-        float cweight = small_constr_cweight;
-        // if (qemweight) cweight *= square(gdiam * .05f);
-        auto up_qbu0 = make_qem();
-        AnyQem& qbu0 = *up_qbu0;
-        qbu0.copy(*nn.ar_wq[0]);
-        int ncwi = 0;
-        for (;; ncwi++) {
-          bool success;
-          if (qemvolume && lfvol_ok) {
-            Vec<float, k_qemsmax + 1> constr;
-            for_int(c, k_qemsmax) constr[c] = 0.f;
-            constr.head<3>() = lfvol.v;
-            constr[qems] = lfvol.offset;
-            // auto constrv = ArrayView(constr, qems + 1);
-            if (1 && nw == 1) {
-              success = nn.ar_wq[0]->fast_minp_constr_lf(minp[0].data(), constr.data());
-              // 2005-10-19 sometimes never returns success if qemvolume == 1 and mesh has boundaries.
+        Vec<float, k_qemsmax + 1> constr;
+        fill(constr, 0.f);
+        constr.head<3>() = lfvol.v;
+        constr[qems] = lfvol.offset;
+        const bool use_constr = qemvolume && lfvol_ok;
+        if (!qemgh98) {
+          nn.ar_wq[0]->ar_compute_minp_regularized(nn.ar_wq, minp, use_constr ? constr.data() : nullptr);
+        } else {  // The attributes are coupled, so use the general solvers, with an attraction only if they fail.
+          const float small_constr_cweight = 1e-3f;
+          float cweight = small_constr_cweight;
+          // if (qemweight) cweight *= square(gdiam * .05f);
+          auto up_qbu0 = make_qem();
+          AnyQem& qbu0 = *up_qbu0;
+          qbu0.copy(*nn.ar_wq[0]);
+          int ncwi = 0;
+          for (;; ncwi++) {
+            bool success;
+            if (use_constr) {
+              if (1 && nw == 1) {
+                success = nn.ar_wq[0]->fast_minp_constr_lf(minp[0].data(), constr.data());
+                // 2005-10-19 sometimes never returns success if qemvolume == 1 and mesh has boundaries.
+              } else {
+                success = nn.ar_wq[0]->ar_compute_minp_constr_lf(nn.ar_wq, minp, constr.data());
+              }
             } else {
-              success = nn.ar_wq[0]->ar_compute_minp_constr_lf(nn.ar_wq, minp, constr.data());
+              success = nn.ar_wq[0]->ar_compute_minp(nn.ar_wq, minp);
             }
-          } else {
-            success = nn.ar_wq[0]->ar_compute_minp(nn.ar_wq, minp);
+            if (success) break;
+            auto up_qpd2 = make_qem();
+            AnyQem& qpd2 = *up_qpd2;
+            qpd2.set_d2_from_point(minp[0].data());
+            qpd2.scale(cweight);
+            nn.ar_wq[0]->add(qpd2);
+            cweight *= 10.f;
+            if (ncwi >= 20) {
+              Warning("Assuming current attributes are just fine");
+              break;
+            }
           }
-          if (success) break;
-          auto up_qpd2 = make_qem();
-          AnyQem& qpd2 = *up_qpd2;
-          qpd2.set_d2_from_point(minp[0].data());
-          qpd2.scale(cweight);
-          nn.ar_wq[0]->add(qpd2);
-          cweight *= 10.f;
-          if (ncwi >= 20) {
-            Warning("Assuming current attributes are just fine");
-            break;
+          if (ncwi) {
+            SSTATV2(Sncwi, ncwi);
+            nn.ar_wq[0]->copy(qbu0);
           }
-        }
-        if (ncwi) {
-          SSTATV2(Sncwi, ncwi);
-          nn.ar_wq[0]->copy(qbu0);
         }
         {
           WedgeInfo dummy_wi;
@@ -4521,7 +4525,13 @@ int parallel_optimize() {
     }
     {
       HH_STIMER("__opt_sort");
-      const auto by_increasing_cost = [&](auto& ec1, auto& ec2) { return ec1.cost < ec2.cost; };
+      // Ties (e.g., in planar regions) are broken by vertex ids, so that the result is well defined.
+      const auto by_increasing_cost = [&](const EdgeCost& ec1, const EdgeCost& ec2) {
+        if (ec1.cost != ec2.cost) return ec1.cost < ec2.cost;
+        const auto [v1a, v1b] = std::minmax(ec1.vids[0], ec1.vids[1]);
+        const auto [v2a, v2b] = std::minmax(ec2.vids[0], ec2.vids[1]);
+        return v1a != v2a ? v1a < v2a : v1b < v2b;
+      };
       sort(ar_edgecost, by_increasing_cost);
     }
 

@@ -13,7 +13,7 @@ r=bunny_postfit
 
 # The normal map is shown on a square, which keeps its own viewpoint.  So, as in view_spherical_param_bunny.sh, the
 # window before it writes a single frame ('!'), which the last one awaits, and then turns off its output ('O').
-g3d_cmp -win2 '-key De' -win4 '-key DU' -win5 '-key Dt!O' \
+g3d_cmp -win2 '-key Dm' -win4 '-key DU' -win5 '-key Dt!O' \
         -win6 "-texturemap results/$r.normals.png -texturenormal 0 -texturelit 0 -key Dt -st data/imagesquare.s3d" \
         results/bunny.postfit.ply results/$r.{simplified,charts,atlas,atlas}.ply data/imagesquare.pm \
         -st atlas/views/$r.s3d $G3D_ARGS

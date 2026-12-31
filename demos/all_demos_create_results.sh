@@ -29,3 +29,5 @@ create_vertex_cached_bunny.sh
 create_spherical_param_bunny.sh
 
 create_postfit_nefertiti.sh
+
+create_atlas_bunny.sh

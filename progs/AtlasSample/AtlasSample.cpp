@@ -575,7 +575,7 @@ int main(int argc, const char** argv) {
   mesh_filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
   showff("%s", args.header().c_str());
   {
-    HH_TIMER("AtlasSample");
+    Timer timer("AtlasSample", Timer::EMode::always);
     args.parse();
   }
   hh_clean_up();

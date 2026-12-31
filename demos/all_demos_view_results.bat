@@ -29,5 +29,7 @@ if .==. (
 
   call view_postfit_nefertiti.bat
 
+  call view_atlas_bunny.bat
+
   call view_hidden_line_removed.bat
 )

@@ -13,6 +13,7 @@ the normals and colors of the original:
 Input:
   MODEL              name of the results
   ORIGINAL           original mesh (*.ply or *.obj, possibly compressed as *.gz), in $ORIGINAL_DIR, or a URL
+                     (not read if $ORIGINAL_DIR contains a file of that name)
   TEXTURE_NORMAL     tangent-space normal map of the original mesh, in $ORIGINAL_DIR [none]
   TEXTURE_COLOR      color texture of the original mesh, in $ORIGINAL_DIR [none]
   INFO, URL, LICENSE provenance, recorded in the headers of the resulting meshes [unknown]
@@ -38,7 +39,10 @@ set -e -o pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 original_dir=${ORIGINAL_DIR:-original} out=${OUT:-results}
 original=$original_dir/$ORIGINAL
-if [[ $ORIGINAL == http* ]]; then original=$ORIGINAL; fi
+if [[ $ORIGINAL == http* ]]; then
+  original=$original_dir/${ORIGINAL##*/}
+  if [[ ! -e $original ]]; then original=$ORIGINAL; fi
+fi
 mkdir -p "$out"
 tmp=$(mktemp -d "$out/$MODEL.tmp.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT

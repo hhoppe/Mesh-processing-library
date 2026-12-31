@@ -56,3 +56,8 @@ nefertiti_100k.simplified.ply 518795
 nefertiti_100k.poisson.approximation_error.txt 0.0382 0.1358 1.0832 1.956
 nefertiti_100k.postfit.approximation_error.txt 0.0340 0.1349 1.0286 1.879
 nefertiti_100k.simplified.approximation_error.txt 0.0345 0.1345 1.0179 1.880
+bunny_postfit.simplified.ply 307735
+bunny_postfit.charts.pm 287285
+bunny_postfit.atlas.ply 446094
+bunny_postfit.charts.ply 391746
+bunny_postfit.normals.png 126.99 67.55 128.20 74.46 127.99 78.42

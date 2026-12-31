@@ -1439,7 +1439,7 @@ int main(int argc, const char** argv) {
   RFile fi(filename);
   GMeshInput input(fi());
   showff("%s", args.header().c_str());
-  Timer timer("MeshChartify");
+  Timer timer("MeshChartify", Timer::EMode::always);
   args.parse();
   assertx(num_charts >= (method == "lloyd" ? 0 : 1) && normal_weight >= 0.f && compactness_weight >= 0.f);
   input.read(mesh);

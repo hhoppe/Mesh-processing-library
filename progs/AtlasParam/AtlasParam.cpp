@@ -203,7 +203,7 @@ int main(int argc, const char** argv) {
     if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
   }
   showff("%s", args.header().c_str());
-  Timer timer("AtlasParam");
+  Timer timer("AtlasParam", Timer::EMode::always);
   args.parse();
   if (!nopack && !texture_size) assertnever("-texture_size is required to size the gutters between packed charts");
 

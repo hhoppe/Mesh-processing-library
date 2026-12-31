@@ -27,4 +27,6 @@ if .==. (
   call create_spherical_param_bunny.bat
 
   call create_postfit_nefertiti.bat
+
+  call create_atlas_bunny.bat
 )

@@ -6,7 +6,8 @@ Usage: create_atlas_all.sh [--download] [model...]
 Run create_atlas.sh on the listed models, or on all of them, one after the other.  A model is skipped if its
 original is not in the directory $ORIGINAL_DIR (by default, original/ beside this script).  With --download, the
 missing originals are first downloaded (3.2 GB for all of them, or 13 GB on disk), except for those on Sketchfab,
-which requires a (free) account.  The original of bunny_postfit is always read from its URL.
+which requires a (free) account.  The original of bunny_postfit is read from its URL, unless $ORIGINAL_DIR
+contains bunny.postfit.ply.
 END_USAGE
 
 if [[ $1 == --help ]]; then echo "$usage"; exit 0; fi
@@ -61,7 +62,7 @@ create_atlas() {
 }
 
 # The text must be ASCII, since a binary PLY file (whose header records it) has no text encoding.
-STANFORD_LICENSE='See https://graphics.stanford.edu/data/3Dscanrep/; "Please be sure to acknowledge the source of the data and models you take from this repository. In each of the listings below, we have cited the source of the range data and reconstructed models. You are welcome to use the data and models for research purposes. You are also welcome to mirror or redistribute them for free. Finally, you may publish images made using these models, or the images on this web site, in a scholarly article or book - as long as credit is given to the Stanford Computer Graphics Laboratory. However, such models or images are not to be used for commercial purposes, nor should they appear in a product for sale (with the exception of scholarly journals or books), without our permission."'
+stanford_license='See https://graphics.stanford.edu/data/3Dscanrep/; "Please be sure to acknowledge the source of the data and models you take from this repository. In each of the listings below, we have cited the source of the range data and reconstructed models. You are welcome to use the data and models for research purposes. You are also welcome to mirror or redistribute them for free. Finally, you may publish images made using these models, or the images on this web site, in a scholarly article or book - as long as credit is given to the Stanford Computer Graphics Laboratory. However, such models or images are not to be used for commercial purposes, nor should they appear in a product for sale (with the exception of scholarly journals or books), without our permission."'
 
 # (This result from the postfit demo is less noisy than the direct output of PoissonRecon.)
 MODEL=bunny_postfit \
@@ -70,7 +71,7 @@ MODEL=bunny_postfit \
   NUM_FACES=12000 \
   INFO='Stanford Bunny, Stanford University Computer Graphics Laboratory.  Reconstruction from the points of the range scans: PoissonRecon (https://www.cs.jhu.edu/~misha/Code/PoissonRecon), then refitting with Meshfit -postfit (https://github.com/hhoppe/Mesh-processing-library/tree/main/demos/postfit).' \
   URL='https://graphics.stanford.edu/data/3Dscanrep/' \
-  LICENSE="$STANFORD_LICENSE" \
+  LICENSE="$stanford_license" \
   create_atlas
 
 MODEL=hydria \
@@ -102,7 +103,7 @@ MODEL=armadillo \
   NUM_FACES=30000 \
   INFO='Stanford University Computer Graphics Laboratory.  Reconstruction: vrip.  http://graphics.stanford.edu/pub/3Dscanrep/armadillo/Armadillo.ply.gz' \
   URL='https://graphics.stanford.edu/data/3Dscanrep/' \
-  LICENSE="$STANFORD_LICENSE" \
+  LICENSE="$stanford_license" \
   create_atlas
 
 # (Only this model has much topological noise: its 94 smallest handles and tunnels, of up to 7 edges, are shorter
@@ -115,7 +116,7 @@ MODEL=happy_vrip \
   NUM_FACES=25000 \
   INFO='Stanford University Computer Graphics Laboratory.  Reconstruction: vrip.  http://graphics.stanford.edu/pub/3Dscanrep/happy/happy_recon.tar.gz' \
   URL='https://graphics.stanford.edu/data/3Dscanrep/' \
-  LICENSE="$STANFORD_LICENSE" \
+  LICENSE="$stanford_license" \
   create_atlas
 
 MODEL=nefertiti \
@@ -134,7 +135,7 @@ MODEL=xyzdragon \
   NUM_FACES=70000 \
   INFO='Stanford University Computer Graphics Laboratory.  Scan data of a dragon sculpture constructed from wood pulp resin. Approx. 20cm x 8cm x 9cm.  Source: XYZ RGB Inc.  Reconstruction: vrip.  https://graphics.stanford.edu/data/3Dscanrep/xyzrgb/xyzrgb_dragon.ply.gz' \
   URL='https://graphics.stanford.edu/data/3Dscanrep/' \
-  LICENSE="$STANFORD_LICENSE" \
+  LICENSE="$stanford_license" \
   create_atlas
 
 MODEL=womanchild \

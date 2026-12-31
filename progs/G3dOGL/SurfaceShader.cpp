@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
-#include "progs/G3dOGL/NormalMapping.h"
+#include "progs/G3dOGL/SurfaceShader.h"
 
 #include "Hw.h"
 #include "libHh/Array.h"
@@ -39,9 +39,9 @@ constexpr std::string_view k_fragment_shader = R"(#version 120  // Using GLSL ve
 
 }  // namespace
 
-bool NormalMapping::is_supported() { return assertx(glGetString(GL_VERSION))[0] >= '2'; }
+bool SurfaceShader::is_supported() { return assertx(glGetString(GL_VERSION))[0] >= '2'; }
 
-NormalMapping::NormalMapping() {
+SurfaceShader::SurfaceShader() {
   USE_GL_EXT(glCreateShader, PFNGLCREATESHADERPROC);
   USE_GL_EXT(glShaderSource, PFNGLSHADERSOURCEPROC);
   USE_GL_EXT(glCompileShader, PFNGLCOMPILESHADERPROC);
@@ -63,7 +63,7 @@ NormalMapping::NormalMapping() {
     Array<char> str(10'000, '\0');
     glGetShaderInfoLog(shader_id, str.num(), nullptr, str.data());
     SHOW(str.data());
-    assertnever("Error compiling the normal-mapping shader");
+    assertnever("Error compiling the surface shader");
   }
   _program_id = assertx(glCreateProgram());
   glAttachShader(_program_id, shader_id);
@@ -73,12 +73,12 @@ NormalMapping::NormalMapping() {
     Array<char> str(10'000, '\0');
     glGetProgramInfoLog(_program_id, str.num(), nullptr, str.data());
     SHOW(str.data());
-    assertnever("Error linking the normal-mapping shader");
+    assertnever("Error linking the surface shader");
   }
   assertx(!gl_report_errors());
 }
 
-void NormalMapping::set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float ambient,
+void SurfaceShader::set_parameters(const Vector& lightdirmodel, const Vector& eyedirmodel, float ambient,
                                    float lightsource, bool has_color) {
   USE_GL_EXT(glUniform3fv, PFNGLUNIFORM3FVPROC);
   USE_GL_EXT(glUniform1f, PFNGLUNIFORM1FPROC);
@@ -97,19 +97,19 @@ void NormalMapping::set_parameters(const Vector& lightdirmodel, const Vector& ey
   assertx(!gl_report_errors());
 }
 
-void NormalMapping::activate() const {
+void SurfaceShader::activate() const {
   USE_GL_EXT(glUseProgram, PFNGLUSEPROGRAMPROC);
   glUseProgram(_program_id);
   assertx(!gl_report_errors());
 }
 
-void NormalMapping::deactivate() {
+void SurfaceShader::deactivate() {
   USE_GL_EXT(glUseProgram, PFNGLUSEPROGRAMPROC);
   glUseProgram(0);  // See https://stackoverflow.com/questions/13546461/what-does-gluseprogram0-do
   assertx(!gl_report_errors());
 }
 
-int NormalMapping::get_loc(const char* name) const {
+int SurfaceShader::get_loc(const char* name) const {
   USE_GL_EXT(glGetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC);
   const GLint loc = glGetUniformLocation(_program_id, name);
   assertx(loc >= 0);

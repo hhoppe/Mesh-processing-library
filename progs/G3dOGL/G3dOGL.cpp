@@ -26,10 +26,10 @@
 #include "libHh/Vec.h"
 #include "libHh/Video.h"
 #include "progs/G3dOGL/HB.h"
-#include "progs/G3dOGL/NormalMapping.h"
 #include "progs/G3dOGL/ScGeomorph.h"         // DEF_SC
 #include "progs/G3dOGL/SimplicialComplex.h"  // DEF_SC
 #include "progs/G3dOGL/SplitRecord.h"        // DEF_SC
+#include "progs/G3dOGL/SurfaceShader.h"
 
 using namespace hh;
 
@@ -307,6 +307,8 @@ struct Texture {
 struct ObTextures {
   Texture color, normal;
 };
+
+unique_ptr<SurfaceShader> g_surface_shader;  // Created if any object has a normal map.
 
 Map<int, ObTextures> g_ob_textures;  // The key is the object number.
 
@@ -641,25 +643,6 @@ inline void update_mat_color(const Color& col) {
 inline void maybe_update_mat_diffuse(const Pixel& cd) {
   if (cd != matcol.d) fast_update_mat_diffuse(cd);
 }
-
-// *** normal mapping
-
-unique_ptr<NormalMapping> pnormalmap;
-
-bool normalmap_init() {
-  if (!pnormalmap && NormalMapping::is_supported()) pnormalmap = make_unique<NormalMapping>();
-  return !!pnormalmap;
-}
-
-void normalmap_setlight(const Vector& lightdirmodel, const Vector& eyedirmodel, float lambient) {
-  assertx(pnormalmap)->set_parameters(lightdirmodel, eyedirmodel, lambient, lightsource, lcolormap);
-}
-
-void normalmap_activate() { assertx(pnormalmap)->activate(); }
-
-void normalmap_deactivate() { assertx(pnormalmap)->deactivate(); }
-
-// ***
 
 bool bigfont() { return HB::get_font_dims()[1] > 9; }
 
@@ -1258,9 +1241,13 @@ const ObTextures& get_ob_textures(int obn) {
   } else if (obn <= num_given) {
     files = g_ob_texture_files[obn - 1];
   }
-  if (files.normal != "" && !normalmap_init()) {
-    Warning("Normal mapping is unsupported");
-    files.normal = "";
+  if (files.normal != "" && !g_surface_shader) {
+    if (SurfaceShader::is_supported()) {
+      g_surface_shader = make_unique<SurfaceShader>();
+    } else {
+      Warning("Normal mapping is unsupported");
+      files.normal = "";
+    }
   }
   if (files.color != "") textures.color = load_texture(files.color);
   if (files.normal != "") textures.normal = load_texture(files.normal);
@@ -1287,7 +1274,7 @@ void setup_ob_textures(int obn, const Vector& lightdirmodel, const Vector& eyedi
   glLightModeli(GL_LIGHT_MODEL_COLOR_CONTROL, GL_SINGLE_COLOR);
   if (lnormalmap) {  // Only the shader uses it.
     USE_GL_EXT(glActiveTexture, PFNGLACTIVETEXTUREPROC);
-    glActiveTexture(GL_TEXTURE0 + NormalMapping::k_normal_map_unit);
+    glActiveTexture(GL_TEXTURE0 + SurfaceShader::k_normal_map_unit);
     glBindTexture(GL_TEXTURE_2D, textures.normal.texture_name);
     glActiveTexture(GL_TEXTURE0);
   }
@@ -1314,7 +1301,7 @@ void setup_ob_textures(int obn, const Vector& lightdirmodel, const Vector& eyedi
   glTexGenfv(GL_T, GL_OBJECT_PLANE, V(0.f, (ysize < xsize ? 2.f : 1.f), 0.f, 0.f).data());
   glEnable(GL_TEXTURE_GEN_S);
   glEnable(GL_TEXTURE_GEN_T);
-  if (lnormalmap) normalmap_setlight(lightdirmodel, eyedirmodel, lambient);
+  if (lnormalmap) g_surface_shader->set_parameters(lightdirmodel, eyedirmodel, lambient, lightsource, lcolormap);
 }
 
 // Prepare to draw the faces of the current object with its texture maps (if any), given initialize_lit() and its
@@ -1325,7 +1312,7 @@ void begin_textured_faces() {
     initialize_unlit();
     update_cur_color(lmesh_color.d);
     set_light_ambient(0.f);
-    normalmap_activate();
+    g_surface_shader->activate();
   } else if (lcolormap) {
     glDisable(GL_COLOR_MATERIAL);  // Ignore any colors of the mesh.
   }
@@ -1333,7 +1320,7 @@ void begin_textured_faces() {
 
 void end_textured_faces() {
   if (lnormalmap) {
-    normalmap_deactivate();
+    SurfaceShader::deactivate();
     set_light_ambient(ambient);
   }
   initialize_unlit(), initialize_lit();  // Re-synchronize.

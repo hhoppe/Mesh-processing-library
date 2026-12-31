@@ -16,6 +16,8 @@ END_USAGE_EXAMPLES
 
 if [[ $1 == --help ]]; then echo "$usage"; exit 0; fi
 
+source "$(dirname "${BASH_SOURCE[0]}")/../_initdemos.sh"  # Set PATH to use the programs of this repository.
+
 set -e -o pipefail
 
 dir=$(dirname "$0")

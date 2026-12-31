@@ -23,6 +23,8 @@ RECON_PTS=recon/mechpart.pts RECON_OUT=recon/results/mechpart RECON_S3D=recon/me
   ../view_reconstruction_animated.sh
 END_USAGE_EXAMPLES
 
+source "$(dirname "${BASH_SOURCE[0]}")/../_initdemos.sh"  # Set PATH to use the programs of this repository.
+
 # Variables and their default values.
 : ${RECON_ROOT:=''}              # Required: the name of the point set, and of its results $RECON_ROOT.*.
 : ${RECON_PTS:=$RECON_ROOT.pts}  # The points: an A3d stream (text or binary, e.g., *.pts) or a PLY file.
@@ -56,9 +58,6 @@ if [[ -z $RECON_SAMPLINGD ]]; then echo "Error: RECON_SAMPLINGD not set." >&2; e
 if [[ $RECON_MESH_EXT != m && $RECON_MESH_EXT != ply ]]; then
   echo "Error: RECON_MESH_EXT must be m or ply." >&2; exit 1
 fi
-
-# Use the programs of this repository, as the demos do.
-source "$(dirname "${BASH_SOURCE[0]}")/../_initdemos.sh"
 
 if [[ ! -f $RECON_PTS ]]; then echo "Error: $RECON_PTS not found." >&2; exit 1; fi
 pts=$RECON_PTS

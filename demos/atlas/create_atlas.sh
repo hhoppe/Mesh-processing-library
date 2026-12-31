@@ -34,6 +34,8 @@ END_USAGE
 
 if [[ $# -gt 0 ]]; then echo "$usage"; exit 0; fi
 
+source "$(dirname "${BASH_SOURCE[0]}")/../_initdemos.sh"  # Set PATH to use the programs of this repository.
+
 set -e -o pipefail
 : "${MODEL:?}" "${ORIGINAL:?}" "${INFO:=unknown}" "${URL:=unknown}" "${LICENSE:=unknown}"
 cd "$(dirname "${BASH_SOURCE[0]}")"

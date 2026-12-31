@@ -20,6 +20,8 @@ END_USAGE_EXAMPLES
 
 if [[ $1 == --help || $# -lt 1 ]]; then echo "$usage"; exit 0; fi
 
+source "$(dirname "${BASH_SOURCE[0]}")/../_initdemos.sh"  # Set PATH to use the programs of this repository.
+
 set -e -o pipefail
 
 model=$1 data=${2:-.} out=${3:-results} crop=${4:-0,0,1,1} scale=${5:-.002} spring_weights=$6

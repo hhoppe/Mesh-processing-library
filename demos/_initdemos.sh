@@ -2,7 +2,8 @@
 # There is no need to run it directly.
 
 # Locate the demos and the programs relative to this file, so that the demos of another repository may also source it.
-demos_dir=$(dirname "${BASH_SOURCE[0]}")
+# The path is absolute so that PATH remains valid if a script changes its directory.
+demos_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 bin_dir=$demos_dir/../bin
 
 # Fail the script as soon as any command fails, so that sanitizer errors and crashes reach make.

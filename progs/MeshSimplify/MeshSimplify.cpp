@@ -4494,33 +4494,50 @@ int parallel_optimize() {
   const int orig_nfaces = mesh.num_faces(), orig_nvertices = mesh.num_vertices();
   ConsoleProgress cprogress;
   int num_sweeps = 0;
+  struct EdgeCost {
+    Edge e;
+    float cost{0.f};
+    int min_ii{-1};
+    Vec2<int> vids{0, 0};  // Vertex ids of the edge, which stay valid even after a collapse destroys the edge.
+  };
+  Array<EdgeCost> ar_edgecost;
+  // A collapse changes the cost of every edge incident to a vertex adjacent to v1 or v2 (and destroys some of
+  // these edges), so it marks those vertices, and an edge with a marked vertex is skipped for the rest of the
+  // sweep.  An edge without a marked vertex keeps its cost in the next sweep, unless the cost depends on something
+  // else: on the boundary-vertex counts of the charts (min_chart_bnd_vertices), or on the degrees of vo1 and vo2
+  // (bndfac).
+  int max_vid = 0;
+  for (Vertex v : mesh.vertices()) max_vid = max(max_vid, mesh.vertex_id(v));
+  Array<bool> vertex_changed(max_vid + 1, true);  // Initially, all costs must be evaluated.
+  const auto is_changed = [&](const Vec2<int>& vids) { return vertex_changed[vids[0]] || vertex_changed[vids[1]]; };
+  const bool can_reuse_costs = !min_chart_bnd_vertices && !bndfac;
+  // With strict_sharp 2, the legality also depends on the materials around the neighbors of v1 and v2, so an edge
+  // can become legal when neither v1 nor v2 is marked.  (This is a precaution; no tested result depends on it.)
+  const bool can_reuse_illegal = strict_sharp < 2;
   for (;;) {
     if (verb == 1) cprogress.update(fractional_progress(orig_nfaces, orig_nvertices));
     if (mesh.num_faces() <= nfaces || mesh.num_vertices() <= nvertices) break;
     num_sweeps++;
 
-    struct EdgeCost {
-      Edge e;
-      float cost{0.f};
-      int min_ii{-1};
-      Vec2<int> vids{0, 0};  // Vertex ids of the edge, which stay valid even after a collapse destroys the edge.
-    };
-    // Array<EdgeCost> ar_edgecost{mesh.edges() | views::transform([&](Edge e) { return EdgeCost{e}; })};
-    Array<EdgeCost> ar_edgecost(mesh.num_edges());
-    {
-      int edge_index = 0;
-      for (Edge e : mesh.edges()) ar_edgecost[edge_index++].e = e;
+    if (!can_reuse_costs) fill(vertex_changed, true);
+    // Remove the edges with a marked vertex, because a collapse may have destroyed them.  The others stay sorted.
+    ar_edgecost.resize(ar_edgecost.num() - int(ranges::remove_if(ar_edgecost, is_changed, &EdgeCost::vids).size()));
+    // Place first the edges whose costs are reused, then those to evaluate: the illegal ones if they cannot be
+    // reused, and the current edges with a marked vertex.
+    const auto can_reuse = [&](const EdgeCost& ec) { return can_reuse_illegal || ec.cost != k_bad_cost; };
+    const int num_reused = ar_edgecost.num() - int(ranges::stable_partition(ar_edgecost, can_reuse).size());
+    for (Edge e : mesh.edges()) {
+      const Vec2<int> vids(mesh.vertex_id(mesh.vertex1(e)), mesh.vertex_id(mesh.vertex2(e)));
+      if (is_changed(vids)) ar_edgecost.push(EdgeCost{e, 0.f, -1, vids});
     }
+    ArrayView<EdgeCost> ar_to_evaluate = ar_edgecost.slice(num_reused);
 
     {
       HH_STIMER("__opt_cost");
-      parallel_for(range(ar_edgecost.num()), [&](int index) {
-        auto& edge_cost = ar_edgecost[index];
-        Edge e = edge_cost.e;
-        const EcolResult ecol_result = try_ecol(e, false);
+      parallel_for(ar_to_evaluate, [&](EdgeCost& edge_cost) {
+        const EcolResult ecol_result = try_ecol(edge_cost.e, false);
         edge_cost.cost = ecol_result.cost;
         edge_cost.min_ii = ecol_result.min_ii;
-        edge_cost.vids = {mesh.vertex_id(mesh.vertex1(e)), mesh.vertex_id(mesh.vertex2(e))};
       });
     }
     {
@@ -4532,34 +4549,36 @@ int parallel_optimize() {
         const auto [v2a, v2b] = std::minmax(ec2.vids[0], ec2.vids[1]);
         return v1a != v2a ? v1a < v2a : v1b < v2b;
       };
-      sort(ar_edgecost, by_increasing_cost);
+      ranges::sort(ar_to_evaluate, by_increasing_cost);
+      ranges::inplace_merge(ar_edgecost, ar_to_evaluate.begin(), by_increasing_cost);
     }
 
     // Evaluate again the prefix of edges that the commit loop below can reach once it has collapsed an edge, now
-    // retaining their best configurations (and edge orientations), so that the serial commits need not repeat them.
+    // retaining their best configurations (and edge orientations), so that the serial commits need not repeat
+    // them.  The prefix is evaluated in chunks, each just before it is reached, to skip the edges that have
+    // changed by then.
     const float k_fraction_edges = 0.15f;
     const int num_prefix = min(int(k_fraction_edges * ar_edgecost.num()) + 1, ar_edgecost.num());
-    Array<EcolResult> ar_prefix_result(num_prefix);
-    {
+    constexpr int k_chunk_size = 1 << 12;
+    Array<EcolResult> chunk_results;
+    int chunk_start = 0;
+    const auto evaluate_chunk = [&](int start) {
       HH_STIMER("__opt_prefix");
-      parallel_for(range(num_prefix), [&](int index) {
-        const auto& [e, cost, min_ii, vids] = ar_edgecost[index];
-        if (cost == k_bad_cost) return;
-        EcolResult& result = ar_prefix_result[index];
+      chunk_start = start;
+      chunk_results.init(min(k_chunk_size, num_prefix - start));
+      parallel_for(range(chunk_results.num()), [&](int k) {
+        const auto& [e, cost, min_ii, vids] = ar_edgecost[start + k];
+        if (cost == k_bad_cost || is_changed(vids)) return;
+        EcolResult& result = chunk_results[k];
         result = try_ecol(e, false);
         result.config.bswap = desire_edge_orientation_swap(e, result.min_ii);
       });
-    }
+    };
 
     HH_STIMER("__opt_ecols");
     const bool vs_never_changes = minqem && minii2 && no_fit_geom;
     int num_edges_considered = 0, num_edges_collapsed = 0;
-    // A collapse changes the cost of every edge incident to a vertex adjacent to v1 or v2 (and destroys some of
-    // these edges), so it marks those vertices, and an edge with a marked vertex is skipped for the rest of the
-    // sweep.
-    int max_vid = 0;
-    for (const EdgeCost& edge_cost : ar_edgecost) max_vid = max({max_vid, edge_cost.vids[0], edge_cost.vids[1]});
-    Array<bool> vertex_changed(max_vid + 1, false);
+    fill(vertex_changed, false);
     for_int(index, ar_edgecost.num()) {
       if (num_edges_collapsed > 0 && index >= num_prefix) break;
       const auto& [e, cost, min_ii, vids] = ar_edgecost[index];
@@ -4567,9 +4586,16 @@ int parallel_optimize() {
       if (mesh.num_faces() <= nfaces || mesh.num_vertices() <= nvertices) break;
       num_edges_considered++;
       // The edge may since have been destroyed by a collapse, so we must not access it.
-      if (vertex_changed[vids[0]] || vertex_changed[vids[1]]) continue;
+      if (is_changed(vids)) continue;
       if (k_debug) mesh.valid(e);
-      const EcolResult* prior = index < num_prefix ? &ar_prefix_result[index] : nullptr;
+      if (index < num_prefix && index >= chunk_start + chunk_results.num()) evaluate_chunk(index);
+      const EcolResult* prior = index < num_prefix ? &chunk_results[index - chunk_start] : nullptr;
+      if (prior && prior->cost != cost) {
+        // The cost depends on something outside the marked vertices (see above); the next sweep reevaluates it.
+        assertx(!can_reuse_costs || !can_reuse_illegal);
+        ar_edgecost[index].cost = k_bad_cost;
+        continue;
+      }
       const bool bswap = prior ? prior->config.bswap : desire_edge_orientation_swap(e, min_ii);
       Vertex v1 = mesh.vertex1(e), v2 = mesh.vertex2(e);
       Vertex vs = !bswap ? v1 : v2;

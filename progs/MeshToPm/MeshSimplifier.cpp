@@ -119,7 +119,16 @@ void MeshSimplifier::simplify(const Options& options) {
   const auto distance = [&](double distance_sum) { return estimated_distance(distance_sum, _area, options.fit); };
   const double max_distance = maxqemdist * _diagonal;
   bool reached_max_distance = false;
-  Array<EdgeCost> edge_costs;  // Its capacity is reused across sweeps.
+  Array<EdgeCost> edge_costs;  // Sorted (at least its prefix); its capacity is reused across sweeps.
+  // Each collapse marks its neighborhood in vertex_changed.  An edge without a marked vertex keeps its cost in the
+  // next sweep, unless the cost depends on something else: on the number of faces (anorfac), on the counts of
+  // chart_num_boundary_vertices, or on the degrees of the vertices opposite the edge (bndfac).
+  Array<bool> vertex_changed(mesh._vertices.num(), true);  // Initially, all costs must be evaluated.
+  const bool can_reuse_costs = !options.anorfac && !options.min_chart_bnd_vertices && !options.bndfac;
+  // With strict_sharp 2, the legality also depends on the materials around the neighbors of the edge vertices, so
+  // an edge can become legal when none of its vertices is marked.  (This is a precaution; no tested result depends
+  // on it.)
+  const bool can_reuse_illegal = options.strict_sharp < 2;
   for (;;) {
     if (verb == 1) {
       const float fraction =
@@ -131,40 +140,47 @@ void MeshSimplifier::simplify(const Options& options) {
     if (num_live_faces <= nfaces || num_live_vertices <= nvertices || reached_max_distance) break;
     num_sweeps++;
     context = make_context(options, _diam, _area, num_live_faces, &chart_num_boundary_vertices);
-    if (edge_costs.capacity() > 3 * num_live_faces) edge_costs.clear();  // Release excessive capacity.
-    edge_costs.init(0);                                                  // (Retaining the capacity.)
+    if (!can_reuse_costs) fill(vertex_changed, true);
+    const auto is_changed = [&](const Vec2<int>& vertices) {
+      return vertex_changed[vertices[0]] || vertex_changed[vertices[1]];
+    };
+    // Remove the edges with a marked vertex, because a collapse may have destroyed them.
+    edge_costs.resize(edge_costs.num() - int(ranges::remove_if(edge_costs, is_changed, &EdgeCost::vertices).size()));
+    if (edge_costs.capacity() > 3 * num_live_faces) edge_costs.shrink_to_fit();  // Release excessive capacity.
+    // Place first the edges whose costs are reused, then those to evaluate: the illegal ones if they cannot be
+    // reused, and the current edges with a marked vertex.
+    const auto can_reuse = [&](const EdgeCost& edge_cost) { return can_reuse_illegal || edge_cost.cost < BIGFLOAT; };
+    const int num_reused = edge_costs.num() - int(ranges::partition(edge_costs, can_reuse).size());
     for_int(f, mesh._faces.num()) {  // The canonical edges, as in canonical_edges() (without a separate array).
       if (!mesh.face_alive(f)) continue;
       for_int(j, 3) {
         const int fn = mesh.opp_face(f, j);
-        if (fn < 0 || f < fn) edge_costs.push(EdgeCost{EdgeHandle{f, j}, 0.f, {}});
+        if (!(fn < 0 || f < fn)) continue;
+        const Vec2<int> vertices(mesh.vertex(f, mod3(j + 1)), mesh.vertex(f, mod3(j + 2)));
+        if (is_changed(vertices)) edge_costs.push(EdgeCost{EdgeHandle{f, j}, 0.f, vertices});
       }
     }
-    parallel_for(range(edge_costs.num()), [&](const int i) {
-      EdgeCost& edge_cost = edge_costs[i];
-      const EdgeHandle e = edge_cost.e;
-      edge_cost.cost = evaluate_ecol(mesh, e, options, context).cost;
-      edge_cost.vertices = V(mesh.vertex(e.f, mod3(e.j + 1)), mesh.vertex(e.f, mod3(e.j + 2)));
+    parallel_for(edge_costs.slice(num_reused), [&](EdgeCost& edge_cost) {
+      edge_cost.cost = evaluate_ecol(mesh, edge_cost.e, options, context).cost;
     });
     // Sort only the prefix of edges that the commit loop can reach once it has collapsed an edge (the rest is
     // sorted only if needed); the ordering is a strict total order, so the result equals that of a full sort.
     const int num_prefix = min(int(0.15f * edge_costs.num()) + 1, edge_costs.num());
     ranges::nth_element(edge_costs, edge_costs.begin() + num_prefix, edge_less);
     ranges::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
-    // Re-evaluate the prefix, retaining the best configurations.  To bound the memory, the prefix is evaluated in
-    // chunks, each just before it is reached; an edge whose vertices are unchanged by the preceding collapses of
-    // the sweep evaluates as it would have at the start of the sweep, and the other edges are skipped.
-    constexpr int k_chunk_size = 1 << 16;
+    // Re-evaluate the prefix, retaining the best configurations.  The prefix is evaluated in chunks, each just
+    // before it is reached; an edge whose vertices are unchanged by the preceding collapses of the sweep evaluates
+    // as it would have at the start of the sweep, and the other edges are skipped.  Small chunks skip more edges.
+    constexpr int k_chunk_size = 1 << 12;
     Array<EcolResult> chunk_results;
     int chunk_start = 0;
-    Array<bool> vertex_changed(mesh._vertices.num(), false);
+    fill(vertex_changed, false);
     const auto evaluate_chunk = [&](int start) {
       chunk_start = start;
       chunk_results.init(min(k_chunk_size, num_prefix - start));
       parallel_for(range(chunk_results.num()), [&](const int k) {
         const EdgeCost& edge_cost = edge_costs[start + k];
-        if (edge_cost.cost < BIGFLOAT && !vertex_changed[edge_cost.vertices[0]] &&
-            !vertex_changed[edge_cost.vertices[1]])
+        if (edge_cost.cost < BIGFLOAT && !is_changed(edge_cost.vertices))
           chunk_results[k] = evaluate_ecol(mesh, edge_cost.e, options, context);
       });
     };
@@ -173,17 +189,21 @@ void MeshSimplifier::simplify(const Options& options) {
       if (num_collapsed > 0 && i >= num_prefix) break;
       if (i == num_prefix && num_prefix < edge_costs.num())  // The rest of the edges is needed after all.
         std::sort(edge_costs.begin() + num_prefix, edge_costs.end(), edge_less);
-      const EdgeCost& edge_cost = edge_costs[i];
+      EdgeCost& edge_cost = edge_costs[i];
       if (edge_cost.cost == BIGFLOAT) break;
       if (num_live_faces <= nfaces || num_live_vertices <= nvertices) break;
-      if (vertex_changed[edge_cost.vertices[0]] || vertex_changed[edge_cost.vertices[1]]) continue;
+      if (is_changed(edge_cost.vertices)) continue;
       if (i < num_prefix && i >= chunk_start + chunk_results.num()) evaluate_chunk(i);
       const EcolResult result = i < num_prefix ? std::move(chunk_results[i - chunk_start])
                                                : evaluate_ecol(mesh, edge_cost.e, options, context);
       // An evaluation in a later chunk can differ from that at the start of the sweep if it depends on something
       // outside the marked vertices (e.g., the chart counts of min_chart_bnd_vertices, or the degrees of vo1 and vo2
-      // used by bndfac); the edge is then left to the next sweep.
-      if (result.cost != edge_cost.cost) continue;
+      // used by bndfac); the edge is then left to the next sweep, which evaluates it again.
+      if (result.cost != edge_cost.cost) {
+        assertx(!can_reuse_costs || !can_reuse_illegal);
+        edge_cost.cost = BIGFLOAT;
+        continue;
+      }
       if (maxqemdist && distance(_distance_sum + result.distance_sum) > max_distance) {
         reached_max_distance = true;
         break;

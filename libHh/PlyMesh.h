@@ -100,6 +100,9 @@ struct PlyMesh {
   // parenthesized list of numbers.  For the faces, it is assigned within the material strings (where it may be
   // non-numeric) unless the faces have keys or colors.  Dies on a non-numeric value for the wedges or edges.
   void assign_attribute(EElement element, std::string_view name, std::string_view value);
+  // Move the numeric attributes within the material strings of the faces to _face_keys, unless they are named
+  // "matid", or have a non-numeric value or different dimensions in some faces.
+  void split_materials();
 
   // ** Modification of the elements.  Here, a "wedge" is a PLY vertex, and a "vertex" is a mesh vertex.
 
@@ -164,11 +167,23 @@ struct PlyMesh {
 // the file has no normals, the edges between different smoothing groups are "sharp".  Each wedge is a distinct tuple
 // of indices (v, vt, vn), so some wedges of a vertex may have equal attributes; see order_wedges().  Dies if the file
 // is empty or has another format.
-[[nodiscard]] PlyMesh read_obj(std::istream& is);
+[[nodiscard]] PlyMesh read_obj_as_ply(std::istream& is);
 
-// Read a mesh file in any of the supported formats: PLY, OBJ, or a text mesh file (*.m), possibly compressed (*.gz).
-// A PLY file is read as is.  For the others, the result is that of GMesh::read() and GMesh::to_ply(), but an OBJ file
-// (named *.obj or *.obj.gz) is read without a GMesh, which is much faster and needs much less memory.
+// Read a text mesh file (*.m) in parallel, much faster and with much less memory than GMesh::read().  The vertices
+// and faces are ordered by id.  The wedge attributes are all in _wedge_keys (even "normal", "rgb", and "uv", so
+// that the colors are not quantized), and the materials are the face strings.  If each face corner has a key
+// "wid", which identifies a set of corners with the same vertex and attributes, these sets are the wedges, in
+// increasing order, and *has_wids is set to true.  Otherwise, each distinct set of attributes at a vertex is a
+// wedge.
+// To obtain the same mesh as GMesh::read() and GMesh::to_ply(), call this function, then
+// remove_illegal_elements(ply), and then canonicalize(ply, has_wids), as read_mesh_as_ply() does.  (The only
+// difference is that an illegal face without an id, given as 0, uses up an id.)  Unlike in GMesh::read(), the
+// lines may have any order.  Dies if the file has no vertices, or has lines that edit the mesh (e.g., "Ecol").
+[[nodiscard]] PlyMesh read_m_as_ply(std::istream& is, bool* has_wids = nullptr);
+
+// Read a mesh file in any of the supported formats: PLY, OBJ, or a text mesh file (*.m), possibly compressed
+// (*.gz).  A PLY file is read as is.  For the others, the result is that of GMesh::read() and GMesh::to_ply(), but
+// is obtained without a GMesh, which is much faster and needs much less memory.
 [[nodiscard]] PlyMesh read_mesh_as_ply(const string& filename);
 
 // Write a PLY file, in the format binary_big_endian (network order) or else, if the environment variable PLY_BINARY

@@ -749,8 +749,8 @@ Audio is not currently supported.
 
 ### <a id="prog_Filterply"></a>Filterply
 
-Applies some operations of `Filtermesh` (e.g., `-removekey`, `-rmcomp`, `-genus`) directly to a PLY or OBJ file, much
-faster and with much less memory on large meshes, with the same output as `Filtermesh ... -toply`, e.g.
+Applies some operations of `Filtermesh` (e.g., `-removekey`, `-rmcomp`, `-genus`) directly to a PLY, OBJ, or `*.m`
+file, much faster and with much less memory on large meshes, with the same output as `Filtermesh ... -toply`, e.g.
 `Filterply mesh.ply -removekey normal >geometry.ply` (see [PLY files](../libHh/PLY.md#filterply)).
 `Filterply mesh.ply.gz -header` writes just the text header, without its last line `end_header` and without reading the
 rest of the file; similarly, `FilterPM mesh.pm -header` writes the text header of a progressive mesh.
@@ -767,6 +767,7 @@ Arbitrary string tuples can be associated with vertices, faces, edges, and corne
 Examples of string tuples:
 `{normal=(.1 .2 .3) rgb=(1 1 1) matid=5 material="string"}`.
 See the several `demos/data/*.m` files for examples of the mesh format.
+`Filterply mesh.m >mesh.ply` converts such a file to PLY, much faster and with much less memory than `Filtermesh`.
 Note that the indices of vertices and faces start at 1 instead of 0;
 in hindsight that was a poor choice.
 

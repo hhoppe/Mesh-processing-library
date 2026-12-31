@@ -302,23 +302,33 @@ void normalize_keys(PlyMesh& ply, EElement element) {
   std::stable_sort(keys.begin(), keys.end(), [](const auto& k1, const auto& k2) { return k1.name < k2.name; });
 }
 
+// Returns true if there are more than n distinct face strings.
+bool has_many_face_strings(const PlyMesh& ply, int n) {
+  Set<string> distinct;
+  const bool only_materials = ply._face_keys.empty() && ply._face_colors.empty();
+  Array<bool> visited(ply._materials.num(), false);  // If only_materials, whether a material was already considered.
+  for_int(f, ply.num_faces()) {
+    if (const int matid = ply.face_matid(f); only_materials && matid < visited.num()) {
+      if (visited[matid]) continue;
+      visited[matid] = true;
+    }
+    distinct.add(ply.face_string(f));
+    if (distinct.num() > n) return true;
+  }
+  return false;
+}
+
 // Represent the face attributes as GMesh::to_ply() does: if there are at most 1000 distinct face strings, they are
-// the materials; else the numeric keys are separate (as already in _face_keys and _face_colors).  Then number the
-// materials by their "matid" keys if these are consistent, else in order of first use.
+// the materials; else the numeric keys are separate, in _face_keys and _face_colors.  Then number the materials by
+// their "matid" keys if these are consistent, else in order of first use.
 void normalize_faces(PlyMesh& ply) {
   const int nf = ply.num_faces();
   constexpr int k_max_whole_materials = 1000;
-  if (ply._face_keys.num() || ply._face_colors.num()) {
-    Set<string> distinct;
-    bool split_mode = false;
-    for_int(f, nf) {
-      distinct.add(ply.face_string(f));
-      if (distinct.num() > k_max_whole_materials) {
-        split_mode = true;
-        break;
-      }
-    }
-    if (!split_mode) {
+  const bool has_keys = ply._face_keys.num() || ply._face_colors.num();
+  if (has_keys || ply._materials.num() > k_max_whole_materials) {
+    if (has_many_face_strings(ply, k_max_whole_materials)) {
+      ply.split_materials();
+    } else if (has_keys) {
       Array<string> materials = Array<string>::create(nf, [&](int f) { return ply.face_string(f); });
       ply._face_keys.init(0);
       ply._face_colors.init(0);

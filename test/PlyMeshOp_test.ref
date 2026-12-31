@@ -95,8 +95,84 @@ matids: keep_wedges=1 wedges=7->7 materials=3 face_keys=0
 matids: keep_wedges=0 wedges=7->5 materials=3 face_keys=0
 faces1000: keep_wedges=1 wedges=1002->1002 materials=1000 face_keys=0
 faces1000: keep_wedges=0 wedges=1002->1002 materials=1000 face_keys=0
+materials1000: keep_wedges=1 wedges=1002->1002 materials=1000 face_keys=0
+materials1000: keep_wedges=0 wedges=1002->1002 materials=1000 face_keys=0
 faces1001: keep_wedges=1 wedges=1003->1003 materials=0 face_keys=1
 faces1001: keep_wedges=0 wedges=1003->1003 materials=0 face_keys=1
+materials1001: keep_wedges=1 wedges=1003->1003 materials=3 face_keys=2
+materials1001: keep_wedges=0 wedges=1003->1003 materials=3 face_keys=2
+plain: has_wids=0 faces=2 wedges=4->4 materials=0 edges=0
+format: has_wids=0 faces=1 wedges=3->3 materials=1 edges=0
+no_faces: has_wids=0 faces=0 wedges=4->4 materials=0 edges=0
+ids: has_wids=0 faces=3 wedges=7->9 materials=2 edges=0
+auto_ids: has_wids=0 faces=3 wedges=4->4 materials=0 edges=0
+corners: has_wids=0 faces=2 wedges=5->6 materials=0 edges=0
+wids: has_wids=1 faces=2 wedges=6->6 materials=0 edges=0
+wids_negative: has_wids=1 faces=2 wedges=5->5 materials=0 edges=0
+wids_missing: has_wids=0 faces=2 wedges=4->4 materials=0 edges=0
+wids_shared: has_wids=0 faces=2 wedges=4->4 materials=0 edges=0
+wids_differ: has_wids=0 faces=2 wedges=5->6 materials=0 edges=0
+edges: has_wids=0 faces=2 wedges=4->4 materials=0 edges=2
+materials: has_wids=0 faces=2 wedges=4->4 materials=2 edges=0
+materials1000: has_wids=0 faces=1000 wedges=1002->1002 materials=1000 edges=0
+materials1001: has_wids=0 faces=1001 wedges=1003->1003 materials=1 edges=0
+materials70000: has_wids=0 faces=70000 wedges=70002->70002 materials=1 edges=0
+assertion warning: m: ignoring unrecognized lines in line N of file ...
+# m: ignoring line 'other line'
+assertion warning: Corner vertex does not exist in line N of file ...
+assertion warning: Corner face does not exist in line N of file ...
+assertion warning: m: keys that are non-numeric or have varying dimensions are dropped in line N of file ...
+# m: dropping the keys: s t
+assertion warning: Edge vertex does not exist in line N of file ...
+ply
+format ascii 1.0
+element vertex 7
+property float x
+property float y
+property float z
+element face 2
+property list uchar int vertex_indices
+element edge 1
+property int vertex1
+property int vertex2
+element wedge_vertex 7
+property int vertex
+element wedge_uv 7
+property float c0
+property float c1
+element edge_sharp 1
+property uchar flag
+end_header
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+1 1 1
+1 1 1
+1 1 0
+3 0 1 2
+3 0 6 3
+0 1
+0
+1
+2
+3
+4
+5
+2
+nan nan
+nan nan
+1 1
+nan nan
+nan nan
+nan nan
+nan nan
+1
 # Summary of warnings:
+#      1 'Corner face does not exist in line N of file ...
+#      1 'Corner vertex does not exist in line N of file ...
+#      1 'Edge vertex does not exist in line N of file ...
+#      1 'm: ignoring unrecognized lines in line N of file ...
+#      1 'm: keys that are non-numeric or have varying dimensions are dropped in line N of file ...
 #      1 'ply: skipping edge strings of edges not in the mesh in line N of file ...
 #      1 'ply: skipping illegal faces in line N of file ...

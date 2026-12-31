@@ -2,12 +2,11 @@
 #include "progs/MeshToPm/WorkMesh.h"
 
 #include "libHh/FileIO.h"
-#include "libHh/GMesh.h"  // GMesh::string_key(), parse_key_vec() (but no GMesh object).
+#include "libHh/GMesh.h"  // GMesh::string_key(), etc. (but no GMesh object).
 #include "libHh/Geometry.h"
 #include "libHh/Map.h"
 #include "libHh/Parallel.h"
 #include "libHh/PlyMesh.h"
-#include "libHh/StringOp.h"
 
 namespace hh {
 
@@ -41,165 +40,21 @@ struct RawMesh {
   Array<int> global_vertices;
   Array<int> face_string;      // For each face, an index into face_strings.
   Array<string> face_strings;  // The distinct face strings, in order of first occurrence.
-  Map<string, int> index_of_face_string;
   Array<CornerRecord> corners;
   Array<Vec2<int>> sharp_edges;  // Pairs of vertices.
 };
 
 namespace {
 
-void skip_spaces(const char*& s) {
-  while (*s == ' ' || *s == '\t') s++;
-}
-
-// Returns the string within the braces following s, or nullptr if s has only trailing whitespace.
-const char* get_string_info(const char* s, string& str) {
-  skip_spaces(s);
-  if (!*s) return nullptr;
-  if (*s != '{') assertnever("Unexpected character (not '{') at start of '" + string(s) + "'");
-  const char* s2 = strrchr(s, '}');
-  if (!s2) assertnever("No matching '}' in '" + string(s) + "'");
-  str.assign(s + 1, s2);
-  return str.c_str();
-}
-
-AttribInfo parse_attrib_info(const char* sinfo) {
-  AttribInfo info;
-  parse_key_vec(sinfo, "normal", info.normal);
-  parse_key_vec(sinfo, "rgb", info.rgb);
-  parse_key_vec(sinfo, "uv", info.uv);
-  string str;
-  if (const char* s = GMesh::string_key(str, sinfo, "wid")) info.wid = assertx(to_int(s));
-  return info;
-}
-
-// Returns the index of the element with the given id, or -1 if there is none.
-int lookup_id(CArrayView<int> index_of_id, int id) { return id > 0 && id < index_of_id.num() ? index_of_id[id] : -1; }
-
-int index_of_id(Array<int>& index_of_id, int id, const char* kind) {
-  if (id <= 0 || id >= (1 << 30)) assertnever(sform("%s id %d is out of range", kind, id));
-  if (id >= index_of_id.num()) {
-    const int old_num = index_of_id.num();
-    index_of_id.resize(max(id + 1, old_num * 2));
-    fill(index_of_id.slice(old_num, index_of_id.num()), -1);
-  }
-  return index_of_id[id];
-}
-
-void read_mesh_m(std::istream& is, WorkMesh& mesh, RawMesh& raw) {
-  Array<int> vertex_of_id;                      // Index of the vertex with a given original id, or -1.
-  Array<int> face_of_id;                        // Index of the face with a given original id, or -1.
-  Array<Vec2<int>> corner_ids, sharp_edge_ids;  // Parallel to raw.corners and raw.sharp_edges until resolved.
-  string str;
-  for (string line; my_getline(is, line);) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
-    const char* sline = line.c_str();
-    if (sline[0] == '#' || sline[0] == 0) continue;
-    if (const char* s = after_prefix(sline, "Vertex ")) {
-      const int id = int_from_chars(s);
-      if (index_of_id(vertex_of_id, id, "Vertex") >= 0) assertnever(sform("Vertex %d is defined twice", id));
-      const Point p = vec_from_chars<3>(s);
-      const int v = mesh._vertices.num();
-      vertex_of_id[id] = v;
-      mesh._vertices.push(PmVertex{{p}});
-      mesh._vertex_original_id.push(id);
-      int info_index = -1;
-      if (const char* sinfo = get_string_info(s, str)) {
-        const AttribInfo info = parse_attrib_info(sinfo);
-        const bool global = GMesh::string_has_key(sinfo, "global");
-        // Other keys (e.g., "sph") are ignored.
-        if (info.normal[0] != k_undefined || info.rgb[0] != k_undefined || info.uv[0] != k_undefined || info.wid ||
-            global) {
-          raw.any_strings = true;
-          info_index = raw.vertex_infos.num();
-          raw.vertex_infos.push(info);
-          if (global) raw.global_vertices.push(v);
-        }
-      }
-      raw.vertex_info.push(info_index);
-      continue;
-    }
-    if (const char* s = after_prefix(sline, "Face ")) {
-      const int id = int_from_chars(s);
-      if (index_of_id(face_of_id, id, "Face") >= 0) assertnever(sform("Face %d is defined twice", id));
-      Vec3<int> vertices{};
-      int nv = 0;
-      for (;;) {
-        skip_spaces(s);
-        if (!*s || *s == '{') break;
-        const int vid = int_from_chars(s);
-        if (nv == 3) assertnever(sform("Face %d is not a triangle", id));
-        const int v = lookup_id(vertex_of_id, vid);
-        if (v < 0) assertnever(sform("Face %d refers to undefined vertex %d", id, vid));
-        vertices[nv++] = v;
-      }
-      if (nv != 3) assertnever(sform("Face %d is not a triangle", id));
-      if (vertices[0] == vertices[1] || vertices[1] == vertices[2] || vertices[2] == vertices[0])
-        assertnever(sform("Face %d has a repeated vertex", id));
-      const char* sinfo = get_string_info(s, str);
-      if (sinfo) raw.any_strings = true;
-      bool is_new;
-      int& string_index = raw.index_of_face_string.enter(sinfo ? sinfo : "", raw.face_strings.num(), is_new);
-      if (is_new) raw.face_strings.push(sinfo ? sinfo : "");
-      raw.face_string.push(string_index);
-      face_of_id[id] = mesh._faces.num();
-      PmFace face;
-      face.wedges = vertices;  // Temporarily, one wedge per vertex.
-      face.attrib.matid = 0;
-      mesh._faces.push(face);
-      mesh._face_original_id.push(id);
-      continue;
-    }
-    if (const char* s = after_prefix(sline, "Corner ")) {
-      const int vertex_id = int_from_chars(s), face_id = int_from_chars(s);
-      const char* sinfo = get_string_info(s, str);
-      if (!sinfo) assertnever("Corner line lacks a string: '" + line + "'");
-      raw.any_strings = true;
-      raw.corners.push(CornerRecord{-1, -1, parse_attrib_info(sinfo)});
-      corner_ids.push(V(vertex_id, face_id));
-      continue;
-    }
-    if (const char* s = after_prefix(sline, "Edge ")) {
-      const int vertex_id1 = int_from_chars(s), vertex_id2 = int_from_chars(s);
-      if (const char* sinfo = get_string_info(s, str); sinfo && GMesh::string_has_key(sinfo, "sharp")) {
-        raw.any_strings = true;
-        sharp_edge_ids.push(V(vertex_id1, vertex_id2));
-      }
-      continue;
-    }
-    assertnever("Cannot parse line '" + line + "'");
-  }
-  // Resolve the ids in the Corner and Edge lines, which may precede the Vertex and Face lines they refer to.
-  int num_corners = 0;
-  for_int(i, raw.corners.num()) {
-    const int v = lookup_id(vertex_of_id, corner_ids[i][0]), f = lookup_id(face_of_id, corner_ids[i][1]);
-    if (v < 0) {
-      Warning("Corner vertex does not exist");
-    } else if (f < 0) {
-      Warning("Corner face does not exist");
-    } else {
-      raw.corners[num_corners++] = CornerRecord{v, f, raw.corners[i].info};
-    }
-  }
-  raw.corners.resize(num_corners);
-  for (const Vec2<int>& ids : sharp_edge_ids) {
-    const int a = lookup_id(vertex_of_id, ids[0]), b = lookup_id(vertex_of_id, ids[1]);
-    if (a < 0 || b < 0)
-      Warning("Did not find sharp edge in mesh");
-    else
-      raw.sharp_edges.push(V(a, b));
-  }
-}
-
-// Fill the empty mesh from a PLY mesh, whose faces must be triangles.  As in GMesh::from_ply(), the mesh vertices
-// are given by the trailing element "wedge_vertex" if present, else they are the PLY vertices; the attributes of the
-// PLY vertices (wedges) are recorded in raw as those of the vertex strings (for a vertex with a single wedge) or else
-// of the corner strings of a .m file; the face strings are those of GMesh::from_ply() (PlyMesh::face_string()); the
-// "wedge_global" flags mark global vertices; and the edges with a key "sharp" (element "edge_sharp") are sharp.  The
-// wedges are not imposed (as wid keys would be): as for a .m file without wid keys, the corners are grouped by their
-// attributes (normal, rgb, and uv), whereas the PLY wedges may also separate other attributes (e.g., Ouv).  Returns
-// the vertex normals if present and the mesh needs no strings.
-Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
+// Fill the empty mesh from the mesh ply (read from a PLY or .m file), whose faces must be triangles.  As in
+// GMesh::from_ply(), the mesh vertices are given by the trailing element "wedge_vertex" if present, else they are
+// the PLY vertices; the attributes of the PLY vertices (wedges) are recorded in raw as those of the vertex strings
+// (for a vertex with a single wedge) or else of the corner strings of a .m file; the face strings are those of
+// GMesh::from_ply() (PlyMesh::face_string()); the "wedge_global" flags mark global vertices; and the edges with a
+// key "sharp" (element "edge_sharp") are sharp.  Only the wid keys of a .m file (has_wids) impose the wedges.
+// Otherwise, the corners are grouped by their attributes (normal, rgb, and uv), whereas the PLY wedges may also
+// separate other attributes (e.g., Ouv).  Returns the vertex normals if present and the mesh needs no strings.
+Array<Vector> mesh_from_ply(PlyMesh ply, bool has_wids, WorkMesh& mesh, RawMesh& raw) {
   const int nw = ply._points.num(), nf = ply.num_faces();
   const bool has_wid = ply._wedge_vertex.num() > 0;
   const int nv = ply.num_mesh_vertices();
@@ -224,13 +79,14 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   mesh._face_original_id.init(nf);
   for_int(f, nf) {
     const CArrayView<int> wedges = ply.face(f);
-    if (wedges.num() != 3) assertnever(sform("ply: face %d is not a triangle", f));
+    const int face_id = ply._face_ids.num() ? ply._face_ids[f] : f + 1;
+    if (wedges.num() != 3) assertnever(sform("Face %d is not a triangle", face_id));
     const Vec3<int> vertices = transformed(Vec3<int>(wedges[0], wedges[1], wedges[2]), vertex_of_wedge);
     if (vertices[0] == vertices[1] || vertices[1] == vertices[2] || vertices[2] == vertices[0])
-      assertnever(sform("ply: face %d has a repeated vertex", f));
+      assertnever(sform("Face %d has a repeated vertex", face_id));
     mesh._faces[f].wedges = vertices;  // Temporarily, one wedge per vertex.
     mesh._faces[f].attrib.matid = 0;
-    mesh._face_original_id[f] = ply._face_ids.num() ? ply._face_ids[f] : f + 1;
+    mesh._face_original_id[f] = face_id;
   }
   const auto find_wedge_key = [&](std::string_view name, int dim) -> const PlyMesh::Key* {
     for (const PlyMesh::Key& wedge_key : ply._wedge_keys)
@@ -252,11 +108,20 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
   raw.any_strings = true;
   // The face strings.
   raw.face_string.init(nf);
+  Map<string, int> index_of_face_string;
+  const bool only_materials = ply._face_keys.empty() && ply._face_colors.empty();
+  Array<int> index_of_matid(ply._materials.num(), -1);  // If only_materials, the index of the string of each material.
   for_int(f, nf) {
-    const string face_string = ply.face_string(f);
-    bool is_new;
-    const int index = raw.index_of_face_string.enter(face_string, raw.face_strings.num(), is_new);
-    if (is_new) raw.face_strings.push(face_string);
+    const int matid = ply.face_matid(f);
+    const bool is_material = only_materials && matid < index_of_matid.num();
+    int index = is_material ? index_of_matid[matid] : -1;
+    if (index < 0) {
+      const string face_string = ply.face_string(f);
+      bool is_new;
+      index = index_of_face_string.enter(face_string, raw.face_strings.num(), is_new);
+      if (is_new) raw.face_strings.push(face_string);
+      if (is_material) index_of_matid[matid] = index;
+    }
     raw.face_string[f] = index;
   }
   // The attributes of the wedges.
@@ -273,6 +138,7 @@ Array<Vector> mesh_from_ply(PlyMesh& ply, WorkMesh& mesh, RawMesh& raw) {
     copy_key_value(normal_key, w, info.normal);
     copy_key_value(rgb_key, w, info.rgb);
     copy_key_value(uv_key, w, info.uv);
+    if (has_wids) info.wid = w + 1;
     return info;
   };
   raw.vertex_info.init(nv, -1);
@@ -626,23 +492,19 @@ void create_general_wedges(WorkMesh& mesh, RawMesh& raw) {
 void WorkMesh::read(std::istream& is, CArrayView<string> ply_header_lines) {
   assertx(_vertices.empty());
   if (ply_header_lines.num()) {
-    PlyMesh ply = read_ply_body(is, ply_header_lines);
-    read_from_ply(ply);
+    read_from_ply(read_ply_body(is, ply_header_lines), false);
   } else {
-    RawMesh raw;
-    read_mesh_m(is, *this, raw);
-    finish_reading(raw, CArrayView<Vector>(nullptr, 0));
+    bool has_wids = false;
+    PlyMesh ply = read_m_as_ply(is, &has_wids);
+    read_from_ply(std::move(ply), has_wids);
   }
 }
 
-WorkMesh::WorkMesh(const GMesh& gmesh) {
-  PlyMesh ply = gmesh.to_ply();
-  read_from_ply(ply);
-}
+WorkMesh::WorkMesh(const GMesh& gmesh) { read_from_ply(gmesh.to_ply(), false); }
 
-void WorkMesh::read_from_ply(PlyMesh& ply) {
+void WorkMesh::read_from_ply(PlyMesh ply, bool has_wids) {
   RawMesh raw;
-  const Array<Vector> ply_normals = mesh_from_ply(ply, *this, raw);
+  const Array<Vector> ply_normals = mesh_from_ply(std::move(ply), has_wids, *this, raw);  // It frees the mesh ply.
   finish_reading(raw, ply_normals);
 }
 

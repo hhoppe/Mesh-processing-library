@@ -190,6 +190,91 @@ void test_canonicalize() {
       ply._face_keys.push(PlyMesh::Key{"size", 1, Array<float>::create(nf, [](int f) { return float(f); })});
       return ply;
     });
+    // Likewise if the attributes are within the material strings; only the numeric ones are then moved out of them.
+    check_canonicalize(sform("materials%d", nf), [&] {
+      PlyMesh ply = create_mesh(nf + 2, Array<Array<int>>::create(nf, [](int f) { return Array{0, f + 1, f + 2}; }));
+      ply._face_matids = Array<int>(range(nf));
+      ply._materials = Array<string>::create(nf, [](int f) {
+        return sform("matid=%d rgb=(%.2f 0 1) mat=\"m %d\" size=%d%s", f % 3, float(f % 5) * .2f, f % 3, f,
+                     f % 2 ? " odd" : "");
+      });
+      return ply;
+    });
+  }
+}
+
+// Verify that reading a text mesh file directly gives the same mesh as reading it through a GMesh.
+void check_read_m(const string& name, const string& text) {
+  std::istringstream iss(text), iss2(text);
+  GMesh mesh;
+  mesh.read(iss);
+  PlyMesh expected = mesh.to_ply();
+  expected._comments.init(0);  // The diagnostics.
+  bool has_wids;
+  PlyMesh ply = read_m_as_ply(iss2, &has_wids);
+  const int num_wedges = ply._points.num();
+  ply.check_wedges();
+  remove_illegal_elements(ply);
+  canonicalize(ply, has_wids);
+  const string result = to_text(ply), expected_result = to_text(expected);
+  if (result != expected_result) SHOW(result, expected_result);
+  assertx(result == expected_result);
+  showf("%s: has_wids=%d faces=%d wedges=%d->%d materials=%d edges=%d\n", name.c_str(), has_wids, ply.num_faces(),
+        num_wedges, ply._points.num(), ply._materials.num(), ply._edge_vertices.num());
+}
+
+void test_read_m() {
+  const string vertices = "Vertex 1  0 0 0\nVertex 2  1 0 0\nVertex 3  1 1 0\nVertex 4  0 1 0\n";
+  const string faces = "Face 1  1 2 3\nFace 2  1 3 4\n";
+  check_read_m("plain", vertices + faces);
+  check_read_m("format",
+               "# comment\n\nVertex 1  0 .5 +1\r\nVertex 2  1 0 0 {}\n# c\nVertex 3 1 1 -1e-3\nFace 1 1 2 3 {a}");
+  check_read_m("no_faces", vertices);
+  // The ids are neither ordered nor consecutive; vertex 7 is isolated; there are polygons.
+  check_read_m("ids",
+               "Vertex 9  0 0 0 {a=1}\nVertex 2  1 0 0\nVertex 7  5 5 5 {a=2}\nVertex 3  1 1 0\nVertex 5  0 1 0\n"
+               "Face 8  9 2 3 5\nFace 3  5 3 7 {b}\nFace 4  3 2 7\nVertex 30  1 2 3\nCorner 3 8 {a=5}\n");
+  check_read_m("auto_ids", vertices + "Face 0  1 2 3\nFace 5  1 3 4\nFace 0  1 4 2\n");
+  // The strings of the corners override those of their vertices; vertices 1 and 3 get several wedges.
+  check_read_m("corners",
+               "Vertex 1  0 0 0 {normal=(0 0 1) uv=(0 0)}\nVertex 2  1 0 0 {normal=(0 0 1) f}\n"
+               "Vertex 3  1 1 0 {normal=(0 0 1) uv=(1 1)}\nVertex 4  0 1 0 {rgb=(.5 .25 1)}\n" +
+                   faces +
+                   "Corner 1 1 {uv=(.5 .5)}\nCorner 3 2 {uv=(1 1)}\nCorner 4 2 {normal=(1 0 0) g sph=2.5}\n"
+                   "Corner 1 1 {uv=(.25 .5)}\nCorner 2 1 {f}\n");  // The first line for corner 1 1 is replaced.
+  // Each wid identifies a wedge, in another order than that of the vertices.
+  const string wid_vertices =
+      "Vertex 1  0 0 0 {uv=(0 0)}\nVertex 2  1 0 0 {wid=9 uv=(1 0)}\n"
+      "Vertex 3  1 1 0 {uv=(1 1) wid=4}\nVertex 4  0 1 0 {wid=2 uv=(0 1)}\n";
+  check_read_m("wids",
+               wid_vertices + "Vertex 5  7 7 7 {wid=1}\n" + faces + "Corner 1 1 {wid=5}\nCorner 1 2 {wid=3}\n");
+  check_read_m("wids_negative", wid_vertices + faces + "Corner 1 1 {wid=-5}\nCorner 1 2 {wid=3}\n");
+  // The wid keys are ignored if they are missing for a corner, or shared by different vertices or attributes.
+  check_read_m("wids_missing", wid_vertices + faces + "Corner 1 1 {wid=5}\n");
+  check_read_m("wids_shared", wid_vertices + faces + "Corner 1 1 {wid=5}\nCorner 1 2 {wid=9}\n");
+  check_read_m("wids_differ", wid_vertices + faces + "Corner 1 1 {wid=5}\nCorner 1 2 {wid=5 uv=(.5 0)}\n");
+  check_read_m("edges", vertices + faces + "Edge 3 1 {sharp}\nEdge 4 3 {w=(1 2)}\nEdge 2 1\nEdge 1 3 {w=(3 4)}\n");
+  check_read_m("materials", vertices + "Face 1  1 2 3 {matid=1 mat=\"a b\"}\nFace 2  1 3 4 {matid=0 rgb=(1 0 .5)}\n");
+  for (const int nf : {1000, 1001, 70'000}) {
+    string text = "Vertex 1  0 0 0\nVertex 2  1 0 0\n";
+    for_int(i, nf) {
+      text += sform("Vertex %d  %d 1 0\nFace %d  1 %d %d {rgb=(%.3f %.3f 0) mat=\"m\"}\n", i + 3, i, i + 1, i + 2,
+                    i + 3, float(i % 300) / 299.f, float(i - i % 300) / 9e4f);
+    }
+    check_read_m(sform("materials%d", nf), text);
+  }
+  {  // All the wedge attributes are keys, with their full precision, unlike in the canonical mesh.
+    std::istringstream iss("Vertex 1  0 0 0 {rgb=(.1 .2 .3)}\n");
+    const PlyMesh ply = read_m_as_ply(iss);
+    assertx(ply._colors.empty() && ply._wedge_keys.num() == 1 && ply._wedge_keys[0].name == "rgb");
+    assertx(ply._wedge_keys[0].values == V(.1f, .2f, .3f).view());
+  }
+  {  // The lines may have any order.  The invalid references and keys are ignored with warnings.
+    std::istringstream iss("Corner 3 1 {uv=(1 1)}\nEdge 1 2 {sharp}\n" + faces + vertices +
+                           "Corner 9 1 {uv=(0 0)}\nCorner 1 9 {uv=(0 0)}\nEdge 1 9 {sharp}\n"
+                           "Vertex 5  1 1 1 {s=\"a b\" t=1}\nVertex 6  1 1 1 {t=(1 2)}\nother line\n");
+    const PlyMesh ply = read_m_as_ply(iss);
+    showf("%s", to_text(ply).c_str());
   }
 }
 
@@ -201,4 +286,5 @@ int main() {
   test_vertex_lists();
   test_remove_illegal_elements();
   test_canonicalize();
+  test_read_m();
 }

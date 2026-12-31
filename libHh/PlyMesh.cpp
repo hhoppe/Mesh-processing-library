@@ -2,7 +2,7 @@
 #include "libHh/PlyMesh.h"
 
 #include <bit>       // bit_cast(), byteswap(), endian
-#include <cctype>    // isxdigit()
+#include <cctype>    // islower(), isxdigit()
 #include <charconv>  // to_chars()
 #include <cstring>   // memcmp(), memcpy(), memmove()
 #include <sstream>
@@ -11,6 +11,7 @@
 #include "libHh/GMesh.h"  // GMesh::string_update(), for_cstring_key_value_ptr()
 #include "libHh/LineWriter.h"
 #include "libHh/Map.h"
+#include "libHh/Parallel.h"
 #include "libHh/PlyMeshOp.h"
 
 namespace hh {
@@ -607,11 +608,11 @@ float color_value(uint8_t component) {
 // The 8-bit color component of a value in [0, 1], as in GMesh::to_ply().
 uint8_t quantized_color(float value) { return uint8_t(clamp(value, 0.f, 1.f) * 255.f + .5f); }
 
-// Parse a numeric attribute value: empty for a flag, a number, or a parenthesized list of numbers.  Returns nullopt if
-// it is not numeric.
-std::optional<Array<float>> parse_numeric_value(std::string_view value) {
-  Array<float> values;
-  if (value == "") return values;
+// Parse a numeric attribute value (empty for a flag, a number, or a parenthesized list of numbers) into values.
+// Returns false if it is not numeric.
+[[nodiscard]] bool parse_numeric_value(std::string_view value, Array<float>& values) {
+  values.init(0);
+  if (value == "") return true;
   const bool is_vector = value.size() >= 2 && value.front() == '(' && value.back() == ')';
   if (is_vector) value = value.substr(1, value.size() - 2);
   const char* s = value.data();
@@ -620,11 +621,119 @@ std::optional<Array<float>> parse_numeric_value(std::string_view value) {
     while (s < end && (*s == ' ' || *s == '\t')) s++;
     if (s == end) break;
     float f;
-    if (!real_from_chars(s, end, f)) return {};
+    if (!real_from_chars(s, end, f)) return false;
     values.push(f);
   }
-  if (values.empty()) return {};
-  return values;
+  return values.num() == 1 || (is_vector && values.num());
+}
+
+// The attributes of a sequence of instances (e.g., the vertices of a text mesh file), which are parsed from the
+// strings of the instances into one column of values per key.
+class KeyColumns {
+ public:
+  static constexpr int k_invalid = -1;
+  struct Column {
+    string name;
+    int dim;              // As in PlyMesh::Key, or k_invalid if some value is non-numeric or has another dimension.
+    Array<float> values;  // As in PlyMesh::Key, but the last instances may be omitted if they lack the attribute.
+    [[nodiscard]] int stride() const { return max(dim, 1); }
+    // Resize the values to those of the first n instances.
+    void resize(int n) {
+      const int old_num = values.num();
+      values.resize(n * stride());
+      for_intL(i, old_num, values.num()) values[i] = dim ? NAN : 0.f;
+    }
+    void invalidate() { dim = k_invalid, values.clear(); }
+  };
+  // If a key is repeated within a string, either its last value is used, or the key is invalid.
+  explicit KeyColumns(bool allow_repeats) : _allow_repeats(allow_repeats) {}
+  // Append an instance with the attributes "key=value key ..." of the string, or none if it is nullptr.  If wid is
+  // not nullptr, the value of the key "wid" is instead stored in *wid, because a float cannot represent every int.
+  void push(const char* str, int* wid = nullptr) {
+    for_cstring_key_value_ptr(str, [&](const char* kb, int kl, const char* vb, int vl) {
+      const std::string_view name(kb, kl), value(vb, vl);
+      const int dim = parse_numeric_value(value, _values) ? _values.num() : k_invalid;
+      if (wid && dim == 1 && name == "wid") {
+        *wid = to_int(string(value));
+        return false;
+      }
+      Column& column = find(name, dim);
+      if (column.dim == k_invalid) return false;
+      const bool is_repeated = column.values.num() > _num * column.stride();
+      if (dim != column.dim || (is_repeated && !_allow_repeats)) {
+        column.invalidate();
+        return false;
+      }
+      column.resize(_num);
+      if (dim) {
+        column.values.push_array(_values);
+      } else {
+        column.values.push(1.f);
+      }
+      return false;
+    });
+    _num++;
+  }
+  // Append the instances of another object.
+  void append(const KeyColumns& other) {
+    for (const Column& other_column : other._columns) {
+      if (other_column.dim != k_invalid && other_column.values.empty()) continue;
+      Column& column = find(other_column.name, other_column.dim);
+      if (column.dim == k_invalid) continue;
+      if (column.dim != other_column.dim) {
+        column.invalidate();
+        continue;
+      }
+      column.resize(_num);
+      column.values.push_array(other_column.values);
+    }
+    _num += other._num;
+  }
+  // Remove the instances but keep the columns, to reuse their memory.
+  void clear() {
+    for (Column& column : _columns) column.values.init(0);
+    _num = 0;
+  }
+  // Make instance order[i] the new instance i.
+  void reorder(CArrayView<int> order) {
+    for (Column& column : _columns) {
+      if (column.dim == k_invalid) continue;
+      column.resize(_num);
+      const int stride = column.stride();
+      Array<float> values(order.num() * stride);
+      for_int(i, order.num()) for_int(c, stride) values[i * stride + c] = column.values[order[i] * stride + c];
+      column.values = std::move(values);
+    }
+    _num = order.num();
+  }
+  // Returns the columns, each with the values of all the instances if valid, leaving the object unusable.
+  [[nodiscard]] Array<Column> release() {
+    for (Column& column : _columns)
+      if (column.dim != k_invalid) column.resize(_num);
+    return std::move(_columns);
+  }
+
+ private:
+  bool _allow_repeats;
+  int _num{0};
+  Array<Column> _columns;  // In order of first use; there are few, so a linear search is fast.
+  Array<float> _values;    // Temporary storage.
+  // Returns the column of the key, creating it with the given dimension if it is new.
+  [[nodiscard]] Column& find(std::string_view name, int dim) {
+    for (Column& column : _columns)
+      if (column.name == name) return column;
+    _columns.push(Column{string(name), dim, {}});
+    return _columns.last();
+  }
+};
+
+// Report the keys that are omitted because they are invalid.
+void report_dropped_keys(CArrayView<string> names) {
+  if (names.empty()) return;
+  Warning("m: keys that are non-numeric or have varying dimensions are dropped");
+  string s;
+  for (const string& name : names) s += (s == "" ? "" : " ") + name;
+  showdf("m: dropping the keys: %s\n", s.c_str());
 }
 
 }  // namespace
@@ -762,27 +871,66 @@ void PlyMesh::copy_attribute(EElement element, std::string_view old_name, std::s
 }
 
 void PlyMesh::assign_attribute(EElement element, std::string_view name, std::string_view value) {
-  const std::optional<Array<float>> values = parse_numeric_value(value);
-  if (element == EElement::face && (!values || (_face_keys.empty() && _face_colors.empty()))) {
+  Array<float> values;
+  const bool is_numeric = parse_numeric_value(value, values);
+  if (element == EElement::face && (!is_numeric || (_face_keys.empty() && _face_colors.empty()))) {
     remove_attribute(element, name);
     if (_materials.empty()) _materials.push("");
     const string sname(name), svalue(value);
     for (string& material : _materials) material = GMesh::string_update(material, sname.c_str(), svalue.c_str());
     return;
   }
-  if (!values)
+  if (!is_numeric)
     assertnever("ply: the value '" + string(value) + "' of attribute '" + string(name) + "' is not numeric");
   const int n = num_instances(*this, element);
-  const int dim = values->num();
+  const int dim = values.num();
   Key key{string(name), dim, Array<float>(n * max(dim, 1))};
   for_int(i, n) {
     if (dim == 0) {
       key.values[i] = 1.f;
     } else {
-      for_int(c, dim) key.values[i * dim + c] = (*values)[c];
+      for_int(c, dim) key.values[i * dim + c] = values[c];
     }
   }
   set_attribute(element, std::move(key));
+}
+
+void PlyMesh::split_materials() {
+  const int nm = _materials.num(), nf = num_faces();
+  if (!nm || !nf) return;
+  Array<bool> used(nm, false);
+  for_int(f, nf) if (const int matid = face_matid(f); matid < nm) used[matid] = true;
+  KeyColumns key_columns(false);
+  for_int(matid, nm) key_columns.push(used[matid] ? _materials[matid].c_str() : nullptr);
+  Array<string> moved_names;
+  for (const KeyColumns::Column& column : key_columns.release()) {
+    const string& name = column.name;
+    if (column.dim == KeyColumns::k_invalid) continue;
+    // The last two names would conflict with those of the elements "face_material" and "face_id".
+    if (name == "matid" || name == "material" || name == "id") continue;
+    if (name == "rgb" && _face_colors.num()) continue;
+    if (ranges::any_of(_face_keys, [&](const Key& key) { return key.name == name; })) continue;
+    moved_names.push(name);
+    const int stride = column.stride();
+    Key key{name, column.dim, Array<float>(nf * stride, column.dim ? NAN : 0.f)};
+    for_int(f, nf) {
+      const int matid = face_matid(f);
+      if (matid < nm) for_int(c, stride) key.values[f * stride + c] = column.values[matid * stride + c];
+    }
+    _face_keys.push(std::move(key));
+  }
+  if (moved_names.empty()) return;
+  for (string& material : _materials) {
+    string rest;
+    for_cstring_key_value_ptr(material.c_str(), [&](const char* kb, int kl, const char* vb, int vl) {
+      if (ranges::any_of(moved_names, [&](const string& name) { return name == std::string_view(kb, kl); }))
+        return false;
+      if (rest != "") rest += ' ';
+      rest += std::string_view(kb, vl ? vb + vl - kb : kl);
+      return false;
+    });
+    material = std::move(rest);
+  }
 }
 
 Array<string> read_ply_header(std::istream& is) {
@@ -986,7 +1134,7 @@ bool is_obj_line(std::string_view line) {
   return false;
 }
 
-PlyMesh read_obj(std::istream& is) {
+PlyMesh read_obj_as_ply(std::istream& is) {
   constexpr int k_no_smoothing = 0, k_default_smoothing = 1;  // Smoothing is "on" by default.
   Map<string, int> smoothing_ids;
   smoothing_ids.enter("off", k_no_smoothing);
@@ -1179,17 +1327,520 @@ PlyMesh read_obj(std::istream& is) {
   return ply;
 }
 
+namespace {
+
+// The content of a text mesh file, or of a part of it, with its elements in the order of the lines.
+struct MeshText {
+  Array<int> vertex_ids;
+  Array<Point> points;
+  KeyColumns vertex_keys{true};
+  Array<int> vertex_wids;      // The value of the key "wid" of each vertex, or 0 if it is absent.
+  Array<int> face_ids;         // Zero if the face gets the next available id.
+  Array<int> face_start{0};    // As in PlyMesh.
+  Array<int> face_vertex_ids;  // The vertex ids of all the faces, concatenated.
+  Array<int> face_matids;      // The string of each face, as an index into materials.
+  Array<string> materials;     // Mostly distinct; see find_matid().
+  Map<string, int> matid_of_string;
+  Array<Vec2<int>> corners;  // The vertex id and the face id of each corner string.
+  KeyColumns corner_keys{true};
+  Array<int> corner_wids;  // The value of the key "wid" of each corner string, or 0 if it is absent.
+  Array<Vec2<int>> edges;  // The two vertex ids of each edge string.
+  KeyColumns edge_keys{false};
+
+  // Parse the complete lines in the range [s, end) of a buffer, modifying it.
+  void parse(char* s, char* end) {
+    while (s < end) {
+      char* eol = static_cast<char*>(std::memchr(s, '\n', end - s));
+      *eol = '\0';
+      if (eol > s && eol[-1] == '\r') eol[-1] = '\0';
+      parse_line(s);
+      s = eol + 1;
+    }
+  }
+
+  // Append the content of the next part of the file.
+  void append(const MeshText& part) {
+    vertex_ids.push_array(part.vertex_ids);
+    points.push_array(part.points);
+    vertex_keys.append(part.vertex_keys);
+    vertex_wids.push_array(part.vertex_wids);
+    face_ids.push_array(part.face_ids);
+    const int offset = face_vertex_ids.num();
+    for (const int k : part.face_start.slice(1, part.face_start.num())) face_start.push(offset + k);
+    face_vertex_ids.push_array(part.face_vertex_ids);
+    const Array<int> new_matids = transformed(part.materials, [&](const string& s) { return find_matid(s); });
+    for (const int matid : part.face_matids) face_matids.push(new_matids[matid]);
+    corners.push_array(part.corners);
+    corner_keys.append(part.corner_keys);
+    corner_wids.push_array(part.corner_wids);
+    edges.push_array(part.edges);
+    edge_keys.append(part.edge_keys);
+  }
+
+  // Remove the content but keep the memory for the next part.
+  void clear() {
+    for (Array<int>* array : {&vertex_ids, &vertex_wids, &face_ids, &face_vertex_ids, &face_matids, &corner_wids})
+      array->init(0);
+    face_start.init(1);
+    for (Array<Vec2<int>>* array : {&corners, &edges}) array->init(0);
+    for (KeyColumns* keys : {&vertex_keys, &corner_keys, &edge_keys}) keys->clear();
+    points.init(0);
+    materials.init(0);
+    matid_of_string.clear();
+  }
+
+ private:
+  [[noreturn]] static void fail(const char* line) { assertnever("m: cannot parse line '" + string(line) + "'"); }
+
+  static void skip_spaces(const char*& s) {
+    while (*s == ' ' || *s == '\t') s++;
+  }
+
+  // Returns the string within the braces following s in the line, or nullptr if s has only trailing whitespace.
+  // It null-terminates the string in place.
+  static const char* get_braced_string(char* line, const char* s) {
+    skip_spaces(s);
+    if (!*s) return nullptr;
+    char* close = *s == '{' ? std::strchr(line + (s - line), '}') : nullptr;
+    if (!close) fail(line);
+    *close = '\0';
+    return s + 1;
+  }
+
+  // Returns the index in materials of the string, adding it if it is new.
+  [[nodiscard]] int find_matid(const string& s) {
+    // If there are many strings (e.g., a different color for each face), a map of all of them would take much
+    // memory, so the later ones may be duplicated.
+    constexpr int k_max_map_size = 10'000;
+    bool is_new;
+    if (matid_of_string.num() < k_max_map_size) {
+      const int matid = matid_of_string.enter(s, materials.num(), is_new);
+      if (!is_new) return matid;
+    } else if (const int* matid = matid_of_string.find_ptr(s)) {
+      return *matid;
+    }
+    materials.push(s);
+    return materials.num() - 1;
+  }
+
+  void parse_line(char* line) {
+    if (line[0] == '#' || line[0] == '\0') return;
+    if (const char* s = after_prefix(line, "Vertex ")) {
+      vertex_ids.push(int_from_chars(s));
+      points.push(vec_from_chars<3>(s));
+      int wid = 0;
+      vertex_keys.push(get_braced_string(line, s), &wid);
+      vertex_wids.push(wid);
+    } else if (const char* sf = after_prefix(line, "Face ")) {
+      face_ids.push(int_from_chars(sf));
+      for (;;) {
+        skip_spaces(sf);
+        if (*sf == '\0' || *sf == '{') break;
+        face_vertex_ids.push(int_from_chars(sf));
+      }
+      face_start.push(face_vertex_ids.num());
+      const char* str = get_braced_string(line, sf);
+      if (!str) str = "";
+      const bool same_as_last = face_matids.num() && materials[face_matids.last()] == str;
+      face_matids.push(same_as_last ? int(face_matids.last()) : find_matid(str));
+    } else if (const char* sc = after_prefix(line, "Corner ")) {
+      const int vertex_id = int_from_chars(sc), face_id = int_from_chars(sc);
+      const char* str = get_braced_string(line, sc);
+      if (!str) fail(line);
+      corners.push(V(vertex_id, face_id));
+      int wid = 0;
+      corner_keys.push(str, &wid);
+      corner_wids.push(wid);
+    } else if (const char* se = after_prefix(line, "Edge ")) {
+      const int vertex_id1 = int_from_chars(se), vertex_id2 = int_from_chars(se);
+      const char* str = get_braced_string(line, se);
+      if (!str) return;
+      edges.push(V(vertex_id1, vertex_id2));
+      edge_keys.push(str);
+    } else if (GMesh::recognize_line(line)) {
+      assertnever("m: use 'Filtermesh' to apply the edits of the mesh, such as '" + string(line) + "'");
+    } else {
+      const char* rest = line;
+      skip_spaces(rest);
+      if (*rest && Warning("m: ignoring unrecognized lines")) showdf("m: ignoring line '%s'\n", line);
+    }
+  }
+};
+
+// Parse a text mesh file in parallel, reading it in blocks to limit the memory.
+MeshText read_mesh_text(std::istream& is) {
+  constexpr int k_block_size = 1 << 25;  // 32 MiB.
+  // There are more parts than threads, to balance the load, because some parts take longer to parse than others.
+  const int num_parts = get_max_threads() * 4;
+  MeshText text;
+  Array<MeshText> parts(num_parts);  // The parts of the current block.
+  Array<char> buffer(k_block_size);
+  int size = 0;  // The number of characters in the buffer.
+  for (bool at_end = false; !at_end;) {
+    if (size == buffer.num()) buffer.resize(assert_narrow_cast<int>(int64_t{size} * 2));  // It has a very long line.
+    while (!at_end && size < buffer.num()) {
+      const int n = int(is.rdbuf()->sgetn(buffer.data() + size, buffer.num() - size));
+      if (n > 0) {
+        size += n;
+      } else {
+        at_end = true;
+        if (size && buffer[size - 1] != '\n') buffer[size++] = '\n';
+      }
+    }
+    // Each part starts at the beginning of a line.
+    int end = size;
+    while (end > 0 && buffer[end - 1] != '\n') end--;
+    Array<int> starts(num_parts + 1);
+    for_int(i, num_parts + 1) {
+      int start = int(int64_t{end} * i / num_parts);
+      while (start > 0 && start < end && buffer[start - 1] != '\n') start++;
+      starts[i] = start;
+    }
+    const uint64_t cycles_per_part = uint64_t(end / num_parts) * 10;
+    parallel_for({.cycles_per_elem = cycles_per_part}, range(num_parts), [&](const int i) {
+      parts[i].clear();
+      parts[i].parse(buffer.data() + starts[i], buffer.data() + starts[i + 1]);
+    });
+    for (const MeshText& part : parts) text.append(part);
+    std::memmove(buffer.data(), buffer.data() + end, size - end);
+    size -= end;
+  }
+  return text;
+}
+
+// Returns the order of the elements by increasing id, or an empty array if they already have this order.  The ids
+// must be positive and distinct.
+Array<int> order_by_id(CArrayView<int> ids, const char* element) {
+  Array<int> order;
+  if (!ranges::is_sorted(ids)) {
+    order = Array<int>(range(ids.num()));
+    sort(order, [&](int i1, int i2) { return ids[i1] < ids[i2]; });
+  }
+  int previous_id = 0;
+  for_int(i, ids.num()) {
+    const int id = ids[order.num() ? order[i] : i];
+    if (id <= 0) assertnever(sform("m: %s id %d is not positive", element, id));
+    if (id == previous_id) assertnever(sform("m: %s %d is defined twice", element, id));
+    previous_id = id;
+  }
+  return order;
+}
+
+void order_vertices_by_id(MeshText& text) {
+  const Array<int> order = order_by_id(text.vertex_ids, "Vertex");
+  if (order.empty()) return;
+  const auto reorder = [&](auto& array) { array = transformed(order, [&](int i) { return array[i]; }); };
+  reorder(text.vertex_ids);
+  reorder(text.points);
+  reorder(text.vertex_wids);
+  text.vertex_keys.reorder(order);
+}
+
+void order_faces_by_id(MeshText& text) {
+  int max_id = 0;
+  for (int& id : text.face_ids) {
+    if (id == 0) id = max_id + 1;
+    max_id = max(max_id, id);
+  }
+  const Array<int> order = order_by_id(text.face_ids, "Face");
+  if (order.empty()) return;
+  const auto reorder = [&](auto& array) { array = transformed(order, [&](int i) { return array[i]; }); };
+  reorder(text.face_ids);
+  reorder(text.face_matids);
+  Array<int> start{0}, vertex_ids;
+  vertex_ids.reserve(text.face_vertex_ids.num());
+  for (const int f : order) {
+    vertex_ids.push_array(text.face_vertex_ids.slice(text.face_start[f], text.face_start[f + 1]));
+    start.push(vertex_ids.num());
+  }
+  text.face_start = std::move(start);
+  text.face_vertex_ids = std::move(vertex_ids);
+}
+
+// Maps the ids of some elements, which must be increasing, to the indices of the elements.
+class IdMap {
+ public:
+  explicit IdMap(CArrayView<int> ids) : _num(ids.num()) {
+    if (are_consecutive(ids)) return;  // Then no array is needed.
+    _index_of_id.init(ids.last() + 1, -1);
+    for_int(i, ids.num()) _index_of_id[ids[i]] = i;
+  }
+  // Returns the index of the element with the given id, or -1 if there is none.
+  [[nodiscard]] int find(int id) const {
+    if (_index_of_id.empty()) return id >= 1 && id <= _num ? id - 1 : -1;
+    return id >= 0 && id < _index_of_id.num() ? _index_of_id[id] : -1;
+  }
+  // Returns true if the increasing ids are 1, 2, ....
+  [[nodiscard]] static bool are_consecutive(CArrayView<int> ids) { return ids.empty() || ids.last() == ids.num(); }
+
+ private:
+  int _num;
+  Array<int> _index_of_id;
+};
+
+// Creates the wedges of a mesh ply whose faces refer to vertices, given the strings of the vertices and corners.
+class WedgeCreator {
+ public:
+  // For each corner of the faces, corner_strings gives the index of its string in the text (or -1), or is empty.
+  WedgeCreator(MeshText& text, PlyMesh& ply, Array<int> corner_strings)
+      : _ply(ply),
+        _corner_strings(std::move(corner_strings)),
+        _vertex_wids(std::move(text.vertex_wids)),
+        _corner_wids(std::move(text.corner_wids)),
+        _vertex_points(std::move(text.points)) {
+    Array<string> dropped_names;
+    for (KeyColumns::Column& column : text.vertex_keys.release())
+      _keys.push(WedgeKey{std::move(column.name), column.dim, std::move(column.values), {}});
+    for (KeyColumns::Column& column : text.corner_keys.release()) {
+      const int i = narrow_cast<int>(ranges::find(_keys, column.name, &WedgeKey::name) - _keys.begin());
+      if (i == _keys.num()) {
+        _keys.push(WedgeKey{std::move(column.name), column.dim, {}, std::move(column.values)});
+      } else if (column.dim != _keys[i].dim) {
+        _keys[i].dim = KeyColumns::k_invalid;
+      } else {
+        _keys[i].corner_values = std::move(column.values);
+      }
+    }
+    for (int i = _keys.num() - 1; i >= 0; i--) {
+      if (_keys[i].dim != KeyColumns::k_invalid) continue;
+      dropped_names.unshift(_keys[i].name);
+      _keys.erase(i, 1);
+    }
+    report_dropped_keys(dropped_names);
+  }
+
+  // Returns true if the wedges are given by the wid keys.
+  bool create() {
+    const bool any_wids = !ranges::all_of(_vertex_wids, [](int wid) { return wid == 0; }) ||
+                          !ranges::all_of(_corner_wids, [](int wid) { return wid == 0; });
+    const bool has_wids = any_wids && create_wedges_from_wids();
+    _vertex_wids.clear(), _corner_wids.clear();
+    if (!has_wids && _corner_strings.num()) create_wedges_from_values();
+    // If no wedges were created, each vertex is a wedge.
+    set_wedge_attributes();
+    return has_wids;
+  }
+
+ private:
+  // An attribute of the vertices and corners; an array is empty if no vertex or no corner string has the attribute.
+  struct WedgeKey {
+    string name;
+    int dim;
+    Array<float> vertex_values;
+    Array<float> corner_values;  // For each corner string.
+    [[nodiscard]] int stride() const { return max(dim, 1); }
+    // Returns the values at a corner of vertex v with the corner string s (or -1), or nullptr if they are absent.
+    // A corner string overrides the vertex string.
+    [[nodiscard]] const float* find_values(int v, int s) const {
+      if (s >= 0 && corner_values.num()) {
+        const float* values = &corner_values[s * stride()];
+        if (dim ? !std::isnan(values[0]) : values[0] != 0.f) return values;
+      }
+      return vertex_values.num() ? &vertex_values[v * stride()] : nullptr;
+    }
+  };
+  PlyMesh& _ply;
+  Array<int> _corner_strings;
+  Array<int> _vertex_wids;
+  Array<int> _corner_wids;
+  Array<Point> _vertex_points;
+  Array<WedgeKey> _keys;
+  // Each wedge has the attributes of a vertex and a corner string (or -1).
+  Array<int> _wedge_vertex;
+  Array<int> _wedge_string;
+
+  [[nodiscard]] int corner_string(int k) const { return _corner_strings.num() ? _corner_strings[k] : -1; }
+
+  // Returns true if the attributes at vertex v are the same with the corner strings s1 and s2.
+  [[nodiscard]] bool same_values(int v, int s1, int s2) const {
+    if (s1 == s2) return true;
+    return ranges::all_of(_keys, [&](const WedgeKey& key) {
+      const float* values1 = key.find_values(v, s1);
+      const float* values2 = key.find_values(v, s2);
+      if (!values1 || !values2) return values1 == values2;
+      return values1 == values2 || std::memcmp(values1, values2, key.stride() * sizeof(float)) == 0;
+    });
+  }
+
+  // Create a wedge for each value of the wid keys, in increasing order, if these are valid (as in GMesh::to_ply()).
+  [[nodiscard]] bool create_wedges_from_wids() {
+    Array<int>& face_vertices = _ply._face_vertices;
+    const int nc = face_vertices.num(), nv = _vertex_points.num();
+    if (!nc) return false;
+    Array<int> wids(nc);
+    parallel_for({.cycles_per_elem = 10}, range(nc), [&](const int k) {
+      const int s = corner_string(k);
+      wids[k] = s >= 0 && _corner_wids[s] ? _corner_wids[s] : _vertex_wids[face_vertices[k]];
+    });
+    if (contains(wids, 0)) return false;
+    const int min_wid = min(wids);
+    // For each wid (minus min_wid), its first corner, or -1 if it is not used.
+    Array<int> first_corner(assert_narrow_cast<int>(int64_t{max(wids)} - min_wid + 1), -1);
+    for_int(k, nc) {
+      int& k0 = first_corner[wids[k] - min_wid];
+      if (k0 < 0) k0 = k;
+      const int v = face_vertices[k];
+      if (face_vertices[k0] != v || !same_values(v, corner_string(k0), corner_string(k))) return false;
+    }
+    Array<bool> is_isolated(nv, true);
+    Array<int> wedge_of_wid(first_corner.num(), -1);
+    for_int(i, first_corner.num()) {
+      const int k = first_corner[i];
+      if (k < 0) continue;
+      wedge_of_wid[i] = _wedge_vertex.num();
+      _wedge_vertex.push(face_vertices[k]);
+      _wedge_string.push(corner_string(k));
+      is_isolated[face_vertices[k]] = false;
+    }
+    for_int(v, nv) if (is_isolated[v]) _wedge_vertex.push(v), _wedge_string.push(-1);
+    for_int(k, nc) face_vertices[k] = wedge_of_wid[wids[k] - min_wid];
+    return true;
+  }
+
+  // Create a wedge for each distinct set of attribute values at each vertex.  Wedge v is the first one of vertex v.
+  void create_wedges_from_values() {
+    constexpr int k_unassigned = -2;
+    const int nv = _vertex_points.num();
+    _wedge_vertex = Array<int>(range(nv));
+    _wedge_string.init(nv, k_unassigned);
+    Array<int> next(nv, -1);  // The wedges of a vertex form a linked list.
+    for_int(k, _ply._face_vertices.num()) {
+      const int v = _ply._face_vertices[k], s = corner_string(k);
+      int w = v;
+      if (_wedge_string[w] == k_unassigned) _wedge_string[w] = s;
+      while (!same_values(v, _wedge_string[w], s)) {
+        if (next[w] < 0) {
+          next[w] = _wedge_vertex.num();
+          _wedge_vertex.push(v);
+          _wedge_string.push(s);
+          next.push(-1);
+        }
+        w = next[w];
+      }
+      _ply._face_vertices[k] = w;
+    }
+    for_int(v, nv) if (_wedge_string[v] == k_unassigned) _wedge_string[v] = -1;  // An isolated vertex.
+  }
+
+  void set_wedge_attributes() {
+    const bool vertices_are_wedges = _wedge_vertex.empty();
+    _corner_strings.clear();
+    const int nw = _wedge_vertex.num();
+    if (vertices_are_wedges) {
+      _ply._points = std::move(_vertex_points);
+    } else {
+      _ply._points = transformed(_wedge_vertex, [&](int v) { return _vertex_points[v]; });
+      _vertex_points.clear();
+    }
+    for (WedgeKey& key : _keys) {
+      Array<float> values;
+      if (vertices_are_wedges) {
+        values = std::move(key.vertex_values);
+        if (values.empty()) continue;  // Only some ignored corner strings have the attribute.
+      } else {
+        const int stride = key.stride();
+        values.init(nw * stride);
+        parallel_for({.cycles_per_elem = 20}, range(nw), [&](const int w) {
+          const float* wedge_values = key.find_values(_wedge_vertex[w], _wedge_string[w]);
+          for_int(c, stride) values[w * stride + c] = wedge_values ? wedge_values[c] : key.dim ? NAN : 0.f;
+        });
+        key.vertex_values.clear(), key.corner_values.clear();
+      }
+      _ply._wedge_keys.push(PlyMesh::Key{std::move(key.name), key.dim, std::move(values)});
+    }
+    if (!vertices_are_wedges) _ply._wedge_vertex = std::move(_wedge_vertex);
+  }
+};
+
+}  // namespace
+
+PlyMesh read_m_as_ply(std::istream& is, bool* has_wids) {
+  MeshText text = read_mesh_text(is);
+  const int nv = text.vertex_ids.num(), nf = text.face_ids.num();
+  if (!nv) assertnever("m: the file has no vertices");
+  order_vertices_by_id(text);
+  order_faces_by_id(text);
+  const IdMap vertex_map(text.vertex_ids), face_map(text.face_ids);
+  PlyMesh ply;
+  ply._face_start = std::move(text.face_start);
+  ply._face_vertices = std::move(text.face_vertex_ids);
+  parallel_for({.cycles_per_elem = 30}, range(nf), [&](const int f) {
+    for_intL(k, ply._face_start[f], ply._face_start[f + 1]) {
+      const int id = ply._face_vertices[k], v = vertex_map.find(id);
+      if (v < 0) assertnever(sform("m: Face %d refers to undefined vertex %d", text.face_ids[f], id));
+      ply._face_vertices[k] = v;
+    }
+  });
+  if (!(text.materials.num() == 1 && text.materials[0] == "")) ply._materials = std::move(text.materials);
+  if (ply._materials.num() > 1) ply._face_matids = std::move(text.face_matids);
+  text.face_matids.clear(), text.matid_of_string.clear();
+  // The string of each corner of the faces; if there are several, the last one replaces the others.
+  Array<int> corner_strings;
+  if (text.corners.num()) {
+    corner_strings.init(ply._face_vertices.num(), -1);
+    for_int(i, text.corners.num()) {
+      const auto [vertex_id, face_id] = text.corners[i];
+      const int v = vertex_map.find(vertex_id), f = face_map.find(face_id);
+      if (v < 0) {
+        Warning("Corner vertex does not exist");
+      } else if (f < 0) {
+        Warning("Corner face does not exist");
+      } else {
+        const auto corners = range(ply._face_start[f], ply._face_start[f + 1]);
+        const auto it = ranges::find_if(corners, [&](int k) { return ply._face_vertices[k] == v; });
+        if (it == corners.end())
+          assertnever(sform("m: Corner %d %d: the face does not contain the vertex", vertex_id, face_id));
+        corner_strings[*it] = i;
+      }
+    }
+    text.corners.clear();
+  }
+  const bool wids_are_valid = WedgeCreator(text, ply, std::move(corner_strings)).create();
+  if (has_wids) *has_wids = wids_are_valid;
+  if (text.edges.num()) {
+    Array<int> some_wedge(nv);
+    for_int(w, ply._points.num()) some_wedge[ply.mesh_vertex(w)] = w;
+    Array<bool> is_undefined(text.edges.num(), false);
+    for_int(i, text.edges.num()) {
+      const Vec2<int> vertices = transformed(text.edges[i], [&](int id) { return vertex_map.find(id); });
+      is_undefined[i] = vertices[0] < 0 || vertices[1] < 0;
+      if (is_undefined[i]) Warning("Edge vertex does not exist");
+      ply._edge_vertices.push(is_undefined[i] ? V(0, 0) : V(some_wedge[vertices[0]], some_wedge[vertices[1]]));
+    }
+    Array<string> dropped_names;
+    for (KeyColumns::Column& column : text.edge_keys.release()) {
+      if (column.dim == KeyColumns::k_invalid) {
+        dropped_names.push(column.name);
+      } else {
+        ply._edge_keys.push(PlyMesh::Key{std::move(column.name), column.dim, std::move(column.values)});
+      }
+    }
+    report_dropped_keys(dropped_names);
+    ply.remove_edges(is_undefined);
+  }
+  if (!IdMap::are_consecutive(text.vertex_ids)) ply._vertex_ids = std::move(text.vertex_ids);
+  if (!IdMap::are_consecutive(text.face_ids)) ply._face_ids = std::move(text.face_ids);
+  return ply;
+}
+
 PlyMesh read_mesh_as_ply(const string& filename) {
   RFile fi(filename);
   if (fi().peek() == 'p') return read_ply(fi());
-  if (filename.ends_with(".obj") || filename.ends_with(".obj.gz")) {
-    PlyMesh ply = read_obj(fi());
+  bool is_obj = filename.ends_with(".obj") || filename.ends_with(".obj.gz");
+  if (!is_obj) {  // Recognize an OBJ file with another name: unlike in a .m file, its lines start in lowercase.
+    for (string line; fi().peek() == '#' || fi().peek() == '\n';) assertx(my_getline(fi(), line, false));
+    is_obj = std::islower(fi().peek()) != 0;
+  }
+  if (is_obj) {
+    PlyMesh ply = read_obj_as_ply(fi());
     canonicalize(ply, false);
     return ply;
   }
-  GMesh mesh;
-  mesh.read(fi());
-  return mesh.to_ply();
+  bool has_wids = false;
+  PlyMesh ply = read_m_as_ply(fi(), &has_wids);
+  remove_illegal_elements(ply);
+  canonicalize(ply, has_wids);
+  return ply;
 }
 
 namespace {

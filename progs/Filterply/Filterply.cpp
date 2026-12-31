@@ -1,5 +1,6 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
 #include <algorithm>  // std::stable_sort()
+#include <cctype>     // std::isupper()
 
 #include "libHh/Args.h"
 #include "libHh/Bbox.h"
@@ -17,9 +18,9 @@
 #include "libHh/Timer.h"
 using namespace hh;
 
-// Filterply applies some operations of Filtermesh directly to a PLY (or OBJ) file, without building a GMesh.  Its
-// output is that of "Filtermesh ... -toply" (apart from the header comments), except for the differences documented in
-// libHh/PLY.md.
+// Filterply applies some operations of Filtermesh directly to a PLY, OBJ, or .m file, without building a GMesh.
+// Its output is that of "Filtermesh ... -toply" (apart from the header comments), except for the differences
+// documented in libHh/PLY.md.
 
 namespace {
 
@@ -29,9 +30,9 @@ PlyMesh g_ply;
 bool nooutput = false;
 bool tomesh = false;
 bool bndmerge = false;
-// True if the PLY vertices are wedges identified by the element "wedge_vertex" whose numbering is kept, as
-// GMesh::to_ply() keeps it through the "wid" keys of GMesh::from_ply(); else the wedges of each mesh vertex are
-// regrouped by their attributes when writing.
+// True if the PLY vertices are wedges identified by the element "wedge_vertex" (or by the "wid" keys of a .m file)
+// whose numbering is kept, as GMesh::to_ply() keeps it through the "wid" keys of GMesh::from_ply(); else the
+// wedges of each mesh vertex are regrouped by their attributes when writing.
 bool keep_wedges = false;
 int max_vertex_id = 0;  // The largest vertex id used so far (as in Mesh), above which new vertices get their ids.
 int max_face_id = 0;    // The largest face id used so far.
@@ -965,11 +966,12 @@ void do_info() {
         description = "in the material strings";
       } else {
         const int count = narrow_cast<int>(ranges::count_if(range(n), [&](int i) { return key->has_value(i); }));
-        const bool dedicated = element == EElement::wedge
-                                   ? (name == "normal" && g_ply._normals.num()) ||
-                                         (name == "rgb" && g_ply._colors.num()) || (name == "uv" && g_ply._uvs.num())
-                               : element == EElement::face ? name == "rgb" && g_ply._face_colors.num()
-                                                           : false;
+        // Even if not yet in a dedicated array, as for a .m file, it will be written as standard properties.
+        const bool dedicated =
+            count == n && (element == EElement::wedge  ? ((name == "normal" || name == "rgb") && key->dim == 3) ||
+                                                             (name == "uv" && key->dim == 2)
+                           : element == EElement::face ? name == "rgb" && key->dim == 3
+                                                       : false);
         description = sform(
             "%s, on %d of %d %s (%s)", key->dim ? sform("dim %d", key->dim).c_str() : "flag", count, n, instances_name,
             dedicated ? "standard properties" : ("element " + string(element_name) + "_" + name).c_str());
@@ -1012,7 +1014,7 @@ int main(int argc, const char** argv) {
   if (!has_option(argc, argv, {"-nooutput", "-tomesh", "-stat", "-bbox", "-header", "-?", "--help", "--version"}))
     keep_diagnostics_out_of_stdout();
   ParseArgs args(argc, argv);
-  HH_ARGSC("A PLY or OBJ mesh is read from stdin or first arg.  Subsequent options are:");
+  HH_ARGSC("A PLY, OBJ, or .m mesh is read from stdin or first arg.  Subsequent options are:");
   HH_ARGSD(toascii, ": write ASCII PLY (as PLY_BINARY=0)");
   HH_ARGSD(tobinary, ": write binary PLY (as PLY_BINARY=1)");
   HH_ARGSF(tomesh, ": write a .m mesh at the end, rather than PLY");
@@ -1056,7 +1058,7 @@ int main(int argc, const char** argv) {
     RFile fi(filename);
     if (args.num() == 1 && args.peek_string() == "-header") {
       // Do not read the mesh.
-      const Array<string> header_lines = read_ply_header(fi());  // It dies on an OBJ file.
+      const Array<string> header_lines = read_ply_header(fi());  // It dies on another format.
       for (const string& line : header_lines.head(header_lines.num() - 1)) std::cout << line << "\n";
       return 0;
     }
@@ -1067,16 +1069,21 @@ int main(int argc, const char** argv) {
       showff("%s", args.header().c_str());
       HH_TIMER("_readply");
       g_ply = read_ply_body(fi(), header_lines);
+      keep_wedges = g_ply._wedge_vertex.num() > 0;
     } else {
       for (string line; fi().peek() == '#' && my_getline(fi(), line, false);)
         if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
       showff("%s", args.header().c_str());
-      HH_TIMER("_readobj");
-      g_ply = read_obj(fi());  // It dies on another format.
+      HH_TIMER("_readmesh");
+      // The lines of a .m file start with an uppercase letter, unlike those of an OBJ file.
+      if (std::isupper(fi().peek())) {
+        g_ply = read_m_as_ply(fi(), &keep_wedges);
+      } else {
+        g_ply = read_obj_as_ply(fi());  // It dies on another format.
+      }
     }
     g_ply._comments.init(0);
     g_ply.check_wedges();
-    keep_wedges = is_ply && g_ply._wedge_vertex.num() > 0;
     if (!is_ply) order_wedges(g_ply, keep_wedges);
     if (g_ply._corner_uvs.num()) {
       g_ply.fold_corner_uvs();

@@ -1,6 +1,5 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#include <charconv>  // std::from_chars()
-#include <sstream>   // std::ostringstream
+#include <optional>
 
 #include "libHh/Args.h"
 #include "libHh/Bbox.h"
@@ -8,7 +7,6 @@
 #include "libHh/FrameIO.h"
 #include "libHh/GMesh.h"
 #include "libHh/GridOp.h"
-#include "libHh/MappedFile.h"
 #include "libHh/Matrix.h"
 #include "libHh/Parallel.h"
 #include "libHh/PlyMesh.h"
@@ -46,251 +44,15 @@ struct FaceData {
 FaceData g_faces;
 bool g_loaded = false;
 
-// The attributes of a vertex or a corner, parsed from its string; `has` is a bitmask of the keys present.
-enum : uint8_t { k_has_uv = 1, k_has_normal = 2, k_has_rgb = 4, k_has_ouv = 8 };
-struct Attribs {
-  Uv uv, ouv;
-  Vector normal;
-  Vec3<float> rgb;
-  uint8_t has{0};
-};
-
-// A parser of the fields of one line of a ".m" mesh file.
-class LineParser {
- public:
-  explicit LineParser(std::string_view line) : _line(line), _s(line.data()), _end(line.data() + line.size()) {}
-
-  [[nodiscard]] int get_int() {
-    skip_spaces();
-    int value;
-    const auto [ptr, ec] = std::from_chars(_s, _end, value);
-    if (ec != std::errc()) fail();
-    _s = ptr;
-    return value;
-  }
-
-  [[nodiscard]] float get_float() {
-    skip_spaces();
-    float value;
-    const auto [ptr, ec] = std::from_chars(_s, _end, value);
-    if (ec != std::errc()) fail();
-    _s = ptr;
-    return value;
-  }
-
-  // Returns n numbers, parsed in order.  (Unlike the arguments of a function call, whose evaluation order is
-  // unspecified, the calls in Vec::create() are sequenced.)
-  template <int n> [[nodiscard]] Vec<int, n> get_ints() {
-    return Vec<int, n>::create([&](int) { return get_int(); });
-  }
-  template <int n> [[nodiscard]] Vec<float, n> get_floats() {
-    return Vec<float, n>::create([&](int) { return get_float(); });
-  }
-
-  // Returns true if a further number follows (e.g., a fourth vertex of a face).
-  [[nodiscard]] bool number_follows() {
-    skip_spaces();
-    return _s < _end && (std::isdigit(static_cast<unsigned char>(*_s)) || *_s == '-');
-  }
-
-  // Parses an optional string "{key=(values) flag ...}", recording the attributes of interest and whether the flags
-  // "filled" or "hole" are present.
-  void get_string(Attribs& attribs, bool& omit) {
-    skip_spaces();
-    if (_s == _end || *_s != '{') return;
-    _s++;
-    while (_s < _end && *_s != '}') {
-      while (_s < _end && *_s == ' ') _s++;
-      const char* key_start = _s;
-      while (_s < _end && *_s != '=' && *_s != ' ' && *_s != '}') _s++;
-      const std::string_view key(key_start, _s - key_start);
-      if (_s < _end && *_s == '=') {
-        if (++_s == _end) fail();
-        if (*_s == '"') {  // A quoted value, which may contain spaces (as in GMesh's StringKeyIter).
-          const char* close = std::find(_s + 1, _end, '"');
-          if (close == _end) fail();
-          _s = close + 1;
-          continue;
-        }
-        if (*_s != '(') {  // A value without parentheses, e.g. "wid=4".
-          while (_s < _end && *_s != ' ' && *_s != '}') _s++;
-          continue;
-        }
-        _s++;
-        if (key == "uv") {
-          attribs.uv = Uv(get_floats<2>()), attribs.has |= k_has_uv;
-        } else if (key == "Ouv") {
-          attribs.ouv = Uv(get_floats<2>()), attribs.has |= k_has_ouv;
-        } else if (key == "normal") {
-          attribs.normal = Vector(get_floats<3>()), attribs.has |= k_has_normal;
-        } else if (key == "rgb") {
-          attribs.rgb = get_floats<3>(), attribs.has |= k_has_rgb;
-        }
-        while (_s < _end && *_s != ')') _s++;
-        if (_s == _end) fail();
-        _s++;
-      } else if (key == "filled" || key == "hole") {
-        omit = true;
-      }
-    }
-  }
-
- private:
-  std::string_view _line;
-  const char* _s;
-  const char* _end;
-
-  void skip_spaces() {
-    while (_s < _end && (*_s == ' ' || *_s == '\t')) _s++;
-  }
-  [[noreturn]] void fail() const { assertnever("Cannot parse the mesh line '" + string(_line) + "'"); }
-};
-
-// Reads the text of a ".m" mesh of triangles with per-vertex or per-corner "uv", directly into the per-face arrays
-// of g_faces (in order of face id), in parallel over chunks of lines; this is much faster than GMesh::read() followed
-// by the parsing of the corner strings.  The optional keys "normal", "rgb", and "Ouv" are read if present at the first
-// corner, in which case every corner must have them.
-void fast_read_corners_from_mesh(std::string_view text) {
-  struct VertexRecord {
-    int id;
-    Point point;
-    Attribs attribs;
-  };
-  struct FaceRecord {
-    int id;
-    Vec3<int> vertex_ids;
-    bool omit;  // The face is marked "filled" or "hole".
-  };
-  struct CornerRecord {
-    int vertex_id, face_id;
-    Attribs attribs;
-  };
-  struct Chunk {
-    Array<VertexRecord> vertices;
-    Array<FaceRecord> faces;
-    Array<CornerRecord> corners;
-  };
-  // Divide the file into chunks of whole lines, and parse the chunks in parallel.
-  const int num_chunks = get_max_threads() * 8;
-  Array<size_t> bounds(num_chunks + 1);
-  for_int(i, num_chunks + 1) {
-    size_t b = text.size() * i / num_chunks;
-    while (b > 0 && b < text.size() && text[b - 1] != '\n') b++;
-    bounds[i] = b;
-  }
-  Array<Chunk> chunks(num_chunks);
-  parallel_for({.cycles_per_elem = 100'000'000}, range(num_chunks), [&](int c) {
-    Chunk& chunk = chunks[c];
-    std::string_view rest = text.substr(bounds[c], bounds[c + 1] - bounds[c]);
-    while (rest != "") {
-      const size_t eol = min(rest.find('\n'), rest.size());
-      std::string_view line = rest.substr(0, eol);
-      rest.remove_prefix(min(eol + 1, rest.size()));
-      if (line != "" && line.back() == '\r') line.remove_suffix(1);
-      bool omit = false;
-      if (line.starts_with("Vertex ")) {
-        LineParser parser(line.substr(7));
-        VertexRecord& record = chunk.vertices[chunk.vertices.add(1)];
-        record.id = parser.get_int();
-        record.point = Point(parser.get_floats<3>());
-        parser.get_string(record.attribs, omit);
-      } else if (line.starts_with("Face ")) {
-        LineParser parser(line.substr(5));
-        FaceRecord& record = chunk.faces[chunk.faces.add(1)];
-        record.id = parser.get_int();
-        record.vertex_ids = parser.get_ints<3>();
-        if (parser.number_follows()) assertnever("Face " + SSHOW(record.id) + " is not a triangle");
-        Attribs unused_attribs;
-        parser.get_string(unused_attribs, omit);
-        record.omit = omit;
-      } else if (line.starts_with("Corner ")) {
-        LineParser parser(line.substr(7));
-        CornerRecord& record = chunk.corners[chunk.corners.add(1)];
-        record.vertex_id = parser.get_int();
-        record.face_id = parser.get_int();
-        parser.get_string(record.attribs, omit);
-      }
-    }
-  });
-  // Index the vertices and faces by id.
-  int max_vertex_id = 0, max_face_id = 0;
-  for (const Chunk& chunk : chunks) {
-    for (const VertexRecord& record : chunk.vertices) max_vertex_id = max(max_vertex_id, record.id);
-    for (const FaceRecord& record : chunk.faces) max_face_id = max(max_face_id, record.id);
-  }
-  Array<const VertexRecord*> vertex_of_id(max_vertex_id + 1, nullptr);
-  Array<const FaceRecord*> face_of_id(max_face_id + 1, nullptr);
-  int num_faces = 0;
-  for (const Chunk& chunk : chunks) {
-    for (const VertexRecord& record : chunk.vertices) vertex_of_id[record.id] = &record;
-    for (const FaceRecord& record : chunk.faces) face_of_id[record.id] = &record, num_faces++;
-  }
-  // Assign an index to each face that is not omitted, in order of face id.
-  Array<int> face_index(max_face_id + 1, -1);
-  int num_kept = 0;
-  for_int(face_id, max_face_id + 1) {
-    if (face_of_id[face_id] && !face_of_id[face_id]->omit) face_index[face_id] = num_kept++;
-  }
-  if (!num_kept) assertnever("The mesh has no faces to sample");
-  Array<Vec3<Attribs>> corner_attribs(num_kept);
-  Array<Vec3<Point>> points(num_kept);
-  Array<float> areas(num_kept);
-  parallel_for({.cycles_per_elem = 200}, range(max_face_id + 1), [&](int face_id) {
-    const int i = face_index[face_id];
-    if (i < 0) return;
-    for_int(j, 3) {
-      const int vertex_id = face_of_id[face_id]->vertex_ids[j];
-      const VertexRecord* record = vertex_id <= max_vertex_id ? vertex_of_id[vertex_id] : nullptr;
-      if (!record) assertnever("Face " + SSHOW(face_id) + " refers to an undefined vertex");
-      points[i][j] = record->point;
-      corner_attribs[i][j] = record->attribs;
-    }
-    areas[i] = sqrt(area2(points[i]));
-  });
-  // The attributes of a corner override those of its vertex.
-  parallel_for({.cycles_per_elem = 1'000'000}, range(num_chunks), [&](int c) {
-    for (const CornerRecord& record : chunks[c].corners) {
-      const int i = record.face_id <= max_face_id ? face_index[record.face_id] : -1;
-      if (i < 0) continue;
-      const int j = index(face_of_id[record.face_id]->vertex_ids, record.vertex_id);
-      Attribs& attribs = corner_attribs[i][j];
-      const Attribs& corner_override = record.attribs;
-      if (corner_override.has & k_has_uv) attribs.uv = corner_override.uv;
-      if (corner_override.has & k_has_normal) attribs.normal = corner_override.normal;
-      if (corner_override.has & k_has_rgb) attribs.rgb = corner_override.rgb;
-      if (corner_override.has & k_has_ouv) attribs.ouv = corner_override.ouv;
-      attribs.has |= corner_override.has;
-    }
-  });
-  chunks.clear();
-  // Gather the per-face arrays.
-  const uint8_t keys = corner_attribs[0][0].has | k_has_uv;
-  FaceData& fd = g_faces;
-  fd.uvs.init(num_kept), fd.points = std::move(points), fd.areas = std::move(areas);
-  if (keys & k_has_normal) fd.normals.init(num_kept);
-  if (keys & k_has_rgb) fd.rgbs.init(num_kept);
-  if (keys & k_has_ouv) fd.ouvs.init(num_kept);
-  std::atomic<int> num_incomplete{0};
-  parallel_for({.cycles_per_elem = 200}, range(num_kept), [&](int i) {
-    for_int(j, 3) {
-      const Attribs& attribs = corner_attribs[i][j];
-      if ((attribs.has & keys) != keys) num_incomplete++;
-      // (The analyzer, assuming that no vertex records were parsed, believes that attribs may be uninitialized.)
-      fd.uvs[i][j] = attribs.uv;  // NOLINT(clang-analyzer-core.CallAndMessage)
-      if (keys & k_has_normal) fd.normals[i][j] = attribs.normal;
-      if (keys & k_has_rgb) fd.rgbs[i][j] = attribs.rgb;
-      if (keys & k_has_ouv) fd.ouvs[i][j] = attribs.ouv;
-    }
-  });
-  if (num_incomplete)
-    assertnever(SSHOW(num_incomplete) + " corners lack uv or a key (normal, rgb, Ouv) present at the first corner");
-  showdf("Parameterized mesh: %d faces (%d omitted as filled or hole)\n", num_kept, num_faces - num_kept);
-}
-
-// Read a PLY mesh of triangles into the per-face arrays of g_faces (in the order of the file), with the same result as
-// fast_read_corners_from_mesh() for the equivalent ".m" mesh, except that a color "rgb" may be quantized to 8 bits.
-void read_corners_from_ply(std::istream& is) {
-  const PlyMesh ply = read_ply(is);
+// Read a mesh of triangles with texture coordinates "uv" into the per-face arrays of g_faces (in the order of a
+// PLY file, or of the face ids of a ".m" file).  The optional attributes "normal", "rgb", and "Ouv" are read if
+// present at the first corner, in which case every corner must have them.
+void load_mesh() {
+  if (g_loaded) return;
+  g_loaded = true;
+  HH_TIMER("_read_mesh");
+  RFile fi(mesh_filename);
+  PlyMesh ply = fi().peek() == 'p' ? read_ply(fi()) : read_m_as_ply(fi());
   const auto is_omitted_key = [](std::string_view key) { return key == "filled" || key == "hole"; };
   // A flag of a face is stored either in its material string or as a separate key.
   const Array<bool> material_is_omitted = transformed(ply._materials, [](const string& s) {
@@ -303,14 +65,14 @@ void read_corners_from_ply(std::istream& is) {
     for (const PlyMesh::Key& key : ply._face_keys) omit = omit || (is_omitted_key(key.name) && key.has_value(f));
     if (omit) continue;
     if (ply.face(f).num() != 3)
-      assertnever("Face " + SSHOW(f) + " (counting from 0) of the PLY file is not a triangle");
+      assertnever(sform("Face %d is not a triangle", ply._face_ids.num() ? ply._face_ids[f] : f + 1));
     kept_faces.push(f);
   }
   const int num_kept = kept_faces.num();
   if (!num_kept) assertnever("The mesh has no faces to sample");
   FaceData& fd = g_faces;
   std::atomic<int> num_incomplete{0};
-  // Gather an attribute of the wedges (PLY vertices), if present at the first corner.
+  // Move an attribute of the wedges (PLY vertices) to the faces, if present at the first corner.
   const auto gather = [&]<typename T>(std::string_view name, Array<Vec3<T>>& values) {
     constexpr int dim = T::Num;
     const std::optional<PlyMesh::Key> key = ply.get_attribute(PlyMesh::EElement::wedge, name);
@@ -323,13 +85,14 @@ void read_corners_from_ply(std::istream& is) {
         values[i][j] = T(key->values.segment<dim>(face[j] * dim));
       }
     });
+    ply.remove_attribute(PlyMesh::EElement::wedge, name);  // To reduce the memory.
   };
   if (ply._corner_uvs.num()) {
     fd.uvs.init(num_kept);
     for_int(i, num_kept) for_int(j, 3) fd.uvs[i][j] = ply._corner_uvs[ply._face_start[kept_faces[i]] + j];
   } else {
     gather("uv", fd.uvs);
-    if (fd.uvs.empty()) assertnever("The PLY mesh lacks texture coordinates (vertex properties 's' and 't')");
+    if (fd.uvs.empty()) assertnever("The mesh lacks texture coordinates (\"uv\", or 's' and 't' in a PLY file)");
   }
   gather("normal", fd.normals);
   gather("rgb", fd.rgbs);
@@ -341,29 +104,11 @@ void read_corners_from_ply(std::istream& is) {
   parallel_for({.cycles_per_elem = 100}, range(num_kept), [&](const int i) {
     const CArrayView<int> face = ply.face(kept_faces[i]);
     const Vec3<Point> triangle(ply._points[face[0]], ply._points[face[1]], ply._points[face[2]]);
-    // (The analyzer does not see that the vertices of the PLY mesh are initialized.)
+    // (The analyzer does not see that the vertices of the mesh are initialized.)
     fd.points[i] = triangle;  // NOLINT(clang-analyzer-core.CallAndMessage)
     fd.areas[i] = sqrt(area2(triangle));
   });
   showdf("Parameterized mesh: %d faces (%d omitted as filled or hole)\n", num_kept, ply.num_faces() - num_kept);
-}
-
-void load_mesh() {
-  if (g_loaded) return;
-  g_loaded = true;
-  HH_TIMER("_read_mesh");
-  RFile fi(mesh_filename);
-  if (fi().peek() == 'p') {
-    read_corners_from_ply(fi());
-  } else if (file_requires_pipe(mesh_filename)) {
-    // Read the same stream, because a pipe command that is run again may behave differently (e.g., if it reads stdin).
-    std::ostringstream oss;
-    oss << fi().rdbuf();
-    const string text = std::move(oss).str();
-    fast_read_corners_from_mesh(text);
-  } else {
-    fast_read_corners_from_mesh(MappedFile(mesh_filename).view());
-  }
 }
 
 Frame get_rotate_frame() {

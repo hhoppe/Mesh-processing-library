@@ -30,7 +30,7 @@ done
 
 # Malformed edge and corner ids must give warnings, not a failure.
 MeshToPm $d/bad_ids.m -outmesh $t.out.m -nooutput 2>&1 |
-  perl -ne 'BEGIN { binmode(STDOUT); } $w{$1} = 1 if /(Corner vertex does not exist|Did not find sharp edge)/;
+  perl -ne 'BEGIN { binmode(STDOUT); } $w{$1} = 1 if /(Corner vertex does not exist|Edge vertex does not exist)/;
     END { print "bad_ids warning: $_\n" for sort keys %w; }'
 
 # The .ply and .m versions of a mesh must give the same snapshot, apart from the numbering of the wedges.

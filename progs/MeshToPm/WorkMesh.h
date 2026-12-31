@@ -174,7 +174,8 @@ class WorkMesh : public AWMesh {
   void build_vertex_adjacency();
   // Common to the reading paths: the wedges and vertex flags, both adjacencies, and the attributes of the wedges.
   void finish_reading(RawMesh& raw, CArrayView<Vector> ply_normals);
-  void read_from_ply(PlyMesh& ply);  // Used by read() and WorkMesh(const GMesh&).
+  // Used by read() and WorkMesh(const GMesh&).  If has_wids, the wedges of the mesh ply are preserved.
+  void read_from_ply(PlyMesh ply, bool has_wids);
 };
 
 }  // namespace hh

@@ -76,12 +76,15 @@ them, the others in keys, and the face attributes may also be within the materia
 Other member functions remove faces, edges, and vertices, and modify the wedges.
 [`PlyMeshOp.h`](PlyMeshOp.h) declares the adjacency `PlyAdjacency` and `canonicalize()`, which regroups the wedges as
 `GMesh::to_ply()` does, for the programs that modify a `PlyMesh` directly (`Filterply` and `SphereParam`).
+The functions `read_obj_as_ply()` and `read_m_as_ply()` read a Wavefront OBJ file and a `*.m` mesh file into a
+`PlyMesh` without building a `GMesh`, which takes several times less memory, and `read_mesh_as_ply()` reads any of
+the three formats.
 
 ## Filterply
 
 `Filterply` applies some operations of `Filtermesh` directly to a PLY file (or a Wavefront
-[OBJ file](../progs/README.md#wavefront-obj-obj)), without building the mesh data structure of `Filtermesh` or
-converting the attributes to and from strings, which makes it much faster and leaner on large meshes, e.g.
+[OBJ file](../progs/README.md#wavefront-obj-obj) or a `*.m` mesh file), without building the mesh data structure of
+`Filtermesh`, which makes it much faster and leaner on large meshes, e.g.
 `Filterply mesh.ply -removekey normal -removekey rgb >geometry.ply`.
 Its operations include `-removekey`, `-renamekey`, `-copykey`, `-assignkey`, `-removeinfo`, `-rmfaces`, `-renumber`,
 `-bbox`, `-genus`, `-header`, `-info`, `-stat`, `-nice`, `-transf`, `-normaltransf`, `-uvtopos`, `-flip`,
@@ -90,14 +93,18 @@ Its operations include `-removekey`, `-renamekey`, `-copykey`, `-assignkey`, `-r
 On a 6.4-million-face mesh (an AMD Ryzen 9 5900X under WSL, with a clang release build), removing 8 attributes took
 0.50 s instead of 9.6 s with `Filtermesh -toply`, and a sequence of face removals and topological checks took 2.2 s
 instead of 14.4 s.
+Likewise, for a `*.m` file of 831 MB, `Filterply mesh.m >mesh.ply` took 2.5 s and 0.8 GB of memory instead of 7.3 s
+and 3.5 GB with `Filtermesh mesh.m -toply`.
 
 Its PLY output is that of `Filtermesh ... -toply`, apart from the header comments, except as follows:
-- It reads only PLY and OBJ files, and writes a PLY file unless `-tomesh` (a `*.m` mesh file) or `-nooutput` is given.
+- It writes a PLY file unless `-tomesh` (a `*.m` mesh file) or `-nooutput` is given.
+  It rejects a `*.m` file with lines that edit the mesh (e.g., `Ecol`).
   The attribute values must be numeric (or flags), except within the material strings of the faces.
 - `-rmfaces key` removes the faces having the key (e.g., `-rmfaces filled` does what
   `Filtermesh -proc remove_filled_faces` does).
 - The wedges keep their numbering unless `-removekey wid` regroups the corners of each vertex into wedges, as in
   `Filtermesh`; `-cornermerge` is rejected, since it would have no effect on a PLY file.
+  The `wid` keys of a `*.m` file are used only if they are consistent with the attributes in the file.
 - The elements `v` and `c` of `-renamekey`, `-copykey`, and `-assignkey` both refer to the wedges.
 - The faces that `Filtermesh` skips when reading (e.g., one that repeats a directed edge of an earlier face) are
   removed, with a similar warning, only by the first operation that needs the face adjacency (e.g., `-genus`).

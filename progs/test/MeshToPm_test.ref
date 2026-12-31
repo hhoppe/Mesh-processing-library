@@ -3,7 +3,7 @@ bad_bowtie: The mesh has 1 vertices that are not nice ('Filtermesh -fixvertices'
 bad_quad: Face 1 is not a triangle
 bad_orientation: The mesh has 2 half-edges that are non-manifold or inconsistently oriented (reading the mesh with 'Filtermesh -fixvertices -fixfaces' drops such faces and repairs the rest)
 bad_ids warning: Corner vertex does not exist
-bad_ids warning: Did not find sharp edge
+bad_ids warning: Edge vertex does not exist
 tetra: ply and m agree
 tetra_normals: ply and m agree
 tetra_corner_uvs: ply and m agree

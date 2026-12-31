@@ -288,7 +288,7 @@ reports the genus of the new mesh, and shows it in an interactive viewer.
 | [`AtlasParam`] | Parameterize the charts of a progressive mesh into a texture atlas while minimizing stretch. |
 | [`AtlasSample`] | Sample a surface signal (e.g., normals or colors) into the texture image of a parameterized mesh. |
 | [`Filtermesh`] | Process a mesh (`*.m`, `*.ply`, or `*.obj`). |
-| [`Filterply`] | Apply some operations of `Filtermesh` much faster to a `*.ply` file. |
+| [`Filterply`] | Apply some operations of `Filtermesh` much faster to a `*.ply`, `*.obj`, or `*.m` file. |
 | [`Filterimage`] | Process an image, or assemble images into a grid. |
 | [`Filtervideo`] | Process a video, or assemble videos into a grid. |
 | [`Filtera3d`] | Process a geometry stream of polygons, polylines, and points (`*.a3d`). |

@@ -3294,9 +3294,7 @@ void do_colormatid() {
       num_missing++;
       continue;
     }
-    const uint32_t hash = uint32_t(to_int(s) + 1) * 2654435761u;  // Knuth's multiplicative hash.
-    const Vec3<float> rgb(float((hash >> 0) & 255u), float((hash >> 8) & 255u), float((hash >> 16) & 255u));
-    mesh.update_string(f, "rgb", csform_vec(str, rgb * (.7f / 255.f) + .3f));
+    mesh.update_string(f, "rgb", csform_vec(str, matid_color(to_int(s))));
   }
   if (num_missing) showdf("Found %d faces without any matid\n", num_missing);
 }

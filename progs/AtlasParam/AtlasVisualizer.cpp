@@ -3,6 +3,7 @@
 
 #include <csignal>  // std::signal()
 
+#include "libHh/MeshOp.h"  // matid_color()
 #include "libHh/StringOp.h"
 
 namespace hh {
@@ -80,9 +81,7 @@ void AtlasVisualizer::set_faces(CArrayView<int> faces, CArrayView<Vec3<int>> fac
     _face_exists[f] = true;
     _face_cvs[f] = cvs;
     // Color the face by its chart, as in "Filtermesh -colormatid".
-    const uint32_t hash = uint32_t(_vertex_chart[cvs[0]] + 1) * 2654435761u;  // Knuth's multiplicative hash.
-    const Vec3<float> bytes(float(hash & 255u), float((hash >> 8) & 255u), float((hash >> 16) & 255u));
-    const Vec3<float> rgb = bytes * (.7f / 255.f) + .3f;
+    const Vec3<float> rgb = matid_color(_vertex_chart[cvs[0]]);
     *os << sform("Face %d  %d %d %d {rgb=(%.3f %.3f %.3f)}\n",  //
                  f + 1, cvs[0] + 1, cvs[1] + 1, cvs[2] + 1, rgb[0], rgb[1], rgb[2]);
   }

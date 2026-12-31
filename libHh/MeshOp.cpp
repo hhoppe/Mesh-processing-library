@@ -200,6 +200,15 @@ string mesh_genus_string(const Mesh& mesh) {
                nc, nb, nv, nf, ne, genus, (nse + ncv) ? sform("  sharpe=%d cuspv=%d", nse, ncv).c_str() : "");
 }
 
+Vec3<float> matid_color(int matid) {
+  constexpr uint32_t multiplier = 2654435761u;  // Knuth's multiplicative hash.
+  constexpr int min_chroma = 120;               // In [0, 255].
+  for (uint32_t hash = uint32_t(matid + 1) * multiplier;; hash = hash * multiplier + 1) {
+    const Vec3<int> bytes(int(hash & 255u), int((hash >> 8) & 255u), int((hash >> 16) & 255u));
+    if (max(bytes) - min(bytes) >= min_chroma) return convert<float>(bytes) * (.7f / 255.f) + .3f;
+  }
+}
+
 bool triangulate_face(GMesh& mesh, Face f) {
   Array<Vertex> va;
   mesh.get_vertices(f, va);

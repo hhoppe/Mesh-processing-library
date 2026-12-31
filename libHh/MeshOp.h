@@ -37,6 +37,10 @@ namespace hh {
 // Returns a string giving the basic topological characteristics of the mesh.
 [[nodiscard]] string mesh_genus_string(const Mesh& mesh);
 
+// Returns a color (with components in [.3, 1.]) that identifies a material or chart; it is never close to gray, which
+// would suggest an uncolored surface.
+[[nodiscard]] Vec3<float> matid_color(int matid);
+
 // For faces with > 3 sides, find a good triangulation of the vertices.
 // Returns success (the triangulation may fail if some edges already exist).
 [[nodiscard]] bool triangulate_face(GMesh& mesh, Face f);

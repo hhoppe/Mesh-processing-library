@@ -130,7 +130,6 @@ The functions are in [`Resample.h`](Resample.h), and their options in [`Resample
   compressed files.
 - `LineWriter`: fast output of a line of text in a data file, writing each `float` with the fewest digits that read
   back as the same value.
-- `MappedFile`: read-only view of the entire contents of a file, memory-mapped where possible.
 - `Random`: deterministic random-number generator, so that results are reproducible across platforms.
 - `HH_STAT(S)`, `HH_SSTAT(S, v)`: macros that accumulate a `Stat`, reported at program exit.
 - `PostscriptPlot`, `SvgPlot`: write a 2D line drawing as a PostScript or SVG file.

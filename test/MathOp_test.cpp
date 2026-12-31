@@ -196,8 +196,8 @@ int main() {
     }
   }
   if (1) {
-    // IEEE 754 explicitly says the sign of a NaN carries no meaning and no operation interprets it. isnan ignores it.
-    // In x86 and _MSVC_STL_VERSION, the invalid-operation default is the "real indefinite" QNaN 0xffc00000,
+    // IEEE 754 explicitly says the sign of a NaN carries no meaning and no operation interprets it. isnan ignores
+    // it.  In x86 and _MSVC_STL_VERSION, the invalid-operation default is the "real indefinite" QNaN 0xffc00000,
     // which is why printf shows -nan(ind).
     // In contrast, in ARM and glibc, the default NaN is 0x7fc00000 with the sign clear (positive).
     const bool clear_nan_bit31 = true;  // True for cross-platform consistency; false to inspect native sign bit.

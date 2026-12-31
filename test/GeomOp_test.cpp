@@ -27,8 +27,8 @@ int main() {
     SHOW(lonlat_from_sph(Point(1.f, 0.f, 0.f)));
   }
   {
-    // Round trip lonlat -> sph -> lonlat, including latitudes near the poles, where sph_from_lonlat() once snapped a
-    // coordinate to +-1 without the others, and lonlat_from_sph() once lost precision in std::asin().
+    // Round trip lonlat -> sph -> lonlat, including latitudes near the poles, where sph_from_lonlat() once snapped
+    // a coordinate to +-1 without the others, and lonlat_from_sph() once lost precision in std::asin().
     double max_mag_error = 0.;
     float max_lat_error = 0.f, max_lon_error = 0.f;
     const int n = 400;

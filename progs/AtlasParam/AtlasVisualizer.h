@@ -9,11 +9,12 @@
 
 namespace hh {
 
-// Show the progress of a texture atlas parameterization in a G3dOGL viewer, by streaming to it a mesh whose vertices
-// are the chart vertices at their domain (uv) positions.  The charts, each in its own domain coordinate frame, are
-// laid out side by side in rows (at the first frame and on request), and their faces are colored by chart (as in
-// "Filtermesh -colormatid").  The viewer is updated incrementally: only the vertices whose positions change and the
-// faces whose vertices change are sent, and each call to end_frame() lets the viewer render the current state.
+// Show the progress of a texture atlas parameterization in a G3dOGL viewer, by streaming to it a mesh whose
+// vertices are the chart vertices at their domain (uv) positions.  The charts, each in its own domain coordinate
+// frame, are laid out side by side in rows (at the first frame and on request), and their faces are colored by
+// chart (as in "Filtermesh -colormatid").  The viewer is updated incrementally: only the vertices whose positions
+// change and the faces whose vertices change are sent, and each call to end_frame() lets the viewer render the
+// current state.
 class AtlasVisualizer : noncopyable {
  public:
   // Opens a pipe to a new G3dOGL process, or else writes the stream to the file `filename` (e.g., for testing).
@@ -26,8 +27,8 @@ class AtlasVisualizer : noncopyable {
   // Creates chart vertex cv (a nonnegative index) in chart `chart`, or moves it.
   void set_vertex(int cv, int chart, const Uv& uv);
 
-  // Creates each face faces[i] (a nonnegative index) with chart vertices faces_cvs[i] (which must exist), or updates
-  // its vertices.
+  // Creates each face faces[i] (a nonnegative index) with chart vertices faces_cvs[i] (which must exist), or
+  // updates its vertices.
   void set_faces(CArrayView<int> faces, CArrayView<Vec3<int>> faces_cvs);
 
   // Lays out the charts again at the next frame (e.g., after their scales change).

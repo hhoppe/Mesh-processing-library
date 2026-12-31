@@ -184,9 +184,9 @@ void test_wmesh() {
 }
 
 void test_gmesh_to_ply() {
-  // A square of two triangles whose vertex 1 has two wedges (a normal discontinuity), with a flag key, partial keys,
-  // and face strings with matid keys.  (The dropping of other keys is reported by a Warning(), whose line number would
-  // make this output fragile.)
+  // A square of two triangles whose vertex 1 has two wedges (a normal discontinuity), with a flag key, partial
+  // keys, and face strings with matid keys.  (The dropping of other keys is reported by a Warning(), whose line
+  // number would make this output fragile.)
   const string str =
       "Vertex 1  0 0 0 {global}\n"
       "Vertex 2  1 0 0 {normal=(0 0 1) sph=(1 0 0)}\n"

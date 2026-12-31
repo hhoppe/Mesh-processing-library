@@ -41,7 +41,7 @@ template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyabl
   explicit GeneralTriangleBvh(CArrayView<Triangle> triangles) {
     HH_STIMER("__trianglebvh_build");
     // The references to the triangles.  A long thin triangle whose box is much larger than the triangle (e.g., a
-    // sliver oblique to the axes) is entered as several pieces, each with the box of its part within a slab, so that
+    // sliver oblique to the axes) is entered as several pieces, each with the box of its part within a slab, so
     // its boxes do not overlap those of many other triangles ("early split clipping", Ernst and Greiner, 2007).
     Array<int> first_ref(triangles.num() + 1);
     parallel_for({.cycles_per_elem = 60}, range(triangles.num()), [&](const int i) {  //
@@ -105,8 +105,8 @@ template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyabl
       const Node& child1 = _nodes[2 * node + 1];
       _nodes[node] = {min(child0.low, child1.low), max(child0.high, child1.high)};
     }
-    // Enlarge the boxes slightly, so that rounding errors in the box tests of first_along_segment() cannot exclude a
-    //  box that the segment touches.
+    // Enlarge the boxes slightly, so that rounding errors in the box tests of first_along_segment() cannot exclude
+    //  a box that the segment touches.
     const float pad = 1e-6f * max(max_abs_element(_nodes[1].low), max_abs_element(_nodes[1].high));
     const Vector4 pad4(pad, pad, pad, 0.f);
     for (Node& node : _nodes.slice(1, _nodes.num())) node = {node.low - pad4, node.high + pad4};
@@ -118,9 +118,9 @@ template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyabl
     Point clp;  // The closest point on the triangle.
     float d2;   // The squared distance from the query point to clp.
   };
-  // Find the triangle closest to point p, among those whose squared distance is less than max_d2.  Among equidistant
-  // triangles, the result is deterministic but arbitrary.  (Seeding the search with the triangle of a nearby query
-  // was measured to be slower: the closest-first descent already finds the closest triangle quickly.)
+  // Find the triangle closest to point p, among those whose squared distance is less than max_d2.  Among
+  // equidistant triangles, the result is deterministic but arbitrary.  (Seeding the search with the triangle of a
+  // nearby query was measured to be slower: the closest-first descent already finds the closest triangle quickly.)
   [[nodiscard]] Result search(const Point& p, float max_d2 = BIGFLOAT) const {
     Result result{k_no_face, Bary{}, Point{}, max_d2};
     const Vector4 p4 = to_vector4(p);
@@ -160,8 +160,8 @@ template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyabl
     TFace face;  // It is k_no_face if the segment intersects no triangle.
     Point pint;  // The intersection point closest to p1.
   };
-  // Find the first intersection of the segment (p1, p2) with the triangles, i.e., the one closest to p1.  The test is
-  // watertight: a segment that crosses an edge or vertex shared by triangles intersects at least one of them.
+  // Find the first intersection of the segment (p1, p2) with the triangles, i.e., the one closest to p1.  The test
+  // is watertight: a segment that crosses an edge or vertex shared by triangles intersects at least one of them.
   [[nodiscard]] SegmentResult first_along_segment(const Point& p1, const Point& p2) const {
     SegmentResult result{k_no_face, Point{}};
     const Vector vray = p2 - p1;
@@ -227,9 +227,10 @@ template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyabl
   Array<Triangle> _triangles;
   Array<Node> _nodes;
 
-  // Number of pieces into which to split the triangle, based on the ratio of the surface area of its box to its area,
-  // which ranges from about 4 to about 10 for a well-shaped triangle, depending on its orientation.  A lower threshold
-  // would also split the mildly elongated triangles of meshes from scans, which did not speed up their searches.
+  // Number of pieces into which to split the triangle, based on the ratio of the surface area of its box to its
+  // area, which ranges from about 4 to about 10 for a well-shaped triangle, depending on its orientation.  A lower
+  // threshold would also split the mildly elongated triangles of meshes from scans, which did not speed up their
+  // searches.
   [[nodiscard]] static int num_pieces(const Vec3<Point>& points) {
     const Bbox bbox{points};
     const Vector diagonal = bbox[1] - bbox[0];
@@ -275,11 +276,11 @@ template <typename TFace, TFace k_no_face> class GeneralTriangleBvh : noncopyabl
   }
 
   // Intersection of the segment (p1, p2) with the triangle, if any.  The inside test is watertight, as in Woop,
-  // Benthin, and Wald, "Watertight ray/triangle intersection", JCGT 2013: each vertex is projected along the segment
-  // onto a plane perpendicular to it (identically for all the triangles sharing the vertex), and the edge functions
-  // of the projected vertices are evaluated exactly in double precision, so that the triangles sharing an edge or a
-  // vertex agree exactly on which side of it the segment passes.  The intersection point is that of the segment with
-  // the plane of the triangle.
+  // Benthin, and Wald, "Watertight ray/triangle intersection", JCGT 2013: each vertex is projected along the
+  // segment onto a plane perpendicular to it (identically for all the triangles sharing the vertex), and the edge
+  // functions of the projected vertices are evaluated exactly in double precision, so that the triangles sharing
+  // an edge or a vertex agree exactly on which side of it the segment passes.  The intersection point is that of
+  // the segment with the plane of the triangle.
   [[nodiscard]] static std::optional<Point> intersect_segment_watertight(const Point& p1, const Point& p2,
                                                                          const Vec3<Point>& triangle) {
     const Vector vray = p2 - p1;

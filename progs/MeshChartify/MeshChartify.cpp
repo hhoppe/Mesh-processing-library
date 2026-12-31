@@ -2,22 +2,22 @@
 // Partition a triangle mesh into charts suitable for texture atlas parameterization.
 //
 // The default method (-method greedy) follows [Sander et al. 2001, "Texture mapping progressive meshes", Section
-// 4.1]: greedy pairwise merging of charts based on planarity and compactness, subject to topological constraints.  In
-// addition to the planarity (squared distance to the best-fitting plane) used by Sander et al., the merge cost
+// 4.1]: greedy pairwise merging of charts based on planarity and compactness, subject to topological constraints.
+// In addition to the planarity (squared distance to the best-fitting plane) used by Sander et al., the merge cost
 // penalizes the deviation of the surface normals from their dominant direction, because the planarity error alone
-// barely penalizes thin tubes and sheets (e.g., the ears of a bunny), which wrap around although they are close to a
-// plane.  The normal deviation is signed, so that a chart folding over the tip of a thin sheet (whose two sides have
-// opposite normals) is strongly penalized.
+// barely penalizes thin tubes and sheets (e.g., the ears of a bunny), which wrap around although they are close to
+// a plane.  The normal deviation is signed, so that a chart folding over the tip of a thin sheet (whose two sides
+// have opposite normals) is strongly penalized.
 //
-// Alternatively (-method lloyd), the charts are first obtained by a Lloyd clustering that fits a cone to each chart,
-// as in [Julius et al. 2005, "D-Charts: quasi-developable mesh segmentation"], with a floor on the fitting error so
-// that compactness still matters where the surface is developable, and with a budget on the integrated Gaussian
-// curvature of each chart, so that charts do not span caps.  (The budget applies to the signed integrated curvature,
-// since the absolute curvature of a scanned surface is dominated by its small bumps.)  A minimum normal coherence
-// (|integral of n dA| / area) keeps a chart from folding over the tip of a thin sheet.  The clusters are then turned
-// into charts by greedy merging within each cluster, so that the charts satisfy the same topological constraints; the
-// small charts are merged into their neighbors, and the remaining charts are optionally merged further down to
-// num_charts.
+// Alternatively (-method lloyd), the charts are first obtained by a Lloyd clustering that fits a cone to each
+// chart, as in [Julius et al. 2005, "D-Charts: quasi-developable mesh segmentation"], with a floor on the fitting
+// error so that compactness still matters where the surface is developable, and with a budget on the integrated
+// Gaussian curvature of each chart, so that charts do not span caps.  (The budget applies to the signed integrated
+// curvature, since the absolute curvature of a scanned surface is dominated by its small bumps.)  A minimum normal
+// coherence (|integral of n dA| / area) keeps a chart from folding over the tip of a thin sheet.  The clusters are
+// then turned into charts by greedy merging within each cluster, so that the charts satisfy the same topological
+// constraints; the small charts are merged into their neighbors, and the remaining charts are optionally merged
+// further down to num_charts.
 //
 // With either method, the boundary between two charts is then straightened by the shortest path between its end
 // corners, unless that increases the cost of the two charts, and then by peephole moves that remove notches and
@@ -71,7 +71,8 @@ double mesh_diagonal;
 // *** Charts.
 
 // A chart is a set of faces.  Its area moments define the plane that best fits the chart (in the least-squares
-// sense, integrated over its surface), and its boundary edges determine its perimeter, its neighbors, and its corners.
+// sense, integrated over its surface), and its boundary edges determine its perimeter, its neighbors, and its
+// corners.
 struct Chart {
   Array<Face> faces;
   double area{0.};
@@ -119,8 +120,8 @@ Array<int> chart_color_keys;  // For -visualize: the color of each chart (kept b
   return q + 2. * p * std::cos(phi + D_TAU / 3.);
 }
 
-// The integrated squared distance of the chart surface to its best-fitting plane: area * smallest eigenvalue of the
-// covariance of the surface points.
+// The integrated squared distance of the chart surface to its best-fitting plane: area * smallest eigenvalue of
+// the covariance of the surface points.
 [[nodiscard]] double planarity_error(double area, const Vec3<double>& moment1, const SGrid<double, 3, 3>& moment2) {
   if (!(area > 0.)) return 0.;
   const Vec3<double> mean = moment1 / area;
@@ -272,8 +273,8 @@ void initialize_charts() {
 
 // *** Topological constraints.
 
-// The charts adjacent to vertex v (with charts c1 and c2 identified as c1, to evaluate a hypothetical merge), and -1
-// if v lies on the mesh boundary.
+// The charts adjacent to vertex v (with charts c1 and c2 identified as c1, to evaluate a hypothetical merge), and
+// -1 if v lies on the mesh boundary.
 [[nodiscard]] InlinedArray<int, 8> charts_around(Vertex v, int c1, int c2) {
   InlinedArray<int, 8> result;
   for (Face f : mesh.faces(v)) {
@@ -292,8 +293,8 @@ void initialize_charts() {
   return vertices;
 }
 
-// The number of corners of chart c, i.e., the vertices of its boundary that are adjacent to 3 or more charts (counting
-// the outside of the mesh as a chart), with charts c1 and c2 identified as c1.
+// The number of corners of chart c, i.e., the vertices of its boundary that are adjacent to 3 or more charts
+// (counting the outside of the mesh as a chart), with charts c1 and c2 identified as c1.
 [[nodiscard]] int num_corners(const Set<Vertex>& chart_boundary_vertices, int c1, int c2) {
   int count = 0;
   for (Vertex v : chart_boundary_vertices) count += charts_around(v, c1, c2).num() >= 3;
@@ -301,10 +302,10 @@ void initialize_charts() {
 }
 
 // Returns true if a chart that is a disk has enough corners (with charts c1 and c2 identified as c1).  It needs at
-// least 3, so that its boundary remains a polygon in the base mesh.  However, if some vertex of the chart lies on the
-// mesh boundary and touches no other chart, it is free (i.e., not constrained to a straight seam), so the chart may
-// have just 2 corners (at the ends of a seam with a single neighbor) or none (if it is an entire component of the
-// mesh).
+// least 3, so that its boundary remains a polygon in the base mesh.  However, if some vertex of the chart lies on
+// the mesh boundary and touches no other chart, it is free (i.e., not constrained to a straight seam), so the
+// chart may have just 2 corners (at the ends of a seam with a single neighbor) or none (if it is an entire
+// component of the mesh).
 [[nodiscard]] bool has_enough_corners(const Set<Vertex>& chart_boundary_vertices, int c1, int c2) {
   const int count = num_corners(chart_boundary_vertices, c1, c2);
   const auto is_free = [&](Vertex v) { return mesh.is_boundary(v) && charts_around(v, c1, c2).num() == 2; };
@@ -323,11 +324,11 @@ void initialize_charts() {
   });
 }
 
-// Returns true if merging charts c1 and c2 preserves the constraints: (1) the two charts meet along a single path of
-// edges, so that the merged chart remains a disk; (2) the merged chart and each of its neighbors have enough corners;
-// and (3) the boundary between the merged chart and each neighbor (or the mesh boundary) is connected.  (The merge may
-// create a bridge, which straighten_boundaries() then removes.)  With the Lloyd clustering, the merged chart must also
-// respect the curvature budget.
+// Returns true if merging charts c1 and c2 preserves the constraints: (1) the two charts meet along a single path
+// of edges, so that the merged chart remains a disk; (2) the merged chart and each of its neighbors have enough
+// corners; and (3) the boundary between the merged chart and each neighbor (or the mesh boundary) is connected.
+// (The merge may create a bridge, which straighten_boundaries() then removes.)  With the Lloyd clustering, the
+// merged chart must also respect the curvature budget.
 [[nodiscard]] bool merge_is_valid(int c1, int c2) {
   if (method == "lloyd") {
     if (abs(charts[c1].curvature + charts[c2].curvature) > curvature_budget * D_TAU) return false;
@@ -568,11 +569,11 @@ template <typename ChartOfFace>
 
 // Replace the boundary between two adjacent charts by the shortest path (over the mesh edges) between its two end
 // corners within the union of the two charts, and reassign the faces of the union to the two sides of the path.
-// Since the union is a disk and the path connects two of its boundary vertices through its interior, both resulting
-// charts remain disks, and their corners and their boundaries with other charts are unchanged.  The new boundary is
-// rejected if it increases the cost of the two charts: the shortest path may cut far from the original boundary,
-// e.g., across one side of a bunny ear instead of along its rim, so that a chart wraps around the tip of the ear.
-// Returns true if the boundary changed.
+// Since the union is a disk and the path connects two of its boundary vertices through its interior, both
+// resulting charts remain disks, and their corners and their boundaries with other charts are unchanged.  The new
+// boundary is rejected if it increases the cost of the two charts: the shortest path may cut far from the original
+// boundary, e.g., across one side of a bunny ear instead of along its rim, so that a chart wraps around the tip of
+// the ear.  Returns true if the boundary changed.
 bool straighten_by_shortest_path(int c1, int c2, CArrayView<Face> union_faces) {
   // Find the two ends of the shared path.
   Map<Vertex, int> path_degree;
@@ -666,12 +667,12 @@ bool straighten_by_shortest_path(int c1, int c2, CArrayView<Face> union_faces) {
   return changed;
 }
 
-// Peephole straightening of the boundary between charts c1 and c2: move each face that has two consecutive edges on
-// the boundary into the other chart, replacing the two edges by the third one.  This applies only if the vertex
+// Peephole straightening of the boundary between charts c1 and c2: move each face that has two consecutive edges
+// on the boundary into the other chart, replacing the two edges by the third one.  This applies only if the vertex
 // shared by the two edges touches no other face of its chart and does not lie on the mesh boundary, so that both
 // charts remain disks and keep their corners.  Such faces are not allowed by "MeshToPm -strict_sharp 2", and they
-// also make up the thin slivers along the boundary that would be bridged by an edge (see verify_charts()).  Returns
-// the number of faces moved.
+// also make up the thin slivers along the boundary that would be bridged by an edge (see verify_charts()).
+// Returns the number of faces moved.
 int remove_boundary_notches(int c1, int c2, CArrayView<Face> union_faces) {
   int num_moved = 0;
   for (bool any = true; any;) {
@@ -702,12 +703,12 @@ int remove_boundary_notches(int c1, int c2, CArrayView<Face> union_faces) {
   return num_moved;
 }
 
-// Remove the slivers along the boundary between charts c1 and c2: a bridge of one chart (an interior edge whose two
-// vertices touch the other chart) cuts it into two disks; if one of them touches only the other chart (and has at most
-// half the faces of the two charts), move it into the other chart.  Since the sliver meets the other chart along a
-// single path, both charts remain disks and keep their corners.  If `remove_all`, the sliver may have any size, and
-// may touch a third chart at the two vertices of the bridge (which then remain corners).  Returns the number of faces
-// moved.
+// Remove the slivers along the boundary between charts c1 and c2: a bridge of one chart (an interior edge whose
+// two vertices touch the other chart) cuts it into two disks; if one of them touches only the other chart (and has
+// at most half the faces of the two charts), move it into the other chart.  Since the sliver meets the other chart
+// along a single path, both charts remain disks and keep their corners.  If `remove_all`, the sliver may have any
+// size, and may touch a third chart at the two vertices of the bridge (which then remain corners).  Returns the
+// number of faces moved.
 int remove_boundary_slivers(int c1, int c2, CArrayView<Face> union_faces, bool remove_all) {
   const int max_sliver_faces = remove_all ? union_faces.num() : union_faces.num() / 2;
   int num_moved = 0;
@@ -752,8 +753,8 @@ int remove_boundary_slivers(int c1, int c2, CArrayView<Face> union_faces, bool r
 }
 
 // Straighten the boundary between two adjacent charts, by a shortest path and then by peephole moves.  If
-// `remove_all_slivers`, omit the shortest path, and remove all the bridges (see remove_boundary_slivers()).  Returns
-// true if the boundary changed.
+// `remove_all_slivers`, omit the shortest path, and remove all the bridges (see remove_boundary_slivers()).
+// Returns true if the boundary changed.
 bool straighten_boundary(int c1, int c2, bool remove_all_slivers = false) {
   Array<Face> union_faces(charts[c1].faces);
   for (Face f : charts[c2].faces) union_faces.push(f);
@@ -800,8 +801,8 @@ void straighten_boundaries() {
     if (!num_changed_iter) break;
   }
   showdf("Straightened %d chart boundaries\n", num_changed);
-  // Since two charts meet along a single path, any remaining bridge cuts off a part that (except perhaps at the ends
-  // of the path) touches only the other chart.
+  // Since two charts meet along a single path, any remaining bridge cuts off a part that (except perhaps at the
+  // ends of the path) touches only the other chart.
   int num_repaired = 0;
   while (ranges::any_of(mesh.edges(), is_bridge)) {
     int num_repaired_iter = 0;
@@ -844,9 +845,10 @@ struct ConeProxy {
   return best / mag(best);
 }
 
-// Fit a cone to the normals of the faces (by index): for a given axis, the best cos_angle is the area-weighted mean
-// of axis . n, and the best axis minimizes the area-weighted variance of axis . n, i.e., it is the eigenvector of the
-// smallest eigenvalue of the covariance of the normals.  (A planar region has any axis; its mean normal is used.)
+// Fit a cone to the normals of the faces (by index): for a given axis, the best cos_angle is the area-weighted
+// mean of axis . n, and the best axis minimizes the area-weighted variance of axis . n, i.e., it is the
+// eigenvector of the smallest eigenvalue of the covariance of the normals.  (A planar region has any axis; its
+// mean normal is used.)
 [[nodiscard]] ConeProxy fit_cone(CArrayView<int> indices) {
   double area = 0.;
   Vec3<double> mean{0., 0., 0.};
@@ -893,12 +895,13 @@ double mesh_area = 0.;
   return clusters.num() - 1;
 }
 
-// The cost of adding face t to cluster k, reached at in-chart distance `distance` from its seed, or infinity if the
-// face does not fit the cone.  It combines the fitting error F (plus a floor, so that compactness still matters where
-// all faces fit, e.g., on planes and cylinders), the compactness pi * distance^2 / cluster_area, and the ratio of the
-// lengths of the face edges outside and inside the cluster [Julius et al. 2005].  The cluster area is that of the
-// previous flood rather than the current (growing) one, so that the clusters compete on equal terms during the flood
-// and the Lloyd iterations converge.  If `relax_fit`, a face that does not fit has the cost of the fitting threshold.
+// The cost of adding face t to cluster k, reached at in-chart distance `distance` from its seed, or infinity if
+// the face does not fit the cone.  It combines the fitting error F (plus a floor, so that compactness still
+// matters where all faces fit, e.g., on planes and cylinders), the compactness pi * distance^2 / cluster_area, and
+// the ratio of the lengths of the face edges outside and inside the cluster [Julius et al. 2005].  The cluster
+// area is that of the previous flood rather than the current (growing) one, so that the clusters compete on equal
+// terms during the flood and the Lloyd iterations converge.  If `relax_fit`, a face that does not fit has the cost
+// of the fitting threshold.
 [[nodiscard]] double growth_cost(int k, int t, double distance, bool relax_fit) {
   const FaceInfo& info = face_infos[t];
   const Cluster& cluster = clusters[k];
@@ -930,11 +933,11 @@ double mesh_area = 0.;
   return ranges::any_of(mesh.faces(v), [&](Face f) { return face_cluster[face_index.get(f)] == k; });
 }
 
-// Returns true if adding face t to cluster k keeps the clusters valid charts: (1) the cluster remains a disk: if the
-// face shares a single edge with the cluster, its opposite vertex must not already touch the cluster; and (2) no
-// cluster gets a bridge, i.e., an interior edge whose two vertices both touch the same other cluster (which would make
-// the chart boundaries degenerate when "MeshToPm -strict_sharp 2" collapses edges); condition (2) is ignored if
-// `allow_bridges`.
+// Returns true if adding face t to cluster k keeps the clusters valid charts: (1) the cluster remains a disk: if
+// the face shares a single edge with the cluster, its opposite vertex must not already touch the cluster; and (2)
+// no cluster gets a bridge, i.e., an interior edge whose two vertices both touch the same other cluster (which
+// would make the chart boundaries degenerate when "MeshToPm -strict_sharp 2" collapses edges); condition (2) is
+// ignored if `allow_bridges`.
 [[nodiscard]] bool keeps_valid_charts(int k, int t, bool allow_bridges) {
   const FaceInfo& info = face_infos[t];
   int num_shared = 0, shared_j = -1;
@@ -952,8 +955,8 @@ double mesh_area = 0.;
       if (kk >= 0 && kk != k && f != info.face && vertex_touches_cluster(v2, kk)) return false;
     }
   }
-  // The vertices of the face now touch cluster k, so the interior edges of other clusters at these vertices must not
-  // have their other vertex touching cluster k.
+  // The vertices of the face now touch cluster k, so the interior edges of other clusters at these vertices must
+  // not have their other vertex touching cluster k.
   for (const Vertex v : info.vertices) {
     for (const Vertex w : mesh.vertices(v)) {
       const Edge e = mesh.edge(v, w);
@@ -968,10 +971,10 @@ double mesh_area = 0.;
 }
 
 // Assign the faces to the clusters by growing them from their seeds, in order of increasing cost, subject to the
-// fitting threshold (unless `ignore_fit`), the curvature budget, and the validity of the charts.  The faces that are
-// not assigned are returned as `misfit`; they are then assigned with the fitting threshold relaxed and finally with
-// bridges allowed (which charts_from_clusters() then resolves), so that only the curvature budget and the disk
-// constraint can leave faces unassigned.
+// fitting threshold (unless `ignore_fit`), the curvature budget, and the validity of the charts.  The faces that
+// are not assigned are returned as `misfit`; they are then assigned with the fitting threshold relaxed and finally
+// with bridges allowed (which charts_from_clusters() then resolves), so that only the curvature budget and the
+// disk constraint can leave faces unassigned.
 void flood_clusters(bool ignore_fit, Array<bool>& misfit) {
   fill(face_cluster, -1);
   struct Candidate {
@@ -1037,8 +1040,8 @@ void flood_clusters(bool ignore_fit, Array<bool>& misfit) {
   reflood();
 }
 
-// For each face (by index), its distance (over the face centroids) from the boundary of its region, where each region
-// is a set of faces with the same value in `assignment` (e.g., a cluster, or -1 for the unassigned faces).
+// For each face (by index), its distance (over the face centroids) from the boundary of its region, where each
+// region is a set of faces with the same value in `assignment` (e.g., a cluster, or -1 for the unassigned faces).
 [[nodiscard]] Array<double> distances_from_region_boundaries(CArrayView<int> assignment) {
   const int nf = face_infos.num();
   Array<double> distances(nf, BIGFLOAT);
@@ -1060,8 +1063,8 @@ void flood_clusters(bool ignore_fit, Array<bool>& misfit) {
   return distances;
 }
 
-// Create a cluster for each connected component of misfit faces that contains an unassigned face or whose area is at
-// least `min_area`, seeded at its most interior face.  Returns the number of new clusters.
+// Create a cluster for each connected component of misfit faces that contains an unassigned face or whose area is
+// at least `min_area`, seeded at its most interior face.  Returns the number of new clusters.
 int seed_misfit_faces(CArrayView<bool> misfit, double min_area) {
   Array<int> region(face_infos.num());
   for_int(t, face_infos.num()) region[t] = misfit[t] ? -1 : 0;
@@ -1169,8 +1172,8 @@ void seed_from_greedy_charts(int num_seeds) {
   for (const auto& [c, t] : best_face) (void)add_cluster(t);
 }
 
-// Move each face that shares two edges with another cluster into that cluster (which fills a notch of that cluster and
-// removes a protrusion of its own, so both remain disks), as required for chart boundaries preserved by a PM
+// Move each face that shares two edges with another cluster into that cluster (which fills a notch of that cluster
+// and removes a protrusion of its own, so both remain disks), as required for chart boundaries preserved by a PM
 // ("MeshToPm -strict_sharp 2").  Returns the number of faces moved.
 int remove_cluster_protrusions() {
   int num_moved = 0;
@@ -1307,8 +1310,8 @@ void remove_wedge_ids() {
   if (num_removed) showdf("Removed the wedge ids of the input mesh\n");
 }
 
-// Verify that each chart is a disk (connected, with Euler characteristic 1, and with a single fan of faces around each
-// vertex) with enough corners, and that the charts can be preserved by a PM
+// Verify that each chart is a disk (connected, with Euler characteristic 1, and with a single fan of faces around
+// each vertex) with enough corners, and that the charts can be preserved by a PM
 // ("MeshToPm -strict_sharp 2"): no face shares two edges with the same other chart, and no chart has a bridge.
 void verify_charts() {
   const int nf = face_infos.num();

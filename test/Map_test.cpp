@@ -198,8 +198,8 @@ void test_inlined_map_random_operations() {
   SHOW(imap.num());
 }
 
-// The iteration of an InlinedMap follows the order of insertion, except that remove() moves the last entry into the
-// vacated place.
+// The iteration of an InlinedMap follows the order of insertion, except that remove() moves the last entry into
+// the vacated place.
 void test_inlined_map_order() {
   InlinedMap<char, int, 3> imap;
   for (const char ch : string("abcde")) imap[ch] = ch - 'a';  // Beyond 3 entries, the hash index is used.

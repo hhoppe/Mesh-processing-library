@@ -20,9 +20,9 @@ struct PointSet {
 //   input.echo_provenance();   // (Optional) Echo it with showff(), each line with the prefix '|'.
 //   showff("%s", args.header().c_str());
 //   const PointSet point_set = input.read();
-// A PLY file is recognized by its first two characters "pl" (a text A3d stream may start with "p " and a binary one
-// starts with the byte 3).  The input must contain only points: a PLY file with faces, or an A3d stream with polygons
-// or polylines (e.g., a mesh given by mistake), is an error.
+// A PLY file is recognized by its first two characters "pl" (a text A3d stream may start with "p " and a binary
+// one starts with the byte 3).  The input must contain only points: a PLY file with faces, or an A3d stream with
+// polygons or polylines (e.g., a mesh given by mistake), is an error.
 class PointsInput {
  public:
   explicit PointsInput(std::istream& is);

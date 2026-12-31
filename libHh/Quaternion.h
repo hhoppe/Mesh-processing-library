@@ -8,8 +8,8 @@
 namespace hh {
 
 // A quaternion is a 4D algebraic representation.
-// Unit quaternions represent the rotation group SO(3) and thus represent orientations and rotations of objects in 3D,
-//  E.g. a transformation from one orthogonal Frame to another (with the same handedness and ignoring origins).
+// Unit quaternions represent the rotation group SO(3) and thus represent orientations and rotations of objects in
+//  3D, E.g. a transformation from one orthogonal Frame to another (with the same handedness and ignoring origins).
 class Quaternion {
  public:
   Quaternion() { zero(); }

@@ -8,9 +8,9 @@
 namespace hh {
 
 // Packing of the charts of a texture atlas into a square.  Each chart is rotated so that its minimum-area bounding
-// rectangle is axis-aligned, and the rectangles (in order of decreasing height) are placed using a skyline bottom-left
-// heuristic, possibly with a further quarter turn, choosing the container width that minimizes the side of the
-// enclosing square.
+// rectangle is axis-aligned, and the rectangles (in order of decreasing height) are placed using a skyline
+// bottom-left heuristic, possibly with a further quarter turn, choosing the container width that minimizes the
+// side of the enclosing square.
 
 struct ChartPackerOptions {
   int texture_size{0};       // Resolution of the square texture, which determines the size of the gutters.

@@ -31,9 +31,10 @@
 
 namespace hh {
 
-// Empty base class of a class T, i.e., "class T : public Sac<T>".  It manages the additional storage of each object of
-// type T, which lies just after the object, i.e., at offset sizeof(T).  So an object without additional storage has no
-// overhead, and the alignment of T increases only if some requested storage needs it (see sac_max_align()).
+// Empty base class of a class T, i.e., "class T : public Sac<T>".  It manages the additional storage of each
+// object of type T, which lies just after the object, i.e., at offset sizeof(T).  So an object without additional
+// storage has no overhead, and the alignment of T increases only if some requested storage needs it (see
+// sac_max_align()).
 template <typename T> class Sac : noncopyable {  // Noncopyable for safety -- could be removed if careful.
   using Func = void (*)(void*);
   static constexpr int k_max = 50;

@@ -323,10 +323,10 @@ using std::pow;
 using std::sqrt;
 
 // Disallow unqualified calls to the remaining C math functions; write `std::cos(x)` instead of `cos(x)`.  With
-// libstdc++, an unqualified `cos(x)` resolves to the C function `double ::cos(double)` even for a `float` argument,
-// whereas with the MSVC STL it resolves to `float cos(float)`, so results can differ across configurations.  These
-// deleted declarations make such a call fail to compile, either as a call to a deleted function (within namespace hh)
-// or as an ambiguous call (after `using namespace hh`).
+// libstdc++, an unqualified `cos(x)` resolves to the C function `double ::cos(double)` even for a `float`
+// argument, whereas with the MSVC STL it resolves to `float cos(float)`, so results can differ across
+// configurations.  These deleted declarations make such a call fail to compile, either as a call to a deleted
+// function (within namespace hh) or as an ambiguous call (after `using namespace hh`).
 #define HH_DELETE_MATH1(f) void f(double) = delete
 #define HH_DELETE_MATH2(f) void f(double, double) = delete
 HH_MAP_REDUCE((HH_DELETE_MATH1, ;, acos, asin, atan, cos, sin, tan, acosh, asinh, atanh, cosh, sinh, tanh));
@@ -375,8 +375,8 @@ template <typename Target, typename Source> [[nodiscard]] constexpr Target narro
 template <typename Target, typename Source> [[nodiscard]] constexpr Target assert_narrow_cast(Source v);
 
 namespace details {
-// The default index type of enumerate(): the type of num() for a range that has it (e.g., int for an Array), else the
-// difference type of the range.
+// The default index type of enumerate(): the type of num() for a range that has it (e.g., int for an Array), else
+// the difference type of the range.
 template <typename R> constexpr auto enumerate_default_index() {
   if constexpr (requires(R& r) { r.num(); })
     return decltype(std::declval<R&>().num()){};
@@ -385,11 +385,11 @@ template <typename R> constexpr auto enumerate_default_index() {
 }
 }  // namespace details
 
-// Pairs of (index, element) of a range, as in `for (const auto [i, element] : enumerate(range))`.  The index has the
-// type of the range's num() if it has one (e.g., int for an Array, so that it indexes the Array without a narrowing
-// conversion), else its difference type; another type may be given, as in `enumerate<int>(range)`.  It is like the
-// C++23 std::views::enumerate (which libc++, as of LLVM 21 and Xcode 26, still lacks), except for this choice of
-// index type and that it does not support the form `range | enumerate`.
+// Pairs of (index, element) of a range, as in `for (const auto [i, element] : enumerate(range))`.  The index has
+// the type of the range's num() if it has one (e.g., int for an Array, so that it indexes the Array without a
+// narrowing conversion), else its difference type; another type may be given, as in `enumerate<int>(range)`.  It
+// is like the C++23 std::views::enumerate (which libc++, as of LLVM 21 and Xcode 26, still lacks), except for this
+// choice of index type and that it does not support the form `range | enumerate`.
 template <typename Index = void, ranges::viewable_range R> [[nodiscard]] constexpr auto enumerate(R&& range) {
   using I = std::conditional_t<std::is_void_v<Index>, decltype(details::enumerate_default_index<R>()), Index>;
   if constexpr (ranges::sized_range<R>) {
@@ -435,8 +435,8 @@ concept Hashable = requires(const Hash& hash, const Equal& equal, const T& e) {
   { equal(e, e) } -> std::convertible_to<bool>;
 };
 
-// Callable F that accepts arguments Args and returns a result convertible to R (any result if R is void); it is the
-// concept counterpart of std::is_invocable_r_v, just as std::invocable is that of std::is_invocable_v.
+// Callable F that accepts arguments Args and returns a result convertible to R (any result if R is void); it is
+// the concept counterpart of std::is_invocable_r_v, just as std::invocable is that of std::is_invocable_v.
 template <typename F, typename R, typename... Args>
 concept invocable_r = std::invocable<F, Args...> && std::is_invocable_r_v<R, F, Args...>;
 
@@ -571,11 +571,11 @@ extern const char* g_comment_prefix_string;
 // spaces, e.g., to record the provenance of an output file that cannot start with '#' lines (such as a PLY file).
 [[nodiscard]] string diagnostics_transcript();
 
-// Keep the diagnostics of showdf() and showff() out of std::cout, which is to receive data that cannot be preceded by
-// '#' lines (e.g. a PLY file); they still reach std::cerr and diagnostics_transcript().  Must precede all diagnostics.
-// Unlike the environment variable NO_DIAGNOSTICS_IN_STDOUT, it does not affect child processes (e.g. those of
-// RFile("cmd |")).  Dies if stdout and stderr share a file or pipe (e.g. "app >&file"), where warnings would corrupt
-// the data.
+// Keep the diagnostics of showdf() and showff() out of std::cout, which is to receive data that cannot be preceded
+// by '#' lines (e.g. a PLY file); they still reach std::cerr and diagnostics_transcript().  Must precede all
+// diagnostics.  Unlike the environment variable NO_DIAGNOSTICS_IN_STDOUT, it does not affect child processes (e.g.
+// those of RFile("cmd |")).  Dies if stdout and stderr share a file or pipe (e.g. "app >&file"), where warnings
+// would corrupt the data.
 void keep_diagnostics_out_of_stdout();
 
 // Call keep_diagnostics_out_of_stdout() if some argument equals option, e.g. "-toply", which should be declared to
@@ -805,8 +805,8 @@ std::istream& my_getline(std::istream& is, string& line, bool dos_eol_warnings =
 // Set an environment variable; the variable is removed from the environment if value == "".
 void my_setenv(const string& name, const string& value);
 
-// Returns vdefault if the environment variable `name` is not defined, false if "0" or "false", true if "1" or "true",
-// else aborts.  An empty value aborts, because native Windows programs would see it as undefined.
+// Returns vdefault if the environment variable `name` is not defined, false if "0" or "false", true if "1" or
+// "true", else aborts.  An empty value aborts, because native Windows programs would see it as undefined.
 [[nodiscard]] bool getenv_bool(const string& name, bool vdefault = false, bool warn = false);
 
 // Returns vdefault if the environment variable `name` is not defined, its value if integer, else aborts.

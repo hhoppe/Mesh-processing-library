@@ -14,8 +14,8 @@
 
 namespace hh {
 
-// A weighted combination of a few elements (e.g., the vertices that define a subdivided vertex) with float weights,
-// stored without heap allocation for up to 7 elements.
+// A weighted combination of a few elements (e.g., the vertices that define a subdivided vertex) with float
+// weights, stored without heap allocation for up to 7 elements.
 template <typename T> class Combination : public InlinedMap<T, float, 7> {
   using base = InlinedMap<T, float, 7>;
 

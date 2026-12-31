@@ -5,9 +5,9 @@
 // Resize and resample grids, matrices, and images: resize(), resize_slices(), uniform_resize(), Resizer, Sampler,
 // sample_domain(), resample(), transform(), etc.  The options are defined in ResampleOptions.h.
 //
-// The resize functions take the new dimensions and return the resized grid; those named *_to() instead write into an
-// existing grid, whose dimensions determine the resizing.  Image.h and Video.h add overloads that preserve the image
-// and video attributes, and scaled_dims() to obtain the new dimensions from a scaling factor.
+// The resize functions take the new dimensions and return the resized grid; those named *_to() instead write into
+// an existing grid, whose dimensions determine the resizing.  Image.h and Video.h add overloads that preserve the
+// image and video attributes, and scaled_dims() to obtain the new dimensions from a scaling factor.
 
 #include "libHh/Array.h"
 #include "libHh/DigitalFilter.h"
@@ -61,8 +61,8 @@ template <int D, typename T>
                                        const ResizeOptions<D - 1>& options = {},
                                        const std::type_identity_t<T>* cval = nullptr);
 
-// Resize each slice grid[i] into the existing slice out[i].  The computation is parallelized either over the slices or
-// within each slice, depending on their number and size.
+// Resize each slice grid[i] into the existing slice out[i].  The computation is parallelized either over the
+// slices or within each slice, depending on their number and size.
 template <int D, typename T>
 void resize_slices_to(CGridView<D, T> grid, const ResizeOptions<D - 1>& options, const std::type_identity_t<T>* cval,
                       GridView<D, T> out);
@@ -128,8 +128,8 @@ template <int Dout, int D, typename T>
                                      const SamplingOptions<D>& options = {}, const T* cval = nullptr);
 
 // The precomputed kernel weights for resizing grids of dimensions dims to dimensions ndims according to options.
-// The rows whose kernel window lies inside the grid keep dense weights; the other rows have their taps folded by the
-// boundary rule into interior samples (and the constant value cval).  One Resizer serves any number of grids.
+// The rows whose kernel window lies inside the grid keep dense weights; the other rows have their taps folded by
+// the boundary rule into interior samples (and the constant value cval).  One Resizer serves any number of grids.
 template <int D> class Resizer {
  public:
   Resizer(const Vec<int, D>& dims, const Vec<int, D>& ndims, const ResizeOptions<D>& options);
@@ -151,8 +151,8 @@ template <int D> class Resizer {
   [[nodiscard]] Grid<D, F> apply_linear(CGridView<D, F> grid, const F* cval = nullptr,
                                         Grid<D, F>&& gr = Grid<D, F>()) const;
   // The taps of output sample i along dimension d.  For an interior row, `indices` is empty and the taps are the
-  // contiguous source samples [index0, index0 + weights.num()).  Otherwise `indices` gives the source index of each
-  // tap, possibly repeating an index, where -1 denotes cval (whose total weight is cval_weight).
+  // contiguous source samples [index0, index0 + weights.num()).  Otherwise `indices` gives the source index of
+  // each tap, possibly repeating an index, where -1 denotes cval (whose total weight is cval_weight).
   struct Row {
     int index0;
     CArrayView<int> indices;
@@ -234,13 +234,14 @@ template <typename T> constexpr bool has_value_range = std::is_arithmetic_v<T> |
 // expands the value range, and by which the "preprocess" filter shrinks it.
 inline float expand_value_range() {
   // Note: IMAGE_EXPAND_VALUE_RANGE would be 2. to get a range [-.5, 1.5].
-  // The lower factor of 1.5 was found empirically to yield the best results; see ~/prevproj/2011/vtfilter/Notes.txt.
+  // The lower factor of 1.5 was found empirically to yield the best results; see
+  // ~/prevproj/2011/vtfilter/Notes.txt.
   static const float k_expand_value_range = getenv_float("IMAGE_EXPAND_VALUE_RANGE", 1.5f, true);
   return assertx(k_expand_value_range);
 }
 
-// The "preprocess" kernels: apply the digital filter of the cubic B-spline to the grid, shrink the value range, and
-// optimize the coefficients so that the reconstruction stays within [0, 1].
+// The "preprocess" kernels: apply the digital filter of the cubic B-spline to the grid, shrink the value range,
+// and optimize the coefficients so that the reconstruction stays within [0, 1].
 template <int D, typename T>
 Grid<D, T> resize_preprocess(CGridView<D, T> grid, const SamplingOptions<D>& options, Grid<D, T>&& gr) {
   const Vec<int, D>& dims = grid.dims();
@@ -797,9 +798,10 @@ void resize_slices_to(CGridView<D, T> grid, const ResizeOptions<D - 1>& options,
   const int nslices = grid.dim(0);
   if (!nslices) return;
   const Resizer<D - 1> resizer(grid[0].dims(), out[0].dims(), options);
-  // Parallelizing over the slices is much faster if the slices are small, but it requires enough slices to occupy the
-  // threads, and each thread allocates temporary floating-point grids, which are large for high-resolution slices.
-  // Otherwise, a zero cost makes this loop sequential, which defers any parallelism to the intra-slice processing.
+  // Parallelizing over the slices is much faster if the slices are small, but it requires enough slices to occupy
+  // the threads, and each thread allocates temporary floating-point grids, which are large for high-resolution
+  // slices.  Otherwise, a zero cost makes this loop sequential, which defers any parallelism to the intra-slice
+  // processing.
   const int num_threads = get_max_threads();
   const size_t slice_size = max(grid[0].size(), out[0].size());
   const size_t max_temporary_bytes = size_t{512} << 20;

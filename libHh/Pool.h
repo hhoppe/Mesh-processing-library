@@ -100,9 +100,9 @@ namespace hh {
 
 //----------------------------------------------------------------------------
 
-// Custom memory allocation pool for the objects of a class.  Such a class (e.g., Polygon above, or the mesh elements
-// Mesh::MVertex, Mesh::MFace, ...) declares a static Pool using HH_POOL_ALLOCATION(), whose operator new and
-// operator delete hand out elements of large chunks and keep a free list of the released elements.
+// Custom memory allocation pool for the objects of a class.  Such a class (e.g., Polygon above, or the mesh
+// elements Mesh::MVertex, Mesh::MFace, ...) declares a static Pool using HH_POOL_ALLOCATION(), whose operator new
+// and operator delete hand out elements of large chunks and keep a free list of the released elements.
 //
 // By default, a Pool is not thread-safe.  To create and destroy pooled objects concurrently in several threads, a
 // client constructs a Pool::ThreadSafe object (e.g., on the stack) in the main thread before the parallel section,
@@ -164,8 +164,8 @@ class Pool : noncopyable {
     _offset = 0;
   }
   // Constructed by a client around code that creates and destroys pooled objects in several threads (see the
-  // overview above).  Outside the thread-safe mode, the only overhead in alloc() and free() is the test of a global
-  // atomic counter.
+  // overview above).  Outside the thread-safe mode, the only overhead in alloc() and free() is the test of a
+  // global atomic counter.
   class ThreadSafe : noncopyable {
    public:
     ThreadSafe() { s_num_thread_safe.fetch_add(1); }
@@ -217,7 +217,8 @@ class Pool : noncopyable {
     int num;
   };
   // The caches of a thread (one per pool).  As they are thread_local, they are also registered, so that the main
-  // thread can empty the caches of all threads when the last ThreadSafe object is destroyed (after the parallel work).
+  // thread can empty the caches of all threads when the last ThreadSafe object is destroyed (after the parallel
+  // work).
   struct ThreadCaches {
     ThreadCaches() {
       const std::scoped_lock lock(registry().mutex);
@@ -361,8 +362,8 @@ class Pool : noncopyable {
 #endif
     dummy_use(p, size);
   }
-  // Large chunks keep a pool's elements contiguous in memory; going from 16 KiB to 256 KiB chunks made Filtermesh on a
-  // 1M-face mesh 0-3% faster (WSL clang++ 21.1 -O3, and Windows MSVC 14.44 -O2).
+  // Large chunks keep a pool's elements contiguous in memory; going from 16 KiB to 256 KiB chunks made Filtermesh
+  // on a 1M-face mesh 0-3% faster (WSL clang++ 21.1 -O3, and Windows MSVC 14.44 -O2).
   // A chunk's elements are handed out only as needed, so its untouched pages cost no physical memory.
   static constexpr int k_heap_block_size = 256 * 1024;
   // Bytes left for the allocator's own bookkeeping so that a chunk occupies no more than k_heap_block_size bytes.

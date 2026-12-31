@@ -94,8 +94,8 @@ void perhaps_start_recording() {
 // Simplify the mesh until it reaches a target of options (which then revert to their defaults).
 void simplify_mesh() {
   if (fit < -1 || fit > 1) assertnever("'-fit' must be -1, 0, or 1");
-  // By default, fit unless recording a progressive mesh or using an incompatible option; an explicit '-fit 1' fails
-  // in those cases.
+  // By default, fit unless recording a progressive mesh or using an incompatible option; an explicit '-fit 1'
+  // fails in those cases.
   const bool recording = g_simplifier->recording();
   options.fit = fit == -1 ? !recording && !options.minaps && options.strict_sharp < 2 : fit == 1;
   if (options.fit) {
@@ -207,8 +207,8 @@ int main(int argc, const char** argv) {
     g_simplifier.emplace(std::move(mesh));
   }
   args.parse();
-  // An implicit final '-simplify' (which, for a progressive mesh, continues to the coarsest mesh); with '-toply', only
-  // if the mesh was not already simplified or a target is pending, so that e.g. "-nfaces 10000 -presimplify -toply"
+  // An implicit final '-simplify' (which, for a progressive mesh, continues to the coarsest mesh); with '-toply',
+  // only if the mesh was not already simplified or a target is pending, so e.g. "-nfaces 10000 -presimplify -toply"
   // writes 10000 faces.
   const bool target_pending = options.nfaces || options.nvertices || options.maxqemdist;
   if (!last_arg_is_simplify && !nooutput && !(toply && simplified && !target_pending)) do_simplify();

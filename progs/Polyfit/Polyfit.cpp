@@ -50,8 +50,8 @@ int verb = 1;
 
 WSA3dStream g_oa3d{std::cout};
 
-// The optimization operates in the original coordinates.  The scale of the frame to the unit cube defines the units
-// of the parameter crep: it is relative to the object size.
+// The optimization operates in the original coordinates.  The scale of the frame to the unit cube defines the
+// units of the parameter crep: it is relative to the object size.
 float xform_scale = 0.f;
 float coord_magnitude = 0.f;  // Largest absolute coordinate, or the object size if greater.
 

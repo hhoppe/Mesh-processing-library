@@ -45,14 +45,15 @@ class GMesh : public Mesh {
   GMesh(GMesh&& m) noexcept { swap(*this, m); }
   ~GMesh() override = default;
   GMesh& operator=(GMesh&& m) noexcept { return clear(), swap(*this, m), *this; }
-  // Return the mesh of a PLY file (see PlyMesh.h), without echoing its header comments.  Each mesh vertex (identified
-  // by the trailing element "wedge_vertex" if present) gets the attributes of its PLY vertices (wedges) as in
-  // WMesh::extract_gmesh(): in its vertex string if it has a single wedge, else in the strings of its corners, except
-  // that the keys with the same value on all its wedges stay in its vertex string.  These attributes are the normal,
-  // the 8-bit color (as rgb), the uv, the per-wedge keys of the elements "wedge_<key>", and the wedge id (wid, only
-  // with "wedge_vertex").  Each face string is PlyMesh::face_string(): the string of its material followed by its
-  // per-face keys of the elements "face_<key>" and its face color (as rgb).  Each edge listed in the element "edge"
-  // gets PlyMesh::edge_string(), its per-edge keys of the elements "edge_<key>", and eflag_sharp if it has "sharp".
+  // Return the mesh of a PLY file (see PlyMesh.h), without echoing its header comments.  Each mesh vertex
+  // (identified by the trailing element "wedge_vertex" if present) gets the attributes of its PLY vertices
+  // (wedges) as in WMesh::extract_gmesh(): in its vertex string if it has a single wedge, else in the strings of
+  // its corners, except that the keys with the same value on all its wedges stay in its vertex string.  These
+  // attributes are the normal, the 8-bit color (as rgb), the uv, the per-wedge keys of the elements "wedge_<key>",
+  // and the wedge id (wid, only with "wedge_vertex").  Each face string is PlyMesh::face_string(): the string of
+  // its material followed by its per-face keys of the elements "face_<key>" and its face color (as rgb).  Each
+  // edge listed in the element "edge" gets PlyMesh::edge_string(), its per-edge keys of the elements "edge_<key>",
+  // and eflag_sharp if it has "sharp".
   [[nodiscard]] static GMesh from_ply(const PlyMesh& ply);
 
   // ** Extend functionality:
@@ -62,8 +63,8 @@ class GMesh : public Mesh {
   void destroy_face(Face f) override;
   // Do appropriate actions with geometry, eflag_sharp, and face strings.
   void collapse_edge_vertex(Edge e, Vertex vs) override;  // Vertex vs is kept.
-  // Also, if the "normal" (or "uv") varies among the corners of either vertex, each remaining face keeps its value,
-  // so that it does not get the value of another chart; else, the vertex keeps the value of vs.
+  // Also, if the "normal" (or "uv") varies among the corners of either vertex, each remaining face keeps its
+  // value, so that it does not get the value of another chart; else, the vertex keeps the value of vs.
   void collapse_edge_vertex_saving_attribs(Edge e, Vertex vs);
   void collapse_edge(Edge e) override;
   Vertex split_edge(Edge e, int id = 0) override;
@@ -129,9 +130,9 @@ class GMesh : public Mesh {
   static void update_string_ptr(unique_ptr<char[]>& ss, const char* key, const char* val);
 
   // ** Standard I/O for my meshes (see format below):
-  // Read a whole mesh, discarding comments; the stream may instead contain a PLY file (detected by its first line) or
-  // a Wavefront OBJ file (detected by its first line that is neither blank nor a comment).  (To echo the provenance of
-  // the input, see GMeshInput.)
+  // Read a whole mesh, discarding comments; the stream may instead contain a PLY file (detected by its first line)
+  // or a Wavefront OBJ file (detected by its first line that is neither blank nor a comment).  (To echo the
+  // provenance of the input, see GMeshInput.)
   void read(std::istream& is);
 
   [[nodiscard]] static bool recognize_line(std::string_view line);
@@ -139,16 +140,17 @@ class GMesh : public Mesh {
 
   // Return the mesh as a PlyMesh (to be written by write_ply()), with one PLY vertex per wedge.  The wedges of a
   // vertex are given by its "wid" keys if these are consistent (even if a wedge then has corners that are not
-  // contiguous), else by the maximal runs of corners around the vertex that are contiguous across edges with the same
-  // attribute values at both endpoints (in order of first appearance), as in a progressive mesh.  The keys normal, uv,
-  // and rgb (quantized to 8 bits) become standard properties if every wedge has them; the other vertex and corner keys
-  // with numeric or no values become trailing elements "wedge_<key>".  The edges with strings are listed in the
-  // element "edge" (by the first PLY vertex of each of their vertices), and their keys with numeric or no values
-  // become elements "edge_<key>".  Any other vertex, corner, or edge key (e.g., a quoted string) is dropped with a
-  // warning.  If there are at most 1000 distinct face strings, they become the materials; else the face keys with
-  // numeric or no values, other than matid, become elements "face_<key>" (or, for an rgb on every face, the standard
-  // face colors, quantized to 8 bits), and the remainders of the face strings become the materials (at most 65536).
-  // The comments record the provenance (the diagnostics written so far; see diagnostics_transcript()).
+  // contiguous), else by the maximal runs of corners around the vertex that are contiguous across edges with the
+  // same attribute values at both endpoints (in order of first appearance), as in a progressive mesh.  The keys
+  // normal, uv, and rgb (quantized to 8 bits) become standard properties if every wedge has them; the other vertex
+  // and corner keys with numeric or no values become trailing elements "wedge_<key>".  The edges with strings are
+  // listed in the element "edge" (by the first PLY vertex of each of their vertices), and their keys with numeric
+  // or no values become elements "edge_<key>".  Any other vertex, corner, or edge key (e.g., a quoted string) is
+  // dropped with a warning.  If there are at most 1000 distinct face strings, they become the materials; else the
+  // face keys with numeric or no values, other than matid, become elements "face_<key>" (or, for an rgb on every
+  // face, the standard face colors, quantized to 8 bits), and the remainders of the face strings become the
+  // materials (at most 65536).  The comments record the provenance (the diagnostics written so far; see
+  // diagnostics_transcript()).
   [[nodiscard]] PlyMesh to_ply() const;
 
   void write(std::ostream& os) const;
@@ -181,11 +183,11 @@ class GMesh : public Mesh {
     if (s && !flag.load(k_relaxed)) flag.store(true, k_relaxed);
   }
 
-  // Read the rest of a Wavefront OBJ file into the empty mesh, as the former Perl script obj_to_mesh did, given its
-  // first line that is neither blank nor a comment.  Vertices get the strings uv, normal, and rgb (from
-  // "v x y z r g b", "v x y z #rrggbb", or ZBrush "#MRGB" lines) if those are given per vertex, else corners get uv
-  // and normal; faces get mat="<usemtl>" and groups="<g>"; without normals, the edges between smoothing groups are
-  // sharp.  Unlike obj_to_mesh, the material colors (from mtllib) are not read.
+  // Read the rest of a Wavefront OBJ file into the empty mesh, as the former Perl script obj_to_mesh did, given
+  // its first line that is neither blank nor a comment.  Vertices get the strings uv, normal, and rgb (from
+  // "v x y z r g b", "v x y z #rrggbb", or ZBrush "#MRGB" lines) if those are given per vertex, else corners get
+  // uv and normal; faces get mat="<usemtl>" and groups="<g>"; without normals, the edges between smoothing groups
+  // are sharp.  Unlike obj_to_mesh, the material colors (from mtllib) are not read.
   void read_obj(std::istream& is, const string& first_line);
   void init_from_ply(const PlyMesh& ply);  // Requires an empty mesh; see from_ply().
   friend GMeshInput;
@@ -237,8 +239,8 @@ void for_cstring_key_value_ptr(const char* str, Func func) {
 }
 
 // The mesh input of a program, read in two steps so that its provenance precedes the header of the program, e.g.:
-//   GMeshInput input(fi());  // Echo with showff() the provenance at the start of the input: the '#' lines of a mesh
-//                            // or OBJ file, or the comments of a PLY file, each with the prefix '|'.
+//   GMeshInput input(fi());  // Echo with showff() the provenance at the start of the input: the '#' lines of a
+//                            // mesh or OBJ file, or the comments of a PLY file, each with the prefix '|'.
 //   showff("%s", args.header().c_str());
 //   input.read(mesh);  // Read the mesh, as GMesh::read() would.
 class GMeshInput {

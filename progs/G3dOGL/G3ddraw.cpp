@@ -616,10 +616,10 @@ static void set_viewing() {
   HB::set_camera(g_obs[0].t(), zoom, frame_camera, vzoom);
   if (1 && g_obs.first == 0) g_obs[0].set_vis(is_view || obview != 0);
   if (auto_hither) {
-    // The hither distance is the smallest, over the visible objects in front of the camera, of the nearest depth of
-    //  each object, bounded below by a fraction of that object's size.  Taking it per object keeps a small object
-    //  visible next to a much larger one that encloses the camera, and hidden objects are ignored (e.g., after
-    //  selecting one of several objects using 'N').
+    // The hither distance is the smallest, over the visible objects in front of the camera, of the nearest depth
+    //  of each object, bounded below by a fraction of that object's size.  Taking it per object keeps a small
+    //  object visible next to a much larger one that encloses the camera, and hidden objects are ignored (e.g.,
+    //  after selecting one of several objects using 'N').
     float new_hither = BIGFLOAT;
     const Frame frame_camera_inv = inverse(frame_camera);
     const int firstobn = g_obs.first == 0 && (is_view || obview != 0) ? 0 : 1;

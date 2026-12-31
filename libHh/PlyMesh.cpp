@@ -104,8 +104,8 @@ double load_value(const char* p, PlyType type, bool swap) {
 constexpr int k_chunk_bytes = 1 << 20;
 
 // Reads the values of the element instances: in ASCII, one line per instance; in binary, through a buffer that is
-// refilled with the requested bytes plus at most the minimum size of the instances not yet begun, so that the stream
-// is never read beyond the PLY data (which other data may follow).
+// refilled with the requested bytes plus at most the minimum size of the instances not yet begun, so that the
+// stream is never read beyond the PLY data (which other data may follow).
 class PlyValueReader {
  public:
   PlyValueReader(std::istream& is, bool binary, bool big_endian, int64_t min_data_size)
@@ -405,9 +405,9 @@ void read_faces(PlyValueReader& reader, const PlyElement& element, int nv, PlyMe
   }
 }
 
-// Read the triangle strips of the element "tristrips" (its list "vertex_indices", in which each index -1 starts a new
-// strip) as triangle faces, omitting the degenerate ones; triangle k of a strip is (k, k + 1, k + 2) if k is even, and
-// (k + 1, k, k + 2) if k is odd, so that the triangles have consistent orientations.
+// Read the triangle strips of the element "tristrips" (its list "vertex_indices", in which each index -1 starts a
+// new strip) as triangle faces, omitting the degenerate ones; triangle k of a strip is (k, k + 1, k + 2) if k is
+// even, and (k + 1, k, k + 2) if k is odd, so that the triangles have consistent orientations.
 void read_tristrips(PlyValueReader& reader, const PlyElement& element, int nv, PlyMesh& ply, Array<string>& ignored) {
   int iindices = -1;
   for_int(i, element.properties.num()) {

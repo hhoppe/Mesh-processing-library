@@ -210,8 +210,8 @@ void KeysPressed(const string& keys);
 void Draw();
 void ShowInfo();
 void RecomputeSharpEdges(GMesh& mesh);
-// Translate along the direction vray, expressed in the camera frame with vray[0] == 1; the depth of depth_point (in
-//  the frame of cob), else of the orbit pivot, scales the motion.
+// Translate along the direction vray, expressed in the camera frame with vray[0] == 1; the depth of depth_point
+//  (in the frame of cob), else of the orbit pivot, scales the motion.
 void Dolly(const Vec2<float>& yxq, const Vector& vray = Vector(1.f, 0.f, 0.f),
            const std::optional<Point>& depth_point = {});
 void update_lod();

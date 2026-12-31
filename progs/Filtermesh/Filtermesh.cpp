@@ -2642,8 +2642,9 @@ void do_analyzestretch() {
   showdf("starea=%g surfarea=%g rms_stretch=%g\n", starea, surfarea, rms_stretch);
   showdf("Stretch: li=%.3f l2=%.3f maxani=%-5.4g avgani=%-5.4g arear=%-5.4g\n",  //
          li_efficiency, l2_efficiency, Stri_isotropy.max(), Stri_isotropy.avg(), max_area_ratio);
-  // The L2 efficiency is dominated by a few sliver faces with extreme stretch, so also report it without the faces of
-  // highest stretch that make up 0.1% of the surface area, and the number of faces whose stretch exceeds 10x rms.
+  // The L2 efficiency is dominated by a few sliver faces with extreme stretch, so also report it without the faces
+  // of highest stretch that make up 0.1% of the surface area, and the number of faces whose stretch exceeds 10x
+  // rms.
   sort(face_stretches, [](const FaceStretch& fs1, const FaceStretch& fs2) {
     return fs1.l2_stretch > fs2.l2_stretch;  // Decreasing stretch.
   });
@@ -2694,8 +2695,8 @@ void do_renormalizenor() {
 
 // *** reduce
 
-// Returns where do_reduce() places the vertex resulting from the collapse of edge e: 2 to keep v1, 0 to keep v2, or 1
-// for the midpoint.
+// Returns where do_reduce() places the vertex resulting from the collapse of edge e: 2 to keep v1, 0 to keep v2,
+// or 1 for the midpoint.
 int ii_for_reduce(Edge e) {
   const bool isb1 = mesh.is_boundary(mesh.vertex1(e)), isb2 = mesh.is_boundary(mesh.vertex2(e));
   return isb1 && !isb2 ? 2 : isb2 && !isb1 ? 0 : 1;
@@ -2714,10 +2715,10 @@ float reduce_criterion(Edge e) {
 }
 
 // Collapse the edges of lowest criterion (below maxcrit) until the mesh has at most nfaces faces.  The edges are
-// collapsed in sweeps, as in MeshToPm: each sweep sorts the candidate edges by their criterion (with ties broken by
-// vertex ids, so that the result is deterministic) and collapses, up to a limit on their criterion, each one whose
-// endpoints are not adjacent to a collapse of the same sweep; the edges near those collapses are then re-evaluated (in
-// parallel) for the next sweep.
+// collapsed in sweeps, as in MeshToPm: each sweep sorts the candidate edges by their criterion (with ties broken
+// by vertex ids, so that the result is deterministic) and collapses, up to a limit on their criterion, each one
+// whose endpoints are not adjacent to a collapse of the same sweep; the edges near those collapses are then
+// re-evaluated (in parallel) for the next sweep.
 void do_reduce() {
   HH_TIMER("_reduce");
   assertx(reducecrit != EReduceCriterion::undefined);  // Also use: nfaces, maxcrit.
@@ -2749,8 +2750,8 @@ void do_reduce() {
   sort(candidates, candidate_less);
   const int orig_nf = mesh.num_faces();
   ConsoleProgress cprogress;
-  // The vertices adjacent to a collapse of the current sweep have vertex_stamp[vertex_id] == stamp.  (The collapses
-  // create no vertices, so the ids remain bounded.)
+  // The vertices adjacent to a collapse of the current sweep have vertex_stamp[vertex_id] == stamp.  (The
+  // collapses create no vertices, so the ids remain bounded.)
   int max_vertex_id = 0;
   for (Vertex v : mesh.vertices()) max_vertex_id = max(max_vertex_id, mesh.vertex_id(v));
   Array<int> vertex_stamp(max_vertex_id + 1, 0);
@@ -2773,10 +2774,11 @@ void do_reduce() {
     for (const Candidate& candidate : candidates) {
       Vertex v1 = mesh.id_retrieve_vertex(candidate.vid1), v2 = mesh.id_retrieve_vertex(candidate.vid2);
       if (!v1 || !v2) continue;  // (Removed by a collapse; then any edge between its neighbors is re-evaluated.)
-      // An edge near a collapse of this sweep is skipped, to be re-evaluated for the next sweep.  To approximate the
-      // greedy order of a priority queue, the sweep stops at the first candidate whose criterion exceeds twice that of
-      // the first skipped one.  (Stopping at the first skipped candidate took up to 8018 sweeps, on lucy; this rule
-      // took 203, and changed the number of collapses by less than 1%, or 4, on 29 scanned meshes, Dec 2026.)
+      // An edge near a collapse of this sweep is skipped, to be re-evaluated for the next sweep.  To approximate
+      // the greedy order of a priority queue, the sweep stops at the first candidate whose criterion exceeds twice
+      // that of the first skipped one.  (Stopping at the first skipped candidate took up to 8018 sweeps, on lucy;
+      // this rule took 203, and changed the number of collapses by less than 1%, or 4, on 29 scanned meshes, Dec
+      // 2026.)
       if (vertex_stamp[candidate.vid1] == stamp || vertex_stamp[candidate.vid2] == stamp) {
         if (skipped_cost < 0.f) skipped_cost = candidate.cost;
         continue;

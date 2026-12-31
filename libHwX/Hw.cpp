@@ -78,11 +78,11 @@ Hw::Hw() {
 #endif
 }
 
-// Print the screen dimensions, the work area (which excludes panels and docks), the window frame (left, top, right,
-//  bottom) around the client area, and the offset from a "-geom" position to the frame, in pixels.  The frame comes
-//  from the window manager's answer for a window that is never mapped (_NET_REQUEST_FRAME_EXTENTS); it is zero if
-//  the window manager does not support that request (e.g., WSLg).  The offset is zero because a window manager
-//  places the frame at the "-geom" position (ICCCM NorthWestGravity).
+// Print the screen dimensions, the work area (which excludes panels and docks), the window frame (left, top,
+//  right, bottom) around the client area, and the offset from a "-geom" position to the frame, in pixels.
+//  The frame comes from the window manager's answer for a window that is never mapped (_NET_REQUEST_FRAME_EXTENTS);
+//  it is zero if the window manager does not support that request (e.g., WSLg).  The offset is zero because a
+//  window manager places the frame at the "-geom" position (ICCCM NorthWestGravity).
 // The frame request is untested, as no window manager that supports it was available.
 static void print_hwquery(Display* display, int screen) {
   const Window root = RootWindow(display, screen);
@@ -174,8 +174,8 @@ bool Hw::init_aux(Array<string>& aargs) {
   g_hw = this;
 #if defined(__CYGWIN__)
   // Under Cygwin's X server (XWin), request software OpenGL rendering unless LIBGL_ALWAYS_SOFTWARE is already set
-  //  (e.g., LIBGL_ALWAYS_SOFTWARE=0 restores the default hardware path).  Mesa reads this variable when it loads its
-  //  driver during the first GLX call, so it must be set before glXChooseVisual() in open().
+  //  (e.g., LIBGL_ALWAYS_SOFTWARE=0 restores the default hardware path).  Mesa reads this variable when it loads
+  //  its driver during the first GLX call, so it must be set before glXChooseVisual() in open().
   // Findings (2026-09, XWin -multiwindow, Mesa 23.3.6, libX11 1.8.13, NVIDIA driver 610.74):
   //  - By default, Mesa renders directly through the native Windows OpenGL driver (glXIsDirect() == 1 and
   //    GL_VERSION == "4.6.0 NVIDIA ...").  Within the same GLX context, this path intermittently loses the OpenGL
@@ -470,9 +470,9 @@ void Hw::open() {
     _hidden_samples = _multisample > 1 ? _multisample : 0;
     // 2026-08-03: On WSL, I attempted to cap the framerate to the max display refresh, but it was not possible.
     // Under WSLg / XWayland, glXQueryExtensionsString() reports no swap_control, video_sync, or OML_sync_control,
-    // and glXSwapIntervalMESA() returns GLX_BAD_CONTEXT even with a current direct context, so vsync is unavailable.
-    // Note that "glxinfo | grep swap_control" matches the client-only list and is misleading; the effective
-    // per-screen list is what matters.  One workaround might be frame pacing in draw_it().
+    // and glXSwapIntervalMESA() returns GLX_BAD_CONTEXT even with a current direct context, so vsync is
+    // unavailable.  Note that "glxinfo | grep swap_control" matches the client-only list and is misleading;
+    // the effective per-screen list is what matters.  One workaround might be frame pacing in draw_it().
     if (_hwdebug) SHOW(glGetString(GL_VERSION));
     if (_hwdebug) SHOW(gl_extensions_string());
     {

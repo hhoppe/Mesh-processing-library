@@ -114,8 +114,8 @@ std::optional<std::pair<double, double>> intersect_segment_double(const Point& p
   return std::pair{t, min({1. - u - v, u, v})};
 }
 
-// Long thin triangles in random orientations (which the hierarchy enters as several pieces), compared with a linear
-// scan for both closest points and segment intersections.
+// Long thin triangles in random orientations (which the hierarchy enters as several pieces), compared with a
+// linear scan for both closest points and segment intersections.
 void test_slivers() {
   GMesh mesh;
   for_int(i, 300) {

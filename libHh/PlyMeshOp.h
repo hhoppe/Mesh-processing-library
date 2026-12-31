@@ -5,13 +5,13 @@
 #include "libHh/Array.h"
 #include "libHh/PlyMesh.h"
 
-// Adjacency of a PlyMesh, and conversion to the form that GMesh::to_ply() would produce, for programs that modify a
-// PlyMesh directly rather than through a GMesh.  As in PlyMesh, a "wedge" is a PLY vertex, a "vertex" is a mesh
+// Adjacency of a PlyMesh, and conversion to the form that GMesh::to_ply() would produce, for programs that modify
+// a PlyMesh directly rather than through a GMesh.  As in PlyMesh, a "wedge" is a PLY vertex, a "vertex" is a mesh
 // vertex, and a "corner" is an index into PlyMesh::_face_vertices.
 //
 // PlyAdjacency is a read-only snapshot of the adjacency of any mesh, including one with polygons, boundaries, and
-// non-manifold vertices.  Changing the faces invalidates it.  (See progs/SphereParam/PlyEditor.h for local edits that
-// update the adjacency of a manifold triangle mesh.)
+// non-manifold vertices.  Changing the faces invalidates it.  (See progs/SphereParam/PlyEditor.h for local edits
+// that update the adjacency of a manifold triangle mesh.)
 
 namespace hh {
 
@@ -40,8 +40,8 @@ void remove_illegal_elements(PlyMesh& ply);
 // It also denotes a half-edge: the directed edge of its face from its vertex to the vertex of the next corner.
 //
 // The adjacency is computed at construction, and keeps a reference to the mesh.  It becomes invalid if faces are
-// added, removed, reordered, or reversed.  It remains valid if a corner is made to refer to another wedge (a modified
-// value in ply._face_vertices), even one of another vertex, as when splitting a vertex.
+// added, removed, reordered, or reversed.  It remains valid if a corner is made to refer to another wedge (a
+// modified value in ply._face_vertices), even one of another vertex, as when splitting a vertex.
 class PlyAdjacency : noncopyable {
  public:
   // If a half-edge has several opposites, because several faces share the same directed edge (see
@@ -90,11 +90,11 @@ class PlyAdjacency : noncopyable {
 [[nodiscard]] string ply_genus_string(const PlyAdjacency& adj);
 
 // Order and merge the wedges as GMesh::to_ply() does.  If keep_wedges, it keeps the wedges used by faces in their
-// order, followed by one wedge for each isolated vertex.  Otherwise, each new wedge is a maximal run of corners around
-// a vertex that are contiguous across edges whose two endpoints each have the same attributes in the two adjacent
-// faces, created at the first corner of its run in the face order, and the new wedges are ordered by vertex and then
-// by creation.  In both cases, the other wedges are dropped.  The adjacency is that of the mesh, or nullptr if
-// unknown.
+// order, followed by one wedge for each isolated vertex.  Otherwise, each new wedge is a maximal run of corners
+// around a vertex that are contiguous across edges whose two endpoints each have the same attributes in the two
+// adjacent faces, created at the first corner of its run in the face order, and the new wedges are ordered by
+// vertex and then by creation.  In both cases, the other wedges are dropped.  The adjacency is that of the mesh,
+// or nullptr if unknown.
 void order_wedges(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency = nullptr);
 
 // Transform the mesh into the form that GMesh::to_ply() would produce from GMesh::from_ply(ply); see order_wedges().

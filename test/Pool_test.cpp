@@ -126,8 +126,8 @@ int main() {
     q->~Q();
   }
   {
-    // An array of an over-aligned pooled class is aligned, because the operator new[] defined by HH_POOL_ALLOCATION()
-    // passes the class alignment to the global allocator.
+    // An array of an over-aligned pooled class is aligned, because the operator new[] defined by
+    // HH_POOL_ALLOCATION() passes the class alignment to the global allocator.
     Array<Q*> qas;
     for_int(i, 20) {
       qas.push(new Q[i + 1]);

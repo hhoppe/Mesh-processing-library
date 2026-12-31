@@ -53,9 +53,9 @@ void test_invert() {
     assertx(!invert(m, mo));
   }
   {
-    // Orthogonal rows of very different magnitudes, from a Recon principal frame over coplanar points.  Elimination
-    // reduces an entry of a large row to rounding noise (about 1e-13), which exceeds the true pivot in the small row
-    // (about 1e-15), so the choice of pivot must consider the scale of each row.
+    // Orthogonal rows of very different magnitudes, from a Recon principal frame over coplanar points.
+    // Elimination reduces an entry of a large row to rounding noise (about 1e-13), which exceeds the true pivot in
+    // the small row (about 1e-15), so the choice of pivot must consider the scale of each row.
     Matrix<float> m(3, 3);
     const Array<float> values{-8.3155182e-06f, 3.5425424e-07f, 0.0075689461f,   //
                               0.0027747226f,   -0.0001182073f, 3.0539434e-06f,  //

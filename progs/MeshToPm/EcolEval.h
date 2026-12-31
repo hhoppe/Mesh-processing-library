@@ -25,8 +25,8 @@ struct EcolConfig {
   int ii{2};                           // As in Vsplit; always 2 (a recorded collapse keeps the position of vs).
   int vs{-1}, vt{-1}, vl{-1}, vr{-1};  // Here vr == -1 on a boundary edge.
   int fl{-1}, fr{-1};                  // fl = (vs, vt, vl); fr = (vs, vr, vt), or -1 on a boundary edge.
-  // The new wedge of each corner (3 * f + j) of the faces adjacent to vs or vt other than fl and fr, as assigned by
-  // MeshSimplify's replace_wi(); it is a wedge of vs or of vt.
+  // The new wedge of each corner (3 * f + j) of the faces adjacent to vs or vt other than fl and fr, as assigned
+  // by MeshSimplify's replace_wi(); it is a wedge of vs or of vt.
   InlinedArray<std::pair<int, int>, 24> corner_wedges;
   // The new attributes of the wedges that the corners of corner_wedges refer to.
   InlinedArray<std::pair<int, PmWedgeAttrib>, 4> wedge_attribs;
@@ -38,23 +38,23 @@ struct EcolResult {
   EcolConfig config;        // Defined if cost < BIGFLOAT.
 };
 
-// Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom", or if options.fit, with
-// "-minqem -fit_colors 1 -fit_normals 1".
+// Evaluate the collapse of edge e, as MeshSimplify's try_ecol() does with "-minqem -vsgeom", or if options.fit,
+// with "-minqem -fit_colors 1 -fit_normals 1".
 [[nodiscard]] EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifier::Options& options,
                                        const EcolContext& context);
 
 // The hh99 quadric of the face with corner vectors p0, p1, p2 (in R^n, n = 3, 6, or 9: a position followed by
-// attributes), evaluated at x, as Qem<double, n>::set_distance_hh99() and evaluate() compute it: the squared distance
-// of the position from the face plane plus, for each attribute, the squared difference from its linear interpolation
-// over the plane.  Computed in double, and unweighted.
+// attributes), evaluated at x, as Qem<double, n>::set_distance_hh99() and evaluate() compute it: the squared
+// distance of the position from the face plane plus, for each attribute, the squared difference from its linear
+// interpolation over the plane.  Computed in double, and unweighted.
 [[nodiscard]] double hh99_face_distance2(CArrayView<float> p0, CArrayView<float> p1, CArrayView<float> p2,
                                          CArrayView<float> x);
 
 // Returns true if edge e is a boundary edge, separates different materials, or has a wedge discontinuity.
 [[nodiscard]] bool edge_sharp(const WorkMesh& mesh, EdgeHandle e);
 
-// Returns the charts (materials) whose boundary contains vertex v, i.e., all its adjacent charts if it is adjacent to
-// two or more charts or if it lies on the mesh boundary.
+// Returns the charts (materials) whose boundary contains vertex v, i.e., all its adjacent charts if it is adjacent
+// to two or more charts or if it lies on the mesh boundary.
 [[nodiscard]] InlinedArray<int, 8> charts_with_boundary_vertex(const WorkMesh& mesh, int v);
 
 // Returns true if face f and its neighbors (-1 if absent) have a legal configuration of materials, as in

@@ -56,8 +56,8 @@ Array<AtlasMapper::FaceEdgeMetric> compute_sampled_signal_metrics(const AWMesh& 
     face_normal.normalize();
     Vec3<Vector> normals;
     for_int(j, 3) normals[j] = mesh._wedges[mesh._faces[f].wedges[j]].attrib.normal;
-    // Evaluate the signal at the subdivision vertices, indexed by their (i, j) coordinates along the two face edges
-    // emanating from corner 0, with i + j <= n.
+    // Evaluate the signal at the subdivision vertices, indexed by their (i, j) coordinates along the two face
+    // edges emanating from corner 0, with i + j <= n.
     Matrix<Vec3<float>> samples(n + 1, n + 1);
     for_int(i, n + 1) for_int(j, n + 1 - i) {
       const float a = float(i) / n, b = float(j) / n;

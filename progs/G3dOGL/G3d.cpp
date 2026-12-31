@@ -237,8 +237,8 @@ void do_frame(Args& args) {
 
 bool s3dname_command_exists() { return command_exists_in_path("s3dname"); }
 
-// Launch s3dname to find the state file associated with name, returning its output pipe, or nullptr if it cannot be
-// launched.  The process runs concurrently until its output is read by read_s3dname_result().
+// Launch s3dname to find the state file associated with name, returning its output pipe, or nullptr if it cannot
+// be launched.  The process runs concurrently until its output is read by read_s3dname_result().
 unique_ptr<RFile> launch_s3dname(const string& name) {
   if (!s3dname_command_exists()) {
     if (k_debug && 0) std::cerr << "(s3dname not found)\n";
@@ -314,8 +314,8 @@ void ExpandStateFilename() {
   try_finding_it(statefile);
 }
 
-// Returns the state file of the file that defined object obn, if that object is not the first one and the state file
-// was not given explicitly; otherwise returns "", meaning the global statefile.
+// Returns the state file of the file that defined object obn, if that object is not the first one and the state
+// file was not given explicitly; otherwise returns "", meaning the global statefile.
 string object_statefile(int obn) {
   if (statefile_explicit || obn <= 1 || !g_obs.legal(obn)) return "";
   const string& filename = g_obs[obn].filename();

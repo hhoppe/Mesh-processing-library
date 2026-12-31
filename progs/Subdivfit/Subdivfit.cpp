@@ -38,16 +38,16 @@ float weighta = 0.f;    // For the extraordinary interior case, the interior wei
 
 // The optimizer begins with a line search whose initial step has unit length, measured over its entire vector of
 // coordinates of all n vertices.  If the gradient is roughly uniform, the average displacement of a vertex is
-// therefore proportional to 1 / sqrt(n).  For roughly uniform triangles on a surface of given area, the average edge
-// length is also proportional to 1 / sqrt(n).  Consequently, this first step displaces the vertices by a fixed
-// fraction of the average edge length, irrespective of n.  This edge length argument seems to obviate the need to
-// explicitly account for mesh density in the scale factor below.
+// therefore proportional to 1 / sqrt(n).  For roughly uniform triangles on a surface of given area, the average
+// edge length is also proportional to 1 / sqrt(n).  Consequently, this first step displaces the vertices by a
+// fixed fraction of the average edge length, irrespective of n.  This edge length argument seems to obviate the
+// need to explicitly account for mesh density in the scale factor below.
 // (For k_fgfit_scale == 1, that fraction is about 0.8 on the mannequin, for both n == 7836 and n == 689.)
 // The optimizer has no parameter for this step length, so we instead scale the coordinates that it sees: the step
 // becomes 1 / k_fgfit_scale of the size of the object.
-// A smaller factor spends the evaluations of a short run on backtracking: on 6 coarse meshes after 5 iterations, the
-// energy relative to the best result was 2.67 with a factor of 1 and 1.05 with 300.  Values from 100 to 10'000 are
-// within a few percent of each other.
+// A smaller factor spends the evaluations of a short run on backtracking: on 6 coarse meshes after 5 iterations,
+// the energy relative to the best result was 2.67 with a factor of 1 and 1.05 with 300.  Values from 100 to 10'000
+// are within a few percent of each other.
 constexpr double k_fgfit_scale = 300.;
 
 float xformsize = .8f;
@@ -160,8 +160,8 @@ void initialize() {
 
 // *** auxiliary
 
-// Return the largest absolute coordinate, or the object size if greater.  The default tolerances of SparseLls assume
-// a value of 1, because they reflect the float precision of the solution.
+// Return the largest absolute coordinate, or the object size if greater.  The default tolerances of SparseLls
+// assume a value of 1, because they reflect the float precision of the solution.
 float coord_magnitude() { return max(1.f / xform_scale, max_abs_element(gbbox.grid_view())); }
 
 void record_comment(std::string_view s) {
@@ -222,10 +222,11 @@ bool ok_sharp_edge_change(Edge e) {
 double get_edis() { return sum(gdis2); }
 
 // Unlike the edge springs of Meshfit, these are vertex springs, with different effects.  An edge spring, on
-// mag2(v1 - v2), is zero only for an edge of zero length, so it pulls vertices together and shrinks the mesh.  A
-// vertex spring, on mag2(v - average(neighbors of v)), is zero for example on a planar regular grid of any size, so it
-// penalizes bending rather than size.  Moreover, because the limit position of a vertex under Loop subdivision lies
-// on the segment from v to that average, a vertex spring keeps each control vertex near the limit surface.
+// mag2(v1 - v2), is zero only for an edge of zero length, so it pulls vertices together and shrinks the mesh.
+// A vertex spring, on mag2(v - average(neighbors of v)), is zero for example on a planar regular grid of any size,
+// so it penalizes bending rather than size.  Moreover, because the limit position of a vertex under Loop
+// subdivision lies on the segment from v to that average, a vertex spring keeps each control vertex near the limit
+// surface.
 double get_espr() {
   if (!spring) return 0.;
   double sum = 0.;
@@ -449,8 +450,8 @@ void do_fgfit(Args& args) {
       unpack_vertices();
       _smesh.update_vertex_positions();
       // Each trial of a line search starts from the last accepted projections.  Otherwise, a rejected trial that
-      // overshoots leaves the points on faces from which the local search cannot recover, and the energy of a later
-      // trial is overestimated.
+      // overshoots leaves the points on faces from which the local search cannot recover, and the energy of a
+      // later trial is overestimated.
       gscmf.assign(_accepted_scmf);
       global_neighb_project(_smesh);
       if (verb >= 3) analyze_mesh(sform("it%2d/%-2d", _iter, _niter));
@@ -471,8 +472,8 @@ void do_fgfit(Args& args) {
           for_combination(comb.c, [&](Vertex v, float val) { v_grad(v) += vtop * (a * val); });
         }
       }
-      // D espr.  The energy of each vertex v is spring * mag2(h), where h = v - average(neighbors of v), so it also
-      // depends on those neighbors.
+      // D espr.  The energy of each vertex v is spring * mag2(h), where h = v - average(neighbors of v), so it
+      // also depends on those neighbors.
       if (spring) {
         for (Vertex v : gmesh.vertices()) {
           Homogeneous hh(gmesh.point(v));
@@ -681,8 +682,8 @@ struct LocalPoints {
 };
 
 // The local mesh of an attempted operation and its subdivision, which refers to it.  An attempt holds it through a
-// shared_ptr, so that its commit closure (a std::function, which must be copyable) can keep it; neither member can be
-// copied or moved, because smesh refers to lmesh.
+// shared_ptr, so that its commit closure (a std::function, which must be copyable) can keep it; neither member can
+// be copied or moved, because smesh refers to lmesh.
 struct LocalMesh {
   GMesh lmesh;
   std::optional<SubMesh> smesh;
@@ -762,7 +763,8 @@ void local_all_project(const SubMesh& smesh, const Set<Face>& setgoodf, LocalPoi
   // Solve for the change d = x - p from the current positions p, using the residual r = b - A p: A^T A d = A^T r.
   // Its residual is |A x - b|^2 = |r|^2 - d^T A^T r, which avoids the cancellation in b^T b - x^T A^T b, whose
   // roundoff error can exceed the reduction in rss.  We accumulate in double precision ata = A^T A (only its lower
-  // triangle), atb = A^T r, and rss0 = |r|^2, where each point adds its row of A as `row` and its row of r as `rhs`.
+  // triangle), atb = A^T r, and rss0 = |r|^2, where each point adds its row of A as `row` and its row of r as
+  // `rhs`.
   Matrix<double> ata(n, n), atb(n, 3);
   fill(ata, 0.);
   fill(atb, 0.);
@@ -850,8 +852,8 @@ struct Footprint {
   Array<int> write_vertices, write_faces;
 };
 
-// Record in fp the gmesh state that the commit of a successful operation on eg modifies.  A new vertex vnew of lmesh
-// has no counterpart in gmesh.
+// Record in fp the gmesh state that the commit of a successful operation on eg modifies.  A new vertex vnew of
+// lmesh has no counterpart in gmesh.
 void declare_writes(Footprint& fp, const GMesh& lmesh, const Set<Vertex>& setmv, Edge eg, Vertex vnew = nullptr) {
   for (Vertex v : setmv)
     if (v != vnew) fp.write_vertices.push(lmesh.vertex_id(v));
@@ -1301,8 +1303,8 @@ EResult try_espl(Edge eg, double& edrss, Commit& commit, Footprint& fp) {
   return R_success;
 }
 
-// The outcome of trying the enabled operations on an edge, in order, until one succeeds.  It only reads gmesh and the
-// global state of the points; any successful operation is applied by commit.
+// The outcome of trying the enabled operations on an edge, in order, until one succeeds.  It only reads gmesh and
+// the global state of the points; any successful operation is applied by commit.
 struct EdgeAttempt {
   Vec2<int> vertex_ids;  // The ids of the vertices of the edge.
   EOperation op{OP_ecol};
@@ -1338,12 +1340,13 @@ EdgeAttempt evaluate_edge(Edge e) {
   return attempt;
 }
 
-// After a committed operation, return to ecand some edges near the vertices that it moved (in addition to the edges
-// near the operation that its commit returns), as the change may make an operation on these edges beneficial: none if
-// affect == 0, the edges of these vertices if affect == 1, the edges of their faces if affect == 2, and the edges of
-// the faces within (affect - 2) rings of these vertices if affect >= 3.  On the mannequin and distcap demos, compared
-// to affect == 0, affect == 3 lowered the final energy by 1.6% (with 2% fewer vertices) at the cost of 60-90% more
-// time, affect == 2 by 1% at 25-45% more time, and affect == 4 no more than affect == 3.
+// After a committed operation, return to ecand some edges near the vertices that it moved (in addition to the
+// edges near the operation that its commit returns), as the change may make an operation on these edges
+// beneficial: none if affect == 0, the edges of these vertices if affect == 1, the edges of their faces if
+// affect == 2, and the edges of the faces within (affect - 2) rings of these vertices if affect >= 3.
+// On the mannequin and distcap demos, compared to affect == 0, affect == 3 lowered the final energy by 1.6%
+// (with 2% fewer vertices) at the cost of 60-90% more time, affect == 2 by 1% at 25-45% more time, and
+// affect == 4 no more than affect == 3.
 void add_affected_edges(const Footprint& fp) {
   if (!affect) return;
   Array<Vertex> verts;  // The moved vertices that remain, and then those within (affect - 2) rings of them.
@@ -1439,14 +1442,14 @@ void do_stoc() {
   for (Edge e : gmesh.edges()) ecand.enter(e);
   double cedis = get_edis(), cetot = get_etot();
   int i = 0, nbad = 0, ndiscarded = 0;
-  // The edges are drawn from ecand in batches.  The attempts of a batch are evaluated in parallel on the state at the
-  // start of the batch, and are then processed in sequence.  Processing an attempt either commits its successful
-  // operation (which modifies the mesh and returns the neighboring edges to ecand) or accepts its failure (whose
-  // edge then stays out of ecand), but only if the evaluation remains valid, i.e., if the attempt read no state
-  // modified by an operation committed earlier in the batch; otherwise, the attempt is discarded and its edge
-  // returns to ecand, to be evaluated again.  This is equivalent to a sequential run in the processing order.  That
-  // order is the order drawn, except that the successful attempts are reordered among their positions by
-  // decreasing energy reduction.  (A failure keeps its position, so that it is processed before the successes
+  // The edges are drawn from ecand in batches.  The attempts of a batch are evaluated in parallel on the state at
+  // the start of the batch, and are then processed in sequence.  Processing an attempt either commits its
+  // successful operation (which modifies the mesh and returns the neighboring edges to ecand) or accepts its
+  // failure (whose edge then stays out of ecand), but only if the evaluation remains valid, i.e., if the attempt
+  // read no state modified by an operation committed earlier in the batch; otherwise, the attempt is discarded and
+  // its edge returns to ecand, to be evaluated again.  This is equivalent to a sequential run in the processing
+  // order.  That order is the order drawn, except that the successful attempts are reordered among their positions
+  // by decreasing energy reduction.  (A failure keeps its position, so that it is processed before the successes
   // drawn after it; processing all the successes first would invalidate more failures, as an evaluation reads a
   // larger neighborhood than the edges that a commit returns to ecand.)  Unlike the number of threads, the batch
   // size affects the result; a batch size of 1 gives the sequential algorithm.
@@ -1541,13 +1544,14 @@ void do_reconstruct() {
   showdf(" crep=%g, csharp=%g\n", crep, csharp);
   initialize();
   if (0) {
-    // Fitting with fgfit (Nov 2026, 20 reconstructions) reached a lower energy than gfit, but it is not used, because:
-    // - Longer runs (more evaluations, or an adaptive stop) overfit the geometry to the initial assignment of sharp
-    //   edges, which makes it harder for esha to change that assignment later; at a high esha effort, starting from
-    //   fgfit gave no lower final energy than starting from gfit.
-    // - It extends the surface beyond an open boundary of the points (e.g. distcap) and adds self-intersections, which
-    //   lower the energy without improving the surface.  Vertex springs (-spring 1e-2) reduced the self-intersections
-    //   the most, and edge springs less so; neither prevents the surface from extending.
+    // Fitting with fgfit (Nov 2026, 20 reconstructions) reached a lower energy than gfit, but it is not used,
+    // because:
+    // - Longer runs (more evaluations, or an adaptive stop) overfit the geometry to the initial assignment of
+    //   sharp edges, which makes it harder for esha to change that assignment later; at a high esha effort,
+    //   starting from fgfit gave no lower final energy than starting from gfit.
+    // - It extends the surface beyond an open boundary of the points (e.g. distcap) and adds self-intersections,
+    //   which lower the energy without improving the surface.  Vertex springs (-spring 1e-2) reduced the
+    //   self-intersections the most, and edge springs less so; neither prevents the surface from extending.
     do_fgfit(Args{"50"}.use());  // -fgfit 50
     ecol = true;                 // -ecol
     do_stoc();                   // -stoc

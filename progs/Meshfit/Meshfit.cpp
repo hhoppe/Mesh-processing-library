@@ -138,8 +138,8 @@ float vspring = 0.f;
 // The split vertex springs divide the vector h = v - average(neighbors of v) of a vertex spring into its component
 // along the vertex normal n, which measures bending, and its tangential remainder, which measures the
 // parameterization: bspring * dot(n, h)^2 + tspring * (mag2(h) - dot(n, h)^2).  With bspring == tspring, this is a
-// vertex spring of that weight.  A smaller tspring lets the vertices slide along the surface to fit sharper detail,
-// but if it is too small (bspring / 16 on two surface reconstructions, Dec 2026), the surface folds.
+// vertex spring of that weight.  A smaller tspring lets the vertices slide along the surface to fit sharper
+// detail, but if it is too small (bspring / 16 on two surface reconstructions, Dec 2026), the surface folds.
 float bspring = 0.f;
 float tspring = 0.f;
 float outlierlayer = 5.f;  // In -postfit, remove the points beyond this many local layer thicknesses (0: none).
@@ -157,19 +157,20 @@ bool nooutput = false;
 bool toply = false;
 int verb = 1;
 float feswaasym = .01f;
-// Number of edges whose operations stoc tries concurrently.  The operations are cheaper than in Subdivfit, so larger
-// batches better amortize their parallel scheduling.
+// Number of edges whose operations stoc tries concurrently.  The operations are cheaper than in Subdivfit, so
+// larger batches better amortize their parallel scheduling.
 int batch = 128;
 // After an operation, extent of the edges near the vertices it moved that return to ecand.  Over 10 seeds of the
-// mannequin and distcap reconstructions, -batch 128 -affect 2 changed the final energy by +0.2% (t = 0.9) and -1.5%
-// (t = -3.7) relative to the former sequential algorithm, in 33% less time.
+// mannequin and distcap reconstructions, -batch 128 -affect 2 changed the final energy by +0.2% (t = 0.9) and
+// -1.5% (t = -3.7) relative to the former sequential algorithm, in 33% less time.
 int affect = 2;
 
 WSA3dStream oa3d{std::cout};
 const int sdebug = getenv_int("MESHFIT_DEBUG");  // 0, 1, or 2.
 
-// The optimization operates in the original coordinates.  The frame to the unit cube is used for spatial queries, and
-// its scale defines the units of the parameters crep and do_outlierdelete(): they are relative to the object size.
+// The optimization operates in the original coordinates.  The frame to the unit cube is used for spatial queries,
+// and its scale defines the units of the parameters crep and do_outlierdelete(): they are relative to the object
+// size.
 Frame xform;  // Original mesh + pts -> mesh + pts in the unit cube.
 float xform_scale = 0.f;
 Bbox<float, 3> gbbox;  // Bounding box of the original mesh + pts.
@@ -191,25 +192,25 @@ constexpr float k_mincos = -1.f / 3.f;         // Equals cos(109.471 degrees), t
 constexpr auto k_spring_sched = V(1e-2f, 1e-3f, 1e-4f, 1e-8f);
 constexpr int k_max_gfit_iter = 30;
 // For -fgfit 0, the L-BFGS optimization stops when the energy decreases by less than this fraction over the last
-// k_fgfit_window iterations.  On 20 surface reconstructions (Nov 2026), it stopped after 33 to 146 evaluations (57 on
-// average), and the final energies of -reconstruct matched those obtained after a converged fgfit, within the noise
-// of the stochastic simplification; tolerances of 3e-3 and 1e-3 were no better.  In contrast, a fixed budget of 50
-// evaluations was too few for some meshes.
+// k_fgfit_window iterations.  On 20 surface reconstructions (Nov 2026), it stopped after 33 to 146 evaluations (57
+// on average), and the final energies of -reconstruct matched those obtained after a converged fgfit, within the
+// noise of the stochastic simplification; tolerances of 3e-3 and 1e-3 were no better.  In contrast, a fixed budget
+// of 50 evaluations was too few for some meshes.
 constexpr double k_fgfit_min_relative_decrease = 1e-2;
 constexpr int k_fgfit_window = 10;
 constexpr int k_max_fgfit_neval = 300;
 
 // The optimizer begins with a line search whose initial step has unit length, measured over its entire vector of
 // coordinates of all n vertices.  If the gradient is roughly uniform, the average displacement of a vertex is
-// therefore proportional to 1 / sqrt(n).  For roughly uniform triangles on a surface of given area, the average edge
-// length is also proportional to 1 / sqrt(n).  Consequently, this first step displaces the vertices by a fixed
-// fraction of the average edge length, irrespective of n.  This edge length argument seems to obviate the need to
-// explicitly account for mesh density in the scale factor below.
+// therefore proportional to 1 / sqrt(n).  For roughly uniform triangles on a surface of given area, the average
+// edge length is also proportional to 1 / sqrt(n).  Consequently, this first step displaces the vertices by a
+// fixed fraction of the average edge length, irrespective of n.  This edge length argument seems to obviate the
+// need to explicitly account for mesh density in the scale factor below.
 // (For k_fgfit_scale == 1, that fraction is about 0.8 on the mannequin, for both n == 7836 and n == 689.)
 // The optimizer has no parameter for this step length, so we instead scale the coordinates that it sees: the step
 // becomes 1 / k_fgfit_scale of the size of the object.
-// A larger factor reduces the energy of short runs on coarse meshes, and avoids line search failures caused by points
-// left projecting onto the wrong faces.  Values from 10 to 10'000 are within a few percent of each other.
+// A larger factor reduces the energy of short runs on coarse meshes, and avoids line search failures caused by
+// points left projecting onto the wrong faces.  Values from 10 to 10'000 are within a few percent of each other.
 constexpr double k_fgfit_scale = 10.;
 std::optional<WFile> wf_record;
 float gdiam;
@@ -318,8 +319,8 @@ std::pair<Vector, float> vspring_vector(Vertex v) {
   return {sum * -fac, fac};
 }
 
-// Optional per-vertex factors on the vertex springs, from the key "vspring_factor" of the input mesh's vertex strings
-// (EXPERIMENTAL, Dec 2026: adaptive regularization); vertices without the key have factor 1.
+// Optional per-vertex factors on the vertex springs, from the key "vspring_factor" of the input mesh's vertex
+// strings (EXPERIMENTAL, Dec 2026: adaptive regularization); vertices without the key have factor 1.
 Map<Vertex, float> g_vspring_factor;
 
 float vspring_factor(Vertex v) {
@@ -335,8 +336,8 @@ double get_evspr() {
 }
 
 // During fgfit, the face data normals are frozen at their initial values, so that the energy of the normal springs
-// is a smooth (quadratic) function of the vertex positions; otherwise it jumps whenever a point projects onto another
-// face, which makes the line searches fail.
+// is a smooth (quadratic) function of the vertex positions; otherwise it jumps whenever a point projects onto
+// another face, which makes the line searches fail.
 Map<Face, Vector> g_frozen_face_nor;
 
 // Returns the sum of the normals of the points projecting onto face f (with vertices va), omitting those of points
@@ -353,8 +354,8 @@ Vector face_data_normal(Face f, CArrayView<Vertex> va) {
   return sum;
 }
 
-// Calls func(v1, v2, d, w, nor) for each edge (v1, v2) of each face with a data normal nor (unit length), where d is
-// the component along nor of the edge vector v2 - v1 and w is its weight, so that its energy is w * d^2.
+// Calls func(v1, v2, d, w, nor) for each edge (v1, v2) of each face with a data normal nor (unit length), where d
+// is the component along nor of the edge vector v2 - v1 and w is its weight, so that its energy is w * d^2.
 template <typename Func> void for_nspring_edges(Func func) {
   InlinedArray<Vertex, 4> va;
   for (Face f : mesh.faces()) {
@@ -595,9 +596,9 @@ void project_points_spatially() {
 // Update the projections of all points, each using a local search from its current closest face.
 // The projections of the points are computed in parallel, and then the points are moved among the face point sets.
 void reproject_from_cmf() {
-  // A debugging aid: the global search makes the energy independent of earlier projections, at several times the cost.
-  // For a mesh with quads, its spatial structure assumes that the mesh stays within the unit bbox, which fgfit may
-  // violate.
+  // A debugging aid: the global search makes the energy independent of earlier projections, at several times the
+  // cost.  For a mesh with quads, its spatial structure assumes that the mesh stays within the unit bbox, which
+  // fgfit may violate.
   static const bool force_global_project = getenv_bool("FORCE_GLOBAL_PROJECT");
   if (force_global_project) {
     Warning("Using FORCE_GLOBAL_PROJECT");
@@ -640,7 +641,8 @@ bool g_normals_removed = false;  // Whether remove_mesh_normals() has run (so th
 
 // Remove any normals of the mesh, which would become stale as the vertices move.  They are kept until the first
 // operation on the mesh or the first output of it (perhaps_initialize() or do_record()), so that the mesh is
-// available as read until then.  (Before the mesh is read, e.g. for an early '-record', there is nothing to remove.)
+// available as read until then.  (Before the mesh is read, e.g. for an early '-record', there is nothing to
+// remove.)
 void remove_mesh_normals() {
   if (g_normals_removed || mesh.empty()) return;
   g_normals_removed = true;
@@ -732,9 +734,9 @@ void do_outlierdelete(Args& args) {
 // Remove the points that lie outside the local layer of points where they project onto the mesh.  For each point,
 // the k points nearest its closest point on the mesh, among those whose normals are within 60 degrees of the face
 // normal there, define a layer by their principal components.  The point is removed if its offset along the layer
-// normal exceeds thickness_factor times the layer thickness (the standard deviation along that normal), i.e., if it
-// lies outside a tubular neighborhood of the layer.  Such points, e.g. from the back side of a thin plate that the
-// initial mesh does not reconstruct, would otherwise pull the surface into folds.
+// normal exceeds thickness_factor times the layer thickness (the standard deviation along that normal), i.e., if
+// it lies outside a tubular neighborhood of the layer.  Such points, e.g. from the back side of a thin plate that
+// the initial mesh does not reconstruct, would otherwise pull the surface into folds.
 void remove_layer_outliers(float thickness_factor) {
   perhaps_initialize();
   HH_TIMER("_outlierlayer");
@@ -906,8 +908,8 @@ template <typename Func>
 }
 
 // The energy of fgfit on a triangle mesh, and its gradient.  The connectivity is constant during fgfit, so the
-// vertices, faces, and their adjacencies are copied into flat arrays, over which the energy and gradient are evaluated
-// in parallel (rather than by traversing the GMesh), and the mesh is updated only at the end.  As in
+// vertices, faces, and their adjacencies are copied into flat arrays, over which the energy and gradient are
+// evaluated in parallel (rather than by traversing the GMesh), and the mesh is updated only at the end.  As in
 // reproject_from_cmf(), each point is reprojected by a walk from its closest face over the faces adjacent to the
 // vertices of that face.  All sums are accumulated in a fixed order, so the results do not depend on the number of
 // threads.
@@ -935,8 +937,9 @@ class FlatFgfit : noncopyable {
     int vi;
     Vector grad;
   };
-  // The gradient contributions of the points are computed in chunks of points, and are placed in buckets by block of
-  // vertices, so that each block of vertices can then accumulate its contributions in parallel and in a fixed order.
+  // The gradient contributions of the points are computed in chunks of points, and are placed in buckets by block
+  // of vertices, so that each block of vertices can then accumulate its contributions in parallel and in a fixed
+  // order.
   static constexpr int k_point_chunks = 128, k_vertex_blocks = 128;
   static constexpr int k_block_size = 4096;          // For the sums over vertices and faces.
   const double _scale{k_fgfit_scale * xform_scale};  // Maps original coordinates to those seen by the optimizer.
@@ -1067,8 +1070,8 @@ FlatFgfit::Rows FlatFgfit::transpose(const Rows& rows, int n) {
 }
 
 // Update the closest face fi of the point p by walking over the faces adjacent to the vertices of fi, until fi no
-// longer changes.  As in project_point_neighborhood(), this finds a local minimum of the distance.  A face is skipped
-// if its bounding box is no closer than the closest point so far.
+// longer changes.  As in project_point_neighborhood(), this finds a local minimum of the distance.  A face is
+// skipped if its bounding box is no closer than the closest point so far.
 void FlatFgfit::project(const Point& p, int& fi, Bary& ret_bary, Point& ret_clp) const {
   auto best = project_point_triangle(p, triangle(fi));
   const Vector4 p4(p[0], p[1], p[2], 0.f);
@@ -1400,9 +1403,9 @@ void do_fgfit(Args& args) {
     }
   };
   if (nspring) {
-    // The points already project onto faces (from perhaps_initialize()), so face_data_normal() computes the current
-    // face data normals here.  Outside of fgfit, g_frozen_face_nor is empty, and the normal-spring energy reported by
-    // analyze_mesh() is computed from the current projections.
+    // The points already project onto faces (from perhaps_initialize()), so face_data_normal() computes the
+    // current face data normals here.  Outside of fgfit, g_frozen_face_nor is empty, and the normal-spring energy
+    // reported by analyze_mesh() is computed from the current projections.
     Map<Face, Vector> frozen;
     InlinedArray<Vertex, 4> va;
     for (Face f : mesh.faces()) {
@@ -1748,8 +1751,9 @@ int vertex_num_sharp_edges(Vertex v) {
   return nsharpe;
 }
 
-// The ids of the vertices and faces whose state an attempted operation reads, and of those that its commit modifies.
-// For a face, the state is the set of points projecting onto it (f_setpts) and their projections (pt.cmf, pt.clp).
+// The ids of the vertices and faces whose state an attempted operation reads, and of those that its commit
+// modifies.  For a face, the state is the set of points projecting onto it (f_setpts) and their projections
+// (pt.cmf, pt.clp).
 struct Footprint {
   Array<int> read_vertices, read_faces;  // These may contain duplicates.
   Array<int> write_vertices, write_faces;
@@ -1758,9 +1762,9 @@ struct Footprint {
 // Applies a successful operation to the mesh and to the projections of the points.
 using Commit = std::function<void()>;
 
-// Record in fp the state modified by the commit of an operation that moves the vertices `moved` (and that may create
-// vertices and faces, which no other attempt can have read): the positions of these vertices, and the points of their
-// faces, which get reprojected.
+// Record in fp the state modified by the commit of an operation that moves the vertices `moved` (and that may
+// create vertices and faces, which no other attempt can have read): the positions of these vertices, and the
+// points of their faces, which get reprojected.
 void declare_writes(Footprint& fp, CArrayView<Vertex> moved) {
   for (Vertex v : moved) {
     fp.write_vertices.push(mesh.vertex_id(v));
@@ -2111,10 +2115,10 @@ bool conflicts(const Footprint& fp, const Set<int>& written_vertices, const Set<
   return false;
 }
 
-// After a committed operation, return to ecand some edges near the vertices that it moved (in addition to the edges
-// near the operation that its commit returns): none if affect == 0, the edges of these vertices if affect == 1, the
-// edges of their faces if affect == 2, and the edges of the faces within (affect - 2) rings of these vertices if
-// affect >= 3.  (See also Subdivfit.)
+// After a committed operation, return to ecand some edges near the vertices that it moved (in addition to the
+// edges near the operation that its commit returns): none if affect == 0, the edges of these vertices if
+// affect == 1, the edges of their faces if affect == 2, and the edges of the faces within (affect - 2) rings of
+// these vertices if affect >= 3.  (See also Subdivfit.)
 void add_affected_edges(const Footprint& fp) {
   if (!affect) return;
   Array<Vertex> verts;  // The moved vertices that remain, and then those within (affect - 2) rings of them.
@@ -2152,13 +2156,13 @@ void do_stoc() {
   op_stat.notswaps = 0;
   int ni = 0, nbad = 0, ndiscarded = 0, lecol = 0, lespl = 0, leswa = 0;
   for (Edge e : mesh.edges()) ecand.enter(e);
-  // As in Subdivfit, the edges are drawn from ecand in batches.  The attempts of a batch are evaluated in parallel on
-  // the state at the start of the batch, and are then processed in sequence.  Processing an attempt either commits
-  // its successful operation or accepts its failure, but only if the evaluation remains valid, i.e., if the attempt
-  // read no state modified by an operation committed earlier in the batch; otherwise, the attempt is discarded and
-  // its edge returns to ecand.  The processing order is the order drawn, except that the successful attempts are
-  // reordered among their positions by decreasing energy reduction.  Unlike the number of threads, the batch size
-  // affects the result.
+  // As in Subdivfit, the edges are drawn from ecand in batches.  The attempts of a batch are evaluated in parallel
+  // on the state at the start of the batch, and are then processed in sequence.  Processing an attempt either
+  // commits its successful operation or accepts its failure, but only if the evaluation remains valid, i.e., if
+  // the attempt read no state modified by an operation committed earlier in the batch; otherwise, the attempt is
+  // discarded and its edge returns to ecand.  The processing order is the order drawn, except that the successful
+  // attempts are reordered among their positions by decreasing energy reduction.  Unlike the number of threads,
+  // the batch size affects the result.
   assertx(batch >= 1);
   while (!ecand.empty()) {
     Array<Edge> edges;
@@ -2262,9 +2266,9 @@ void apply_schedule() {
   }
 }
 
-// Refit a given mesh, e.g., a surface reconstruction, with one fgfit pass.  (A second pass, which refreezes the face
-// data normals from the first pass's projections, was more accurate on simulated scans with exact point normals, but
-// on real scans (Dec 2026) it sharpened the scan seams into creases.)
+// Refit a given mesh, e.g., a surface reconstruction, with one fgfit pass.  (A second pass, which refreezes the
+// face data normals from the first pass's projections, was more accurate on simulated scans with exact point
+// normals, but on real scans (Dec 2026) it sharpened the scan seams into creases.)
 void do_postfit() {
   if (outlierlayer) remove_layer_outliers(outlierlayer);
   do_fgfit(Args{"0"}.use());  // -fgfit 0
@@ -2277,19 +2281,19 @@ void do_postfit() {
 // a coarse version of the mesh, simplified (as by "MeshToPm -fit 0") to about 7 points per vertex, whose
 // shape is little affected by the noise:
 // - kappa_c * s, its curvature (the median over vertices of the mean normal change per edge length);
-// - sigma_v / s, the noise at the scale of a vertex of the mesh: at random points, the signed distance to the coarse
-//   mesh averaged over the max(1, round(n_p)) nearest points on the same side (n_p is the number of points per vertex
-//   of the mesh), minus its average over the 256 nearest, which removes the coarse mesh's own deviation from the
-//   shape.  The median (1.4826 times the median absolute value) ignores the heavy tail of bad regions such as
-//   misregistered seams.
-// Averaging over a vertex's points measures the noise that the vertex sees, including noise that is correlated among
-// neighboring points.  The constant was fitted to the visually best refits (by SSIM over six views) of simulated
-// scans with estimated normals (100k points, sensor noise 0.1 and misregistration 0.15 or 0.3 point spacings, and
-// coarser meshes with up to 7 points per vertex).  With stronger noise that erases fine detail, the best weight is
-// higher (up to 3 times), since then only smoothing helps.  The calibration depends on the coarse mesh: one simplified
-// for its geometry only ("-norfac 0") follows the noise more closely and predicts the best weight about half as
-// accurately (mean |log2| error .48 versus .29 over the calibration scans), and so may a change of the defaults of
-// MeshSimplifier.
+// - sigma_v / s, the noise at the scale of a vertex of the mesh: at random points, the signed distance to the
+//   coarse mesh averaged over the max(1, round(n_p)) nearest points on the same side (n_p is the number of points
+//   per vertex of the mesh), minus its average over the 256 nearest, which removes the coarse mesh's own deviation
+//   from the shape.  The median (1.4826 times the median absolute value) ignores the heavy tail of bad regions
+//   such as misregistered seams.
+// Averaging over a vertex's points measures the noise that the vertex sees, including noise that is correlated
+// among neighboring points.  The constant was fitted to the visually best refits (by SSIM over six views) of
+// simulated scans with estimated normals (100k points, sensor noise 0.1 and misregistration 0.15 or 0.3 point
+// spacings, and coarser meshes with up to 7 points per vertex).  With stronger noise that erases fine detail, the
+// best weight is higher (up to 3 times), since then only smoothing helps.  The calibration depends on the coarse
+// mesh: one simplified for its geometry only ("-norfac 0") follows the noise more closely and predicts the best
+// weight about half as accurately (mean |log2| error .48 versus .29 over the calibration scans), and so may a
+// change of the defaults of MeshSimplifier.
 [[nodiscard]] float estimate_vspring(const GMesh& gmesh, CArrayView<Point> points, CArrayView<Vector> normals) {
   HH_TIMER("_estimate");
   const int npts = points.num();

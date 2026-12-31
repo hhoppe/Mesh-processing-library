@@ -17,8 +17,8 @@ bool boxes_overlap(const Vec<float, D>& a0, const Vec<float, D>& a1, const Vec<f
   return true;
 }
 
-// Random boxes (mostly small, some extending outside the unit cube), searched with random query boxes, compared with
-// a brute-force search.  With allow_duplication(), an element may be reported more than once.
+// Random boxes (mostly small, some extending outside the unit cube), searched with random query boxes, compared
+// with a brute-force search.  With allow_duplication(), an element may be reported more than once.
 template <int D> void test_random_searches(int maxlevel, float fsize) {
   using KD = Kdtree<int, D>;
   using VecD = Vec<float, D>;
@@ -77,9 +77,9 @@ template <int D> void test_random_searches(int maxlevel, float fsize) {
   SHOW(D, maxlevel, fsize, num_found, num_reports);
 }
 
-// Query boxes whose coordinates are multiples of 1/32, so that they often lie exactly on splitting planes, and which
-// often have zero extent along some axes (e.g., the point queries of HiddenLineRemoval), compared with a brute-force
-// search.
+// Query boxes whose coordinates are multiples of 1/32, so that they often lie exactly on splitting planes, and
+// which often have zero extent along some axes (e.g., the point queries of HiddenLineRemoval), compared with a
+// brute-force search.
 template <int D> void test_degenerate_searches(int maxlevel, float fsize) {
   using KD = Kdtree<int, D>;
   using VecD = Vec<float, D>;
@@ -255,8 +255,8 @@ int main() {
   test_random_searches<3>(6, .5f);
   test_callback_returns();
   {
-    // With allow_duplication(), a point query lying exactly on a splitting plane finds the element that straddles the
-    // plane, although that element is stored only in the two child subtrees.
+    // With allow_duplication(), a point query lying exactly on a splitting plane finds the element that straddles
+    // the plane, although that element is stored only in the two child subtrees.
     using KD = Kdtree<int, 1>;
     KD kd;
     kd.allow_duplication(1.f);

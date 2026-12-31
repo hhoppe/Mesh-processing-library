@@ -274,8 +274,8 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     for (Edge e : mesh.edges(v)) sum += mesh.length(e), num++;
     density.enter(v, sum / float(max(num, 1)));
   }
-  // The density at a new point p, given nearby vertices: the largest one that respects the growth rate from each of
-  // them (so the density at p is at most that at the loop plus the growth rate times the distance to the loop).
+  // The density at a new point p, given nearby vertices: the largest one that respects the growth rate from each
+  // of them (so the density at p is at most that at the loop plus the growth rate times the distance to the loop).
   const auto density_at = [&](const Point& p, CArrayView<Vertex> vertices) {
     if (!options.size_growth) return float(mean(transformed(vertices, [&](Vertex v) { return density.get(v); })));
     float d = BIGFLOAT;
@@ -286,8 +286,8 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
   // (1) Triangulate the loop.
   Array<Vec3<int>> triangles;  // Indices into va.
   if (n <= options.max_dp_vertices) {
-    // For the sub-loop va[i..k] (closed by the edge (i, k)), the weight of its best triangulation (largest dihedral
-    // angle, then area), the apex m of its triangle on edge (i, k), and the unit normal of that triangle.
+    // For the sub-loop va[i..k] (closed by the edge (i, k)), the weight of its best triangulation (largest
+    // dihedral angle, then area), the apex m of its triangle on edge (i, k), and the unit normal of that triangle.
     const float k_invalid = BIGFLOAT;
     Matrix<float> max_angle(V(n, n), 0.f);
     Matrix<double> area(V(n, n), 0.);
@@ -328,9 +328,10 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
       }
     }
     // This fails only if every triangulation of the loop would create an edge already in the mesh.  (It has not
-    // happened in practice.)  Splitting the loop along some diagonal (e.g., the shortest absent "halfway" diagonal)
-    // and recursing would fail in the same cases, since it also yields a triangulation of the loop; a fallback that
-    // always works would instead start from the fan (as for a large loop below), then refine and fair it.
+    // happened in practice.)  Splitting the loop along some diagonal (e.g., the shortest absent "halfway"
+    // diagonal) and recursing would fail in the same cases, since it also yields a triangulation of the loop; a
+    // fallback that always works would instead start from the fan (as for a large loop below), then refine and
+    // fair it.
     if (max_angle[0, n - 1] == k_invalid) return result;
     Array<Vec2<int>> stack{V(0, n - 1)};
     while (!stack.empty()) {
@@ -426,12 +427,14 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
   }
 
   // (3) Fair the new vertices, by minimizing sum_v w_v |L(v)|^2 / A_v, where L(v) is the cotangent Laplacian
-  // sum_u (cot a_vu + cot b_vu) / 2 * (p_u - p_v), and A_v is a third of the area of the faces around v.  (Without the
-  // division by the area, the fill is biased wherever the vertex density varies, as it does in a graded patch.)
-  // The sum is over the new vertices, with w_v = 1, and the loop vertices, with w_v = options.rim_weight.  Without the
-  // loop vertices, the minimum has all L(v) = 0, so it is that of the membrane energy.  Each v is one row of a linear
-  // least-squares system.  The cotangents and areas are computed only once, from the unfaired triangles, and are not
-  // updated as the vertices move.  So the energy is quadratic, and its minimum is given by a single linear system.
+  // sum_u (cot a_vu + cot b_vu) / 2 * (p_u - p_v), and A_v is a third of the area of the faces around v.
+  // (Without the division by the area, the fill is biased wherever the vertex density varies, as it does in a
+  // graded patch.)
+  // The sum is over the new vertices, with w_v = 1, and the loop vertices, with w_v = options.rim_weight.  Without
+  // the loop vertices, the minimum has all L(v) = 0, so it is that of the membrane energy.  Each v is one row of a
+  // linear least-squares system.  The cotangents and areas are computed only once, from the unfaired triangles,
+  // and are not updated as the vertices move.  So the energy is quadratic, and its minimum is given by a single
+  // linear system.
   if (options.fair && added_vertices.num()) {
     const bool closed_rings = ranges::none_of(va, [&](Vertex v) { return mesh.is_boundary(v); });
     const int nn = added_vertices.num();
@@ -439,8 +442,8 @@ FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f, const FairTrian
     for_int(i, nn) index.enter(added_vertices[i], i);
     Array<Vertex> row_vertices(added_vertices);
     if (options.rim_weight > 0.f && closed_rings) row_vertices.push_array(va);
-    // Solve in a local frame, because the tolerance of SparseLls assumes coordinates of magnitude 1.  (The equations
-    // are invariant to translation, since the coefficients of each row sum to zero.)
+    // Solve in a local frame, because the tolerance of SparseLls assumes coordinates of magnitude 1.
+    // (The equations are invariant to translation, since the coefficients of each row sum to zero.)
     const Point origin = mean(pa);
     const float scale = max(transformed(pa, [&](const Point& p) { return dist(p, origin); })) + 1e-30f;
     struct Entry {
@@ -944,7 +947,7 @@ Vnors::Vnors(const GMesh& mesh, Vertex v, EType nortype) {
     const int avn = av.num();
     Vector vec{};
     // It once seemed that "double" was needed below to overcome an apparent problem with poorly computed surface
-    // normals.  However, the problem lay in the geometry. Prefiltering with "Filtermesh -taubinsmooth 4" solved it.
+    // normals.  However, the problem lay in the geometry.  Prefiltering with "Filtermesh -taubinsmooth 4" solved it.
     // EType::angle still seems like a good scheme.
     Polygon poly;
     switch (nortype) {
@@ -954,8 +957,8 @@ Vnors::Vnors(const GMesh& mesh, Vertex v, EType nortype) {
           if (i1 == av.num()) i1 = 0;
           mesh.polygon(af[i], poly);
           const Vector face_normal = poly.get_normal();
-          // A degenerate face (e.g., with coincident vertices) has a zero normal and contributes nothing; skipping it
-          // also avoids passing a zero vector to angle_between_unit_vectors(), which asserts in debug builds.
+          // A degenerate face (e.g., with coincident vertices) has a zero normal and contributes nothing; skipping
+          // it also avoids passing a zero vector to angle_between_unit_vectors(), which asserts in debug builds.
           if (is_zero(face_normal)) continue;
           const float ang = angle_between_unit_vectors(ok_normalized(mesh.point(av[i]) - vp),
                                                        ok_normalized(mesh.point(av[i1]) - vp));

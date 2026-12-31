@@ -50,9 +50,9 @@ constexpr float k_Contour_undefined = 1e31f;  // Represents undefined distance, 
 // Protected content in this class just factors functions common to Contour2d, Contour3dMesh, and Contour3d.
 template <int D, typename VertexData = Vec0<int>> class ContourBase {
  public:
-  // For summary text output; may be set to nullptr.  For &std::cout, the summary is shown using showdf(), which also
-  // records it in diagnostics_transcript() (e.g., as the comments of a PLY file) and keeps it out of std::cout after
-  // keep_diagnostics_out_of_stdout().
+  // For summary text output; may be set to nullptr.  For &std::cout, the summary is shown using showdf(), which
+  // also records it in diagnostics_transcript() (e.g., as the comments of a PLY file) and keeps it out of
+  // std::cout after keep_diagnostics_out_of_stdout().
   void set_ostream(std::ostream* os) { _os = os; }
   void set_vertex_tolerance(float tol) {  // If nonzero, do binary search; tol is absolute domain distance.
     _vertex_tol = tol;

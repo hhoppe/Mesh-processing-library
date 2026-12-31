@@ -174,10 +174,11 @@ class SphereMapper::Implementation {
   }
 
  private:
-  // The floating-point type for the positions on the sphere and for the optimization.  It is double because a triangle
-  // may become a sliver whose height on the sphere is near the rounding error of float coordinates (6e-8), and its
-  // vertices would then be unable to move.  This was observed on meshes of 400K vertices or more.  It also works with
-  // float, which is ~10% faster.  (The constants are float literals because they are promoted to Precision.)
+  // The floating-point type for the positions on the sphere and for the optimization.  It is double because a
+  // triangle may become a sliver whose height on the sphere is near the rounding error of float coordinates
+  // (6e-8), and its vertices would then be unable to move.  This was observed on meshes of 400K vertices or more.
+  // It also works with float, which is ~10% faster.  (The constants are float literals because they are promoted
+  // to Precision.)
   using Precision = double;
   using SphPoint = Vec3<Precision>;   // A position on the unit sphere.
   using SphVector = Vec3<Precision>;  // A direction, e.g., tangent to the sphere or normal to the plane of an arc.
@@ -209,12 +210,12 @@ class SphereMapper::Implementation {
   StretchScaling _scaling;
 
   // Given a parametric arc on the sphere (from point x0, rotate by theta in direction l over the angle
-  // interval [itmin, itmax], where l is tangent to the sphere at x0), determine the shrunken theta interval (modified
-  // [itmin, itmax] for which the resulting point is in the positive halfspace of the provided normal.
+  // interval [itmin, itmax], where l is tangent to the sphere at x0), determine the shrunken theta interval
+  // (modified [itmin, itmax] for which the resulting point is in the positive halfspace of the provided normal.
   // It assumes all the given vectors are unit length.
   // The interval must be either the whole circle (given as (-k_tau, k_tau)), or smaller than a halfcircle.
-  // Value itmin must be between -k_tau/2 and k_tau/2, so that the intersection can be expressed as a single interval.
-  // If the circle lies in the halfspace plane (to within roundoff), the interval is left unchanged.
+  // Value itmin must be between -k_tau/2 and k_tau/2, so that the intersection can be expressed as a single
+  // interval.  If the circle lies in the halfspace plane (to within roundoff), the interval is left unchanged.
   static void intersect_param_circle_halfspace(const SphPoint& x0, const SphVector& l, const SphVector& nhs,
                                                Precision& itmin, Precision& itmax) {
     Precision tmin;
@@ -473,9 +474,10 @@ class SphereMapper::Implementation {
     return {x0, gain};
   }
 
-  // Returns false if the point sph is too far from the 1-ring of vertex v to lie within its spherical polygon.  (A
-  // polygon whose vertices lie in a cap smaller than a hemisphere is contained in that cap, assuming that its interior
-  // is the smaller side; this is only certain if the cap is small, so a point is otherwise assumed to be near.)
+  // Returns false if the point sph is too far from the 1-ring of vertex v to lie within its spherical polygon.
+  // (A polygon whose vertices lie in a cap smaller than a hemisphere is contained in that cap, assuming that its
+  // interior is the smaller side; this is only certain if the cap is small, so a point is otherwise assumed to be
+  // near.)
   [[nodiscard]] bool is_near_1ring(const SphPoint& sph, int v, int someface) const {
     SphVector sum{};
     for (const auto [vv, unused_ff] : _pmi.ccw_vertices(v, someface)) sum += _sphmap[vv];
@@ -486,8 +488,8 @@ class SphereMapper::Implementation {
     return radius > .5f || dist(sph, center) <= radius * 1.01f + 8.f * k_eps;
   }
 
-  // Place the new vertex v of a vertex split within the kernel of its 1-ring, and return the number of iterations of
-  // the subsequent optimization of its neighbors.
+  // Place the new vertex v of a vertex split within the kernel of its 1-ring, and return the number of iterations
+  // of the subsequent optimization of its neighbors.
   int place_vertex_split(int v, int someface) {
     int nei_iter = _optim_vsplit_nei_iter;
     if (int vsh1, vsh2; _options.respect_sharp_edges && vertex_is_on_sharp_edge(_pmi, v, someface, vsh1, vsh2)) {
@@ -503,18 +505,20 @@ class SphereMapper::Implementation {
     } else {
       const auto edge_normals = gather_1ring_external_edges(v, someface);
       const std::optional<SphPoint> center = kernel_centroid_of_spherical_polygon(edge_normals);
-      // If a tiny 1-ring has collapsed onto a great circle, up to rounding, its kernel may not be empty, but instead
-      // be located anywhere along that circle (or, if the 1-ring is inverted, on the opposite side of the sphere).
+      // If a tiny 1-ring has collapsed onto a great circle, up to rounding, its kernel may not be empty, but
+      // instead be located anywhere along that circle (or, if the 1-ring is inverted, on the opposite side of the
+      // sphere).
       // A vertex placed there has faces that span much of the sphere, and which the later optimization does not
       // repair.  (It happened in 1 of 10 runs on happy_vrip, where one such face had 73% of the total stretch.)
       if (center && is_near_1ring(*center, v, someface)) {
         _sphmap[v] = *center;
       } else {
-        // The 1-ring polygon is degenerate, or it is not star-shaped, e.g. when two of its edges lie on a common great
-        // circle with opposite orientations, so there is no point from which all its vertices are visible.  Fall back
-        // to the centroid of the 1-ring vertices.  That centroid may lie outside the (empty) kernel, which flips an
-        // adjacent face and leaves the vertex unable to ever move again, because each later line search finds an
-        // empty interval.  Therefore also optimize the 1-ring neighbors below, to let the kernel open up.
+        // The 1-ring polygon is degenerate, or it is not star-shaped, e.g. when two of its edges lie on a common
+        // great circle with opposite orientations, so there is no point from which all its vertices are visible.
+        // Fall back to the centroid of the 1-ring vertices.  That centroid may lie outside the (empty) kernel,
+        // which flips an adjacent face and leaves the vertex unable to ever move again, because each later line
+        // search finds an empty interval.  Therefore also optimize the 1-ring neighbors below, to let the kernel
+        // open up.
         Warning("Empty kernel for the 1-ring of a vertex split");
         nei_iter = 5;  // It can be a large number because this case is rare.
         SphVector centroid{};
@@ -527,8 +531,8 @@ class SphereMapper::Implementation {
     return nei_iter;
   }
 
-  // Optimize the new vertex v of a vertex split, and its neighbors nei_iter times, consuming two of the given random
-  // numbers in each optimization of a vertex.
+  // Optimize the new vertex v of a vertex split, and its neighbors nei_iter times, consuming two of the given
+  // random numbers in each optimization of a vertex.
   void optimize_vertex_split(int v, int someface, int nei_iter, const StretchScaling& scaling, const float* randoms) {
     const auto optimize = [&](int vv, int ff) {
       const float rand1 = *randoms++, rand2 = *randoms++;
@@ -552,10 +556,10 @@ class SphereMapper::Implementation {
 
   // A vertex split whose optimization (of its new vertex vt and the neighbors of vt) is deferred, so that the
   // optimizations of consecutive vertex splits whose neighborhoods are disjoint can run in parallel.  The
-  // optimization of vt reads the positions of the vertices within distance 2 of vt and writes those within distance
-  // 1, so the results are identical to those of the sequential optimizations if the vertex splits have disjoint
-  // 2-rings.  Each one gets in advance the random numbers and the stretch scaling (which depends on the surface
-  // area, updated by each vertex split) that it would have used sequentially.
+  // optimization of vt reads the positions of the vertices within distance 2 of vt and writes those within
+  // distance 1, so the results are identical to those of the sequential optimizations if the vertex splits have
+  // disjoint 2-rings.  Each one gets in advance the random numbers and the stretch scaling (which depends on the
+  // surface area, updated by each vertex split) that it would have used sequentially.
   struct PendingVsplit {
     int vs, vt, vl, vr, fnew;
     int nei_iter;
@@ -680,17 +684,19 @@ class SphereMapper::Implementation {
     if (_options.verbose >= 2) std::cerr << sform("nv=%d", nv) << std::flush;
     const Array<int> someface = _pmi.gather_someface();
     Array<SphPoint> ar_sph(nv);
-    // The change of a vertex: its displacement relative to _optim_movetol, plus the decrease of the objective function
-    // relative to gaintol, plus a fraction of the later changes of its neighbors.  The vertex is optimized again while
-    // its change exceeds 1.  The decrease of the objective function is important because a triangle may become a long
-    // sliver on the sphere, whose vertices can only move within a region as thin as the sliver; then each displacement
-    // is tiny, although it greatly reduces the stretch.  (On the 29M vertices of guang, 10 slivers had most of it.)
+    // The change of a vertex: its displacement relative to _optim_movetol, plus the decrease of the objective
+    // function relative to gaintol, plus a fraction of the later changes of its neighbors.  The vertex is
+    // optimized again while its change exceeds 1.  The decrease of the objective function is important because a
+    // triangle may become a long sliver on the sphere, whose vertices can only move within a region as thin as the
+    // sliver; then each displacement is tiny, although it greatly reduces the stretch.  (On the 29M vertices of
+    // guang, 10 slivers had most of it.)
     Array<float> ar_change(nv);
     Array<float> ar_new_change(nv);
     // The objective function of a perfect map is normalized to equal this total area.
     const float total_objective = float(_options.optimize_inverse ? _domain_area : _surface_area);
     // The tolerance is relative to the average over the vertices.  It is tightened (up to 100 times) for a coarse
-    // mesh, because any stretch that remains there affects all the vertices introduced later, and because it is fast.
+    // mesh, because any stretch that remains there affects all the vertices introduced later, and because it is
+    // fast.
     const int coarse_nv = min(_pmi.rstream()._info._full_nvertices, 100'000);
     const float coarse_factor = clamp(float(nv) / coarse_nv, .01f, 1.f);
     const float gaintol = _optim_gaintol * coarse_factor * total_objective / nv;
@@ -739,8 +745,8 @@ class SphereMapper::Implementation {
         }
         if (_options.verbose >= 2 && update_iter % 10 == 0) std::cerr << "." << std::flush;
 
-        // The next active vertices are among the current ones and the neighbors of those that moved (whose locks we
-        // reset).  They are found without visiting all vertices, and form a prefix of the total order.
+        // The next active vertices are among the current ones and the neighbors of those that moved (whose locks
+        // we reset).  They are found without visiting all vertices, and form a prefix of the total order.
         for (const int v : active_vertices)
           if (!locked[v]) locked_vertices.push(v);
         active_vertices.init(0);
@@ -776,10 +782,11 @@ class SphereMapper::Implementation {
         if (_options.verbose >= 2) cprogress.clear();
         complete_pending_vsplits();
         optimize_all();
-        // Extra optimization at coarse resolution improves the final l2_efficiency by ~0.1% (mean over the corpus of
-        // ~/proj/octaflat/Notes.txt, consistent over seeds), for ~10% more time; raising the effort level from 2 to 3
-        // gains ~0.6% for ~93% more time.  It once also seemed needed for domains/tetra_eg*.uv.sphparam.m (no longer,
-        // with the anti-cruft term in naive_inverse_stretch()) and for the lucy model (increased from 100 to 1000).
+        // Extra optimization at coarse resolution improves the final l2_efficiency by ~0.1% (mean over the corpus
+        // of ~/proj/octaflat/Notes.txt, consistent over seeds), for ~10% more time; raising the effort level from
+        // 2 to 3 gains ~0.6% for ~93% more time.  It once also seemed needed for domains/tetra_eg*.uv.sphparam.m
+        // (no longer, with the anti-cruft term in naive_inverse_stretch()) and for the lucy model (increased from
+        // 100 to 1000).
         const int few_vertices = 1000;
         const float nv_ratio = nv <= few_vertices ? pow(_optim_nv_ratio, 0.5f) : _optim_nv_ratio;
         nv_next_optimize_all = int(nv * nv_ratio + 0.5f);
@@ -814,8 +821,8 @@ class SphereMapper::Implementation {
 
   [[nodiscard]] StretchScaling stretch_scaling() const {
     // The areas are introduced here to induce a scale-invariant weighting of the conformal_weight term.
-    // In both naive_stretch() and naive_inverse_stretch(), that term is conformal_weight times the stretch term for
-    // a uniform scaling.
+    // In both naive_stretch() and naive_inverse_stretch(), that term is conformal_weight times the stretch term
+    // for a uniform scaling.
     return {possible_cast<Precision>(.5 / _surface_area * _domain_area * .5),
             possible_cast<Precision>(_options.conformal_weight * pow(1.f / _domain_area * _surface_area, 3.) * .5),
             possible_cast<Precision>(.5 / _domain_area * _surface_area),
@@ -824,8 +831,8 @@ class SphereMapper::Implementation {
 
   void set_stretch_scaling() { _scaling = stretch_scaling(); }
 
-  // Measure the squared stretch from the spherical domain "d" to the surface mesh "s", including the anti-cruft term
-  // (weighted by _options.conformal_weight) if use_anti_cruft.
+  // Measure the squared stretch from the spherical domain "d" to the surface mesh "s", including the anti-cruft
+  // term (weighted by _options.conformal_weight) if use_anti_cruft.
   template <bool use_anti_cruft = true>
   [[nodiscard]] Precision naive_stretch(const Vec3<Precision>& pd0, const Vec3<Precision>& pd1,
                                         const Vec3<Precision>& pd2, const Vec3<Precision>& ps0,
@@ -888,8 +895,9 @@ class SphereMapper::Implementation {
 
     Precision stretch = (a + c) * scaling.s3;  // * .5f / _domain_area * _surface_area.
     // Anti-cruft, as in naive_stretch(): power 6 of the inverse L^infinity stretch.  Without it, the energy of a
-    // spherical triangle vanishes as the triangle collapses, so a collapse lowers the objective.  On the tetra domain,
-    // coarse-level triangles then collapsed to area ratios of 1e-7, with their vertices pinned at kernel boundaries.
+    // spherical triangle vanishes as the triangle collapses, so a collapse lowers the objective.  On the tetra
+    // domain, coarse-level triangles then collapsed to area ratios of 1e-7, with their vertices pinned at kernel
+    // boundaries.
     if constexpr (use_anti_cruft) {
       const Precision inv_gamma2 = 1.f / min(a, c);
       stretch += inv_gamma2 * inv_gamma2 * inv_gamma2 * scaling.s4;
@@ -938,10 +946,10 @@ class SphereMapper::Implementation {
     Precision total_stretch = stretch1 + stretch2;
     if (!std::isfinite(total_stretch)) {
       // If the foot of the perpendicular coincides with vertex j (tkj == 1) or k (tkj == 0), the corresponding
-      // sub-triangle has zero area on both the domain and the surface, so it contributes nothing, but evaluating it
-      // may divide 0 by 0.  The resulting infinity let a vertex jump along its sharp arc in every update iteration,
-      // so that optimize_all() reached assertw(update_iter < 2000).  An exact coincidence arises in a spherical
-      // triangle with two right angles, whose two longest arcs tie, as in the octaflat step of
+      // sub-triangle has zero area on both the domain and the surface, so it contributes nothing, but evaluating
+      // it may divide 0 by 0.  The resulting infinity let a vertex jump along its sharp arc in every update
+      // iteration, so that optimize_all() reached assertw(update_iter < 2000).  An exact coincidence arises in a
+      // spherical triangle with two right angles, whose two longest arcs tie, as in the octaflat step of
       // create_spherical_param_bunny.sh, where a vertex lies on a sharp arc through a fixed octahedron vertex.
       if (tkj == 1.f) total_stretch = stretch2;
       if (tkj == 0.f) total_stretch = stretch1;

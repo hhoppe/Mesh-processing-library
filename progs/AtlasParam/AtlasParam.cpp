@@ -32,10 +32,10 @@ Array<double> get_chart_areas(const PMeshIter& pmi, CArrayView<Uv> wedge_uvs) {
   return areas;
 }
 
-// Pack the charts into a square (each chart being rotated and translated), optionally let the charts grow within their
-// packed rectangles, and return the transformed wedge uv coordinates, scaled to the unit square.
-// Also returns the final packing efficiency, and the packing efficiency and wedge uv coordinates of the packed charts
-// before any growth.
+// Pack the charts into a square (each chart being rotated and translated), optionally let the charts grow within
+// their packed rectangles, and return the transformed wedge uv coordinates, scaled to the unit square.
+// Also returns the final packing efficiency, and the packing efficiency and wedge uv coordinates of the packed
+// charts before any growth.
 Array<Uv> pack_atlas(const PMeshIter& pmi, AtlasMapper& mapper, const ChartPackerOptions& options, bool grow,
                      double& packing_efficiency, double& ungrown_packing_efficiency, Array<Uv>& ungrown_wedge_uvs) {
   const int num_charts = pmi._materials.num();
@@ -93,8 +93,8 @@ void merge_identical_corner_keys(GMesh& gmesh) {
   }
 }
 
-// Write the fully refined mesh, with the uv coordinates stored in its wedges, as a PLY file with one vertex per wedge
-// or as a .m file (with per-vertex or per-corner strings, along with the wedge ids "wid").
+// Write the fully refined mesh, with the uv coordinates stored in its wedges, as a PLY file with one vertex per
+// wedge or as a .m file (with per-vertex or per-corner strings, along with the wedge ids "wid").
 void write_parameterized_mesh(PMeshIter& pmi, CArrayView<Uv> wedge_uvs, bool as_ply, std::ostream& os) {
   for_int(w, pmi._wedges.num()) pmi._wedges[w].attrib.uv = wedge_uvs[w];
   PMeshInfo pminfo = pmi.rstream()._info;
@@ -110,9 +110,9 @@ void write_parameterized_mesh(PMeshIter& pmi, CArrayView<Uv> wedge_uvs, bool as_
   os.flush();
 }
 
-// For straight chart boundaries with natural corners: compute a free-boundary parameterization of the fully refined
-// mesh, and return the uv coordinates of each mesh vertex in each of its charts.  The progressive mesh iterator is
-// returned to the base mesh.
+// For straight chart boundaries with natural corners: compute a free-boundary parameterization of the fully
+// refined mesh, and return the uv coordinates of each mesh vertex in each of its charts.  The progressive mesh
+// iterator is returned to the base mesh.
 Array<Array<ChartUv>> compute_natural_boundary_uvs(PMeshIter& pmi, const AtlasMapper::Options& options) {
   HH_TIMER("_natural_corners");
   const int base_nvertices = pmi._vertices.num();

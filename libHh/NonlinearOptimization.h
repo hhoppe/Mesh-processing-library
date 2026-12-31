@@ -29,9 +29,9 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
     _debug = getenv_int("NLOPT_DEBUG");
   }
   void set_max_neval(int max_neval) { _max_neval = max_neval; }  // Default is -1, which signifies infinity.
-  // Also stop when the function value decreases by less than the fraction tol of its magnitude over the last window
-  //  iterations (successful line searches), i.e. when f_{k-window} - f_k < tol * |f_k|.  This criterion suits
-  //  functions whose minimum is far from zero, and it is disabled by the default tol == 0.
+  // Also stop when the function value decreases by less than the fraction tol of its magnitude over the last
+  //  window iterations (successful line searches), i.e. when f_{k-window} - f_k < tol * |f_k|.  This criterion
+  //  suits functions whose minimum is far from zero, and it is disabled by the default tol == 0.
   void set_min_relative_decrease(double tol, int window) {
     assertx(tol >= 0. && window > 0);
     _min_relative_decrease = tol;
@@ -69,9 +69,9 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
     if (!_progress) return;
     double progress = _max_neval > 0 ? double(neval) / _max_neval : 0.;
     if (_min_relative_decrease) {
-      // The relative decrease r over the window fell roughly as the inverse square of the elapsed time in the fgfit
-      // of Meshfit (Dec 2026, six surface reconstructions), so sqrt(1 / r) advances nearly uniformly; the first
-      // window, before r is defined, gets a fixed share.  The progress was within .12 of the fraction of
+      // The relative decrease r over the window fell roughly as the inverse square of the elapsed time in the
+      // fgfit of Meshfit (Dec 2026, six surface reconstructions), so sqrt(1 / r) advances nearly uniformly; the
+      // first window, before r is defined, gets a fixed share.  The progress was within .12 of the fraction of
       // evaluations, versus .33 for a logarithmic scale.
       constexpr double initial_share = .15;
       const int window = _relative_decrease_window, k = fs.num();  // k iterations are complete.
@@ -99,12 +99,12 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   // (e.g. fortran implementation in https://users.iems.northwestern.edu/~nocedal/lbfgs.html
   //   and threadsafe C version in https://github.com/chokkan/liblbfgs )
   // The search direction -H * g is a linear combination of g and the stored vectors s_k and y_k, so the two-loop
-  //  recursion of [Nocedal 1980] is evaluated on the coefficients of that combination, using the dot products among
-  //  these vectors (as in the "vector-free" L-BFGS of Chen et al. 2014).  Each iteration then makes only two passes
-  //  over the stored vectors: one to store the new pair and compute its dot products (and those of g), and one to
-  //  form the direction.  The stored vectors are single-precision, which halves the memory traffic; all sums are
-  //  double-precision.  The passes are parallelized over blocks of fixed size, and the partial sums of the blocks are
-  //  accumulated in order, so the results are independent of the number of threads.
+  //  recursion of [Nocedal 1980] is evaluated on the coefficients of that combination, using the dot products
+  //  among these vectors (as in the "vector-free" L-BFGS of Chen et al. 2014).  Each iteration then makes only two
+  //  passes over the stored vectors: one to store the new pair and compute its dot products (and those of g), and
+  //  one to form the direction.  The stored vectors are single-precision, which halves the memory traffic; all
+  //  sums are double-precision.  The passes are parallelized over blocks of fixed size, and the partial sums of
+  //  the blocks are accumulated in order, so the results are independent of the number of threads.
   static constexpr int k_m = 6;  // Number of stored prior steps and gradient differences; recommended range 3..7.
   static constexpr int k_block_size = 4096;  // Number of elements per block of the parallel passes.
   const double _eps = 1e-6;  // mag(_g) < _eps*max(1., mag(_x)); default 1e-5 in github.com/chokkan/liblbfgs.
@@ -112,8 +112,8 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
   Array<double> _gprev;      // The gradient at the start of the line search.
   Array<double> _xinit;      // Value of _x at the start of the line search.
   Array<double> _p;          // The search direction.
-  // Stored vectors: the last k_m search steps (s_k = x_k - x_{k-1}) in rows 0..k_m-1 and the corresponding gradient
-  //  differences (y_k = g_k - g_{k-1}) in rows k_m..2*k_m-1.
+  // Stored vectors: the last k_m search steps (s_k = x_k - x_{k-1}) in rows 0..k_m-1 and the corresponding
+  //  gradient differences (y_k = g_k - g_{k-1}) in rows k_m..2*k_m-1.
   Matrix<float> _hist;
   using VecH = Vec<double, 2 * k_m>;  // A value for each row of _hist.
   Vec<VecH, 2 * k_m> _gram{};         // Dot products among the rows of _hist.
@@ -248,10 +248,10 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
       }
       store_pair(ic, alpha);
       const double ys = _gram[ic][k_m + ic], yy = _gram[k_m + ic][k_m + ic], ss = _gram[ic][ic];
-      // The backtracking line search does not enforce the curvature condition (dot(y, s) > 0), so keep the new pair
-      // only if it satisfies it; otherwise the updated Hessian approximation would not be positive definite, and the
-      // new search direction need not be a descent direction.  A rejected pair is overwritten by the next one; as it
-      // replaced the oldest pair if the buffer was full, that pair is no longer used.
+      // The backtracking line search does not enforce the curvature condition (dot(y, s) > 0), so keep the new
+      // pair only if it satisfies it; otherwise the updated Hessian approximation would not be positive definite,
+      // and the new search direction need not be a descent direction.  A rejected pair is overwritten by the next
+      // one; as it replaced the oldest pair if the buffer was full, that pair is no longer used.
       if (ys > 1e-10 * sqrt(yy * ss)) {
         rho[ic] = 1. / ys;
         gamma = ys / yy;
@@ -261,8 +261,8 @@ template <typename Eval> class NonlinearOptimization : noncopyable {
         npairs = min(npairs, k_m - 1);
         if (_debug >= 2) showf("NonlinearOptimization iter=%-3d skips the update with dot(y, s)=%g\n", iter, ys);
       }
-      // Compute the coefficients (cg, c) of the direction -H*_g = cg * _g + sum_k c[k] * _hist[k] using the two-loop
-      //  recursion of [Nocedal 1980].
+      // Compute the coefficients (cg, c) of the direction -H*_g = cg * _g + sum_k c[k] * _hist[k] using the
+      //  two-loop recursion of [Nocedal 1980].
       double cg = -1.;
       VecH c{};
       Vec<double, k_m> alphak{};

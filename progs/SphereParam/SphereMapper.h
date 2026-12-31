@@ -12,8 +12,9 @@ namespace hh {
 // i.e., an assignment of spherical coordinates `sph` to the mesh vertices that minimizes a stretch metric over
 // the map from the spherical triangles to the surface mesh triangles.  See `compute()`.
 // The stretch energy (or the inverse stretch, with `optimize_inverse`) is augmented by an anti-cruft term, the
-// sixth power of the inverse L^infinity stretch, weighted by `conformal_weight`.  A small weight merely regularizes
-// the map, whereas a large weight makes this term dominate, so that the map becomes approximately conformal.
+// sixth power of the inverse L^infinity stretch, weighted by `conformal_weight`.  A small weight merely
+// regularizes the map, whereas a large weight makes this term dominate, so that the map becomes approximately
+// conformal.
 class SphereMapper {
  public:
   struct Options {
@@ -39,8 +40,8 @@ class SphereMapper {
     HH_IGNORE(spheremapper_optim_gaintol);           // Threshold on the last decrease of the objective; see (1).
     HH_IGNORE(spheremapper_optim_nv_ratio);          // Series factor on #vertices at which to globally optimize.
     // (1) In each global optimization, a vertex is optimized again while its last displacement on the unit sphere
-    //     exceeds movetol, or its last decrease of the objective function exceeds gaintol times the average objective
-    //     per vertex.
+    //     exceeds movetol, or its last decrease of the objective function exceeds gaintol times the average
+    //     objective per vertex.
     // E.g.: spheremapper_optim_movetol=.02 SphereParam ...
   };
 
@@ -52,9 +53,9 @@ class SphereMapper {
   // Print a summary of the optimization parameters associated with the requested `options.effort`.
   void show_parameters() const;
 
-  // Given an initial spherical parameterization `base_sphmap` (array of 3D sphere points) of the base mesh vertices,
-  // perform a coarse-to-fine optimization to determine the spherical parameterizations of all vertices of the
-  // fully refined mesh in the PM sequence (returned as a constant view on an array of 3D sphere points).
+  // Given an initial spherical parameterization `base_sphmap` (array of 3D sphere points) of the base mesh
+  // vertices, perform a coarse-to-fine optimization to determine the spherical parameterizations of all vertices
+  // of the fully refined mesh in the PM sequence (returned as a constant view on an array of 3D sphere points).
   // As a side effect, the progressive mesh iterator `pmi` is advanced to the full-resolution mesh.
   [[nodiscard]] CArrayView<Point> compute(CArrayView<Point> base_sphmap);
 

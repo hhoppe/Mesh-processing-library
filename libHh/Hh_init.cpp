@@ -168,10 +168,10 @@ LONG WINAPI my_top_level_exception_filter(EXCEPTION_POINTERS* ExceptionInfo) {
 
 [[noreturn]] void my_abort_handler(int signal_num) {
   dummy_use(signal_num);
-  // Under Cygwin, malloc() calls abort() while holding a non-recursive lock when it detects heap corruption, so the
-  // allocations in show_call_stack() then deadlock, and the process ignores all signals.  We keep this hang because
-  // it allows debugging: "gdb -p <winpid>" (from /proc/<pid>/winpid) with "thread apply all bt".  Afterwards, only
-  // "taskkill /F /PID <winpid>" terminates the process (not "kill -9").
+  // Under Cygwin, malloc() calls abort() while holding a non-recursive lock when it detects heap corruption, so
+  // the allocations in show_call_stack() then deadlock, and the process ignores all signals.  We keep this hang
+  // because it allows debugging: "gdb -p <winpid>" (from /proc/<pid>/winpid) with "thread apply all bt".
+  // Afterwards, only "taskkill /F /PID <winpid>" terminates the process (not "kill -9").
   show_call_stack();
 #if defined(_WIN32)
   if (IsDebuggerPresent()) DebugBreak();
@@ -225,10 +225,10 @@ void assign_my_signal_handler() {
 
 #if defined(_MSVC_STL_VERSION)
 int __cdecl my_CrtDbgHook(int nReportType, char* szMsg, int* pnRet) {
-  // When the debug heap detects corruption (e.g., "_CrtIsValidHeapPointer(block)"), it calls this hook while holding
-  // the CRT heap lock, and show_call_stack() then deadlocks: DbgEng waits for the loader lock, which is held by an
-  // exiting thread that waits for the heap lock.  We keep this hang because it allows debugging: attach a debugger to
-  // see the call stack of the offending free().
+  // When the debug heap detects corruption (e.g., "_CrtIsValidHeapPointer(block)"), it calls this hook while
+  // holding the CRT heap lock, and show_call_stack() then deadlocks: DbgEng waits for the loader lock, which is
+  // held by an exiting thread that waits for the heap lock.  We keep this hang because it allows debugging: attach
+  // a debugger to see the call stack of the offending free().
   if (0) std::cerr << "my_CrtDbgHook with no debugger present\n";
   if (strcmp(szMsg, "abort() has been called") != 0)
     std::cerr << "No debugger present; failure message: " << szMsg << "\n";
@@ -350,8 +350,8 @@ void change_default_io_precision() {
   //  such as "0.18000001", which just looks ugly.  Similarly "0.090000004" and "0.059999999".
   // This is likely the motivation for the default precision of 6.
   //  == std::numeric_limits<T>::digits10, the number of digits reliably encoded/decoded as float.
-  // Data files are instead written using LineWriter (libHh/LineWriter.h), whose shortest round-trip form of a float
-  //  is both exact and free of such approximations: 0.18f is written as "0.18".
+  // Data files are instead written using LineWriter (libHh/LineWriter.h), whose shortest round-trip form of a
+  //  float is both exact and free of such approximations: 0.18f is written as "0.18".
   //
   // See experiments in ~/git/hh_src/test/misc/test_float_discrepancy.cpp
   //
@@ -429,9 +429,9 @@ void hh_init() {
   setup_exception_hooks();
   use_standard_exponent_format_in_io();
   use_binary_io();
-  // We do not set the LC_CTYPE locale to ".UTF8" on Windows: it covers only the narrow CRT functions (not the Win32
-  // "A" functions, nor the CRT environment, which converts through the ANSI code page), it is process-wide state
-  // shared with other code, and libHh instead keeps UTF-8 in std::string and calls the wide APIs explicitly.
+  // We do not set the LC_CTYPE locale to ".UTF8" on Windows: it covers only the narrow CRT functions (not the
+  // Win32 "A" functions, nor the CRT environment, which converts through the ANSI code page), it is process-wide
+  // state shared with other code, and libHh instead keeps UTF-8 in std::string and calls the wide APIs explicitly.
   if (0) set_utf8_locale();
   unsynchronize_stream_and_stdio();
   untie_cin_and_cout();
@@ -448,8 +448,8 @@ details::HhInit::HhInit() { [[maybe_unused]] static const bool done = (hh_init()
 
 #if HH_HAS_TSAN
 
-// ThreadSanitizer options.  Beware: this hook is called from within the sanitizer's own initialization, so its body
-// must contain no function call and no memory access.  Otherwise the function gets instrumented and calls
+// ThreadSanitizer options.  Beware: this hook is called from within the sanitizer's own initialization, so its
+// body must contain no function call and no memory access.  Otherwise the function gets instrumented and calls
 // __tsan_func_entry() before the runtime exists, which gives a SIGSEGV.  (Marking it no_sanitize("thread") is not
 // sufficient under clang, which still emits __tsan_func_entry(); clang instead needs the attribute
 // disable_sanitizer_instrumentation, which gcc does not recognize.)  Also, this definition must not be weak: clang
@@ -457,17 +457,17 @@ details::HhInit::HhInit() { [[maybe_unused]] static const bool done = (hh_init()
 // second weak definition here is silently ignored.  Consequently there is a single set of options for all
 // programs; TSAN_OPTIONS still overrides them at runtime.
 //
-// report_signal_unsafe=0: our handlers for SIGABRT, SIGSEGV, SIGBUS, SIGILL, and SIGFPE all call show_call_stack(),
-// which allocates.  We disable the report rather than suppress it with "signal:show_call_stack", because a
-// suppression is matched only after the stack has been symbolized, and symbolizing the ~70 stacks reported per
-// aborting process is what made the demos crawl.  The detection has no value for us anyway, as all our handlers
-// run only when the process is already terminating.
+// report_signal_unsafe=0: our handlers for SIGABRT, SIGSEGV, SIGBUS, SIGILL, and SIGFPE all call
+// show_call_stack(), which allocates.  We disable the report rather than suppress it with
+// "signal:show_call_stack", because a suppression is matched only after the stack has been symbolized, and
+// symbolizing the ~70 stacks reported per aborting process is what made the demos crawl.  The detection has no
+// value for us anyway, as all our handlers run only when the process is already terminating.
 //
 // ignore_noninstrumented_modules=1: drops the many races internal to the Mesa and WSL2 GPU driver threads (in
 // libgallium, libnvwgf2umx, and libd3d12) at interceptor entry, again before any symbolization.  This is much
 // cheaper than "race:libgallium" suppressions, and it removes the need for __tsan_default_suppressions() entirely.
-// The price is that it also silences the mutex-destroy-locked and thread-leak reports, and that cannot be undone by
-// additionally setting report_destroy_locked=1.
+// The price is that it also silences the mutex-destroy-locked and thread-leak reports, and that cannot be undone
+// by additionally setting report_destroy_locked=1.
 extern "C" const char* __tsan_default_options() { return "report_signal_unsafe=0:ignore_noninstrumented_modules=1"; }
 
 #endif  // HH_HAS_TSAN

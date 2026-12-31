@@ -6,8 +6,8 @@ using namespace hh;
 
 namespace {
 
-// A reference model of MoveToFront::enter(): it returns the prior index of the element (or the list length if it is
-// new), and moves the element to the front of the list.
+// A reference model of MoveToFront::enter(): it returns the prior index of the element (or the list length if it
+// is new), and moves the element to the front of the list.
 int move_to_front_model(Array<int>& list, int e) {
   const int i = find_index(list, e).value_or(list.num());
   if (i == list.num()) list.push(e);

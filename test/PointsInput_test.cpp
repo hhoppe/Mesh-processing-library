@@ -9,9 +9,9 @@ using namespace hh;
 
 namespace {
 
-// Read the points of the input, echoing its provenance, and show them, all on std::cout as for the echo.  (An input
-// that starts with 'p' but is neither a PLY file nor an A3d stream, or that contains faces, polygons, or polylines,
-// aborts the program.)
+// Read the points of the input, echoing its provenance, and show them, all on std::cout as for the echo.
+// (An input that starts with 'p' but is neither a PLY file nor an A3d stream, or that contains faces, polygons,
+// or polylines, aborts the program.)
 void show_points(const string& name, const string& input) {
   std::cout << name << ":\n";
   std::istringstream iss(input);

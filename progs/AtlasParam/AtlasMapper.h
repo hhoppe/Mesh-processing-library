@@ -9,10 +9,11 @@
 namespace hh {
 
 // Compute a stretch-minimizing parameterization of a triangle mesh partitioned into charts, i.e., an assignment of
-// texture coordinates `uv` to the corners of each chart that minimizes a stretch metric over the map from the texture
-// domain to the surface.  The chart boundaries are free to move in the domain, while the map of each chart is kept an
-// embedding.  The optimization proceeds coarse-to-fine over a progressive mesh, as described in [Sander et al. 2001,
-// "Texture mapping progressive meshes"] and [Sander et al. 2002, "Signal-specialized parametrization"].
+// texture coordinates `uv` to the corners of each chart that minimizes a stretch metric over the map from the
+// texture domain to the surface.  The chart boundaries are free to move in the domain, while the map of each chart
+// is kept an embedding.  The optimization proceeds coarse-to-fine over a progressive mesh, as described in [Sander
+// et al. 2001, "Texture mapping progressive meshes"] and [Sander et al. 2002, "Signal-specialized
+// parametrization"].
 // See `compute()`.
 class AtlasMapper {
  public:
@@ -25,12 +26,12 @@ class AtlasMapper {
     float geometric_weight{.05f};     // Weight of geometric stretch added to (normalized) signal stretch; see (3).
     bool visualize{false};            // Launch a piped G3dOGL process to visualize the progress in the domain.
     bool wait_on_visualizer{false};   // Wait for the user to close the visualizer window.
-    // (1) As in [Sander et al. 2001, "Texture mapping progressive meshes"]: the chart corners (vertices adjacent to 3
-    //     or more charts, counting the outside of the mesh) are fixed, the other vertices on the boundaries between
-    //     charts slide along the straight segments between corners, consistently in the two adjacent charts, and the
-    //     parameterization is kept an embedding at all levels of detail of the progressive mesh.  (The vertices on the
-    //     mesh boundary remain free.)  The PM must preserve the chart corners and boundaries (e.g.,
-    //     "MeshToPm -strict_sharp 2").
+    // (1) As in [Sander et al. 2001, "Texture mapping progressive meshes"]: the chart corners (vertices adjacent
+    //     to 3 or more charts, counting the outside of the mesh) are fixed, the other vertices on the boundaries
+    //     between charts slide along the straight segments between corners, consistently in the two adjacent
+    //     charts, and the parameterization is kept an embedding at all levels of detail of the progressive mesh.
+    //     (The vertices on the mesh boundary remain free.)  The PM must preserve the chart corners and boundaries
+    //     (e.g., "MeshToPm -strict_sharp 2").
     // (2) With straight_boundaries, each vertex of the base mesh that lies on a boundary between two charts also
     //     becomes a corner, so that the chart polygons may bend there.
     // (3) For signal-specialized parameterization; used only if set_signal_face_metrics() is called.
@@ -47,8 +48,8 @@ class AtlasMapper {
     HH_IGNORE(atlasmapper_optim_progress_tol);      // End a global pass if its objective decreases more slowly.
     // E.g.: atlasmapper_optim_movetol=.02 AtlasParam ...
 
-    // The environment variable ATLASPARAM_VISUALIZER_FILE, if set, is a file to which the stream of options.visualize
-    // is written, instead of piping it to G3dOGL.
+    // The environment variable ATLASPARAM_VISUALIZER_FILE, if set, is a file to which the stream of
+    // options.visualize is written, instead of piping it to G3dOGL.
   };
 
   // A symmetric 2x2 matrix [m00 m01; m01 m11] that encodes, for one mesh face, the integrated metric tensor of its
@@ -64,16 +65,16 @@ class AtlasMapper {
 
   // The surface mesh is represented as a progressive mesh.  The progressive mesh iterator `pmi` must be
   // initialized to the base mesh of the PM sequence, and its stream must be reversible (i.e., constructed from a
-  // PMesh) if a signal is used.  The faces are partitioned into charts according to their material id, and each chart
-  // must be topologically a disk (with a single boundary loop) at every level of detail.
+  // PMesh) if a signal is used.  The faces are partitioned into charts according to their material id, and each
+  // chart must be topologically a disk (with a single boundary loop) at every level of detail.
   AtlasMapper(PMeshIter& pmi, Options options);
   ~AtlasMapper();  // Must be explicit because `Implementation` is not yet defined for ~unique_ptr().
 
   // Print a summary of the optimization parameters associated with the requested `options.effort`.
   void show_parameters() const;
 
-  // Specify a signal on the surface, by its integrated metric tensor on each face of the fully refined mesh (indexed
-  // by face id).  The parameterization then minimizes the signal stretch [Sander et al. 2002], using
+  // Specify a signal on the surface, by its integrated metric tensor on each face of the fully refined mesh
+  // (indexed by face id).  The parameterization then minimizes the signal stretch [Sander et al. 2002], using
   // options.signal_iterations cycles that propagate the metric tensors fine-to-coarse through the PM sequence and
   // then re-optimize the parameterization coarse-to-fine.  The signal metric is normalized such that its integral
   // over the surface matches that of the geometric metric, and options.geometric_weight times the geometric metric
@@ -86,11 +87,11 @@ class AtlasMapper {
     Uv uv;
   };
 
-  // With straight boundaries, specify the domain shapes of the chart polygons by a free-boundary parameterization of
-  // the fully refined mesh (e.g., the result of compute() without straight boundaries): vertex_chart_uvs[v] lists
-  // the uv coordinates of mesh vertex v in each of its charts.  The corners (and the vertices on the mesh boundary)
-  // of each chart of the base mesh are then placed at these uv coordinates rather than on a circle, unless this would
-  // make the parameterization of the base mesh invalid.
+  // With straight boundaries, specify the domain shapes of the chart polygons by a free-boundary parameterization
+  // of the fully refined mesh (e.g., the result of compute() without straight boundaries): vertex_chart_uvs[v]
+  // lists the uv coordinates of mesh vertex v in each of its charts.  The corners (and the vertices on the mesh
+  // boundary) of each chart of the base mesh are then placed at these uv coordinates rather than on a circle,
+  // unless this would make the parameterization of the base mesh invalid.
   void set_initial_boundary_uvs(Array<Array<ChartUv>> vertex_chart_uvs);
 
   // Perform a coarse-to-fine optimization to determine the uv parameterization of the fully refined mesh in the PM
@@ -106,8 +107,8 @@ class AtlasMapper {
   // discontinuities along the chart boundaries (as created by MeshToPm for material boundaries).
   [[nodiscard]] Array<Uv> wedge_uvs() const;
 
-  // A box in which a chart must lie: its transformed coordinates rotation(angle) * uv + translation must lie within
-  // [box_min, box_max].
+  // A box in which a chart must lie: its transformed coordinates rotation(angle) * uv + translation must lie
+  // within [box_min, box_max].
   struct ChartBox {
     float angle{0.f};
     Vec2<float> translation{0.f, 0.f};
@@ -116,10 +117,10 @@ class AtlasMapper {
   };
 
   // After compute(), let each chart grow to reduce its stretch, while remaining within its box (e.g., its packed
-  // bounding rectangle), as in [Sander et al. 2002, Section 4.5].  The charts must currently lie within their boxes.
-  // Different portions of the boundary of a chart are also kept at least `min_boundary_clearance` apart (in uv
-  // units), e.g., the gutter width between charts, so that a texture sampled over the chart does not blend unrelated
-  // parts of the surface where a growing chart would close its concavities.
+  // bounding rectangle), as in [Sander et al. 2002, Section 4.5].  The charts must currently lie within their
+  // boxes.  Different portions of the boundary of a chart are also kept at least `min_boundary_clearance` apart
+  // (in uv units), e.g., the gutter width between charts, so that a texture sampled over the chart does not blend
+  // unrelated parts of the surface where a growing chart would close its concavities.
   void grow_charts_into_boxes(CArrayView<ChartBox> chart_boxes, float min_boundary_clearance);
 
   struct StretchStatistics {

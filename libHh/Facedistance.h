@@ -103,10 +103,10 @@ inline TriangleProjectionResult project_point_triangle_sides(const Point& p, con
 }  // namespace details
 
 // The test for projection into the interior comes first, as it is the common case for nearby points.  Its
-// barycentric weights w1, w2, w3 (which sum to nn) are dot products with the in-plane edge normals cross(n, v12) and
-// cross(v13, n); the equivalent differences of products of dot products (as in the normal equations) would square the
-// conditioning of thin triangles.  A point outside is then classified against the Voronoi regions of the vertices
-// and edges, following Ericson, "Real-Time Collision Detection", 2005, section 5.1.5.
+// barycentric weights w1, w2, w3 (which sum to nn) are dot products with the in-plane edge normals cross(n, v12)
+// and cross(v13, n); the equivalent differences of products of dot products (as in the normal equations) would
+// square the conditioning of thin triangles.  A point outside is then classified against the Voronoi regions of
+// the vertices and edges, following Ericson, "Real-Time Collision Detection", 2005, section 5.1.5.
 inline TriangleProjectionResult project_point_triangle(const Point& p, const Point& p1, const Point& p2,
                                                        const Point& p3) {
   const Vector v12 = p2 - p1, v13 = p3 - p1;

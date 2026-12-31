@@ -138,8 +138,8 @@ class Map {
     return it != map.end() ? &it->second : nullptr;
 #endif
   }
-  // Defining get() as *find_ptr_i() would incur a runtime cost: in a release build, the compiler keeps the test for
-  // nullptr (and its branch), even with [[assume(ptr)]], whereas this find() is dereferenced directly.
+  // Defining get() as *find_ptr_i() would incur a runtime cost: in a release build, the compiler keeps the test
+  // for nullptr (and its branch), even with [[assume(ptr)]], whereas this find() is dereferenced directly.
   static auto& get_i(auto& map, const Key& key) {
 #if defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL == 2
     ASSERTXX(map.contains(key));
@@ -204,12 +204,12 @@ class Map {
 template <typename Key, typename Value> HH_DECLARE_OSTREAM_RANGE(Map<Key, Value>);
 template <typename Key, typename Value> HH_DECLARE_OSTREAM_EOL(Map<Key, Value>);
 
-// Map whose entries are stored in an InlinedArray of key-value pairs, in the order of insertion (except that remove()
-// moves the last entry into the place of the removed one), which is also the order of iteration.  While the entries
-// fit in the built-in storage for inline_capacity entries, they are searched linearly, without heap allocation; once
-// they exceed it, a hash Map from each key to its array index is added for the searches (and kept until destruction,
-// even after clear()), unless the keys are move-only (whose searches remain linear).  Keys must be cheap to compare,
-// and Hash and Equal must be consistent (as for any Map).  See also InlinedSet in Set.h.
+// Map whose entries are stored in an InlinedArray of key-value pairs, in the order of insertion (except that
+// remove() moves the last entry into the place of the removed one), which is also the order of iteration.  While
+// the entries fit in the built-in storage for inline_capacity entries, they are searched linearly, without heap
+// allocation; once they exceed it, a hash Map from each key to its array index is added for the searches (and kept
+// until destruction, even after clear()), unless the keys are move-only (whose searches remain linear).  Keys must
+// be cheap to compare, and Hash and Equal must be consistent (as for any Map).  See also InlinedSet in Set.h.
 template <typename Key, typename Value, int inline_capacity, typename Hash = std::hash<Key>,
           typename Equal = std::equal_to<Key>>
 class InlinedMap {

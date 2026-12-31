@@ -62,12 +62,12 @@ Random::result_type Random::operator()() { return get_int<sizeof(result_type)>()
 
 unsigned Random::get_unsigned(unsigned ub) {
   ASSERTX(ub);
-  // Lemire's method (D. Lemire, "Fast random integer generation in an interval", ACM TOMACS 2019): the high 32 bits of
-  // v * ub are a value in [0, ub - 1].  Each value arises from either floor(2^32 / ub) or that plus one values of v;
-  // rejecting the v whose low 32 bits fall below 2^32 % ub leaves exactly floor(2^32 / ub) for each, so the result is
-  // unbiased.  It usually needs no division: the remainder is computed only when the low bits are below ub.  It is as
-  // fast as masking for a power-of-two ub, and faster than the earlier rejection method (draws below the largest
-  // multiple of ub, then v % ub) except for ub above 2^31.
+  // Lemire's method (D. Lemire, "Fast random integer generation in an interval", ACM TOMACS 2019): the high 32
+  // bits of v * ub are a value in [0, ub - 1].  Each value arises from either floor(2^32 / ub) or that plus one
+  // values of v; rejecting the v whose low 32 bits fall below 2^32 % ub leaves exactly floor(2^32 / ub) for each,
+  // so the result is unbiased.  It usually needs no division: the remainder is computed only when the low bits are
+  // below ub.  It is as fast as masking for a power-of-two ub, and faster than the earlier rejection method (draws
+  // below the largest multiple of ub, then v % ub) except for ub above 2^31.
   uint64_t m = uint64_t{get_unsigned()} * ub;
   if (unsigned(m) < ub) {
     const unsigned threshold = (0u - ub) % ub;  // Equals 2^32 % ub.
@@ -79,14 +79,14 @@ unsigned Random::get_unsigned(unsigned ub) {
 // The result approximates the nearest float (or double) to the uniform real (i + 1/2) / 2^32 (or (i + 1/2) / 2^64),
 // for a random integer i.  It uses all the random bits, so its resolution is fine near zero (the smallest value is
 // 2^-33 or 2^-65), which matters for transforms such as -log(u).  Its mean is within about 1e-10 of 1/2.
-// The conversion of the integer to floating-point rounds the largest values (those within 2^7 of 2^32, or within 2^10
-// of 2^64) up to the power of two, so the result is clamped to the largest representable value below 1.
+// The conversion of the integer to floating-point rounds the largest values (those within 2^7 of 2^32, or within
+// 2^10 of 2^64) up to the power of two, so the result is clamped to the largest representable value below 1.
 // Alternatives considered:
-// - float((i >> 8) | 1) * 2^-24, the midpoints of 2^23 equal bins: no rounding or clamp, and exactly symmetric with a
-//   mean of exactly 1/2, but only 2^23 equally spaced values, so the smallest value is 2^-24.
+// - float((i >> 8) | 1) * 2^-24, the midpoints of 2^23 equal bins: no rounding or clamp, and exactly symmetric
+//   with a mean of exactly 1/2, but only 2^23 equally spaced values, so the smallest value is 2^-24.
 // - float(i >> 8) * 2^-24: 2^24 equally spaced values, but it includes 0 and its mean is 1/2 - 2^-25.
-// - A scale factor of (1 - 2^-24) * 2^-32 instead of the clamp: it also avoids 1, but changes nearly every value by
-//   one ulp and lowers the mean by about 4e-8.
+// - A scale factor of (1 - 2^-24) * 2^-32 instead of the clamp: it also avoids 1, but changes nearly every value
+//   by one ulp and lowers the mean by about 4e-8.
 template <> float Random::get_unif<float>() {
   static const float unif_factor = pow(2.f, -32.f);
   constexpr float max_unif = 1.f - std::numeric_limits<float>::epsilon() / 2.f;  // Largest float below 1.f.

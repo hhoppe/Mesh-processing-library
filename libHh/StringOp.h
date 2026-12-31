@@ -73,8 +73,8 @@ inline bool remove_at_end(string& s, std::string_view suffix) {
   return i == string::npos || (j != string::npos && i < j) ? s : s.substr(0, i);
 }
 
-// Returns the file extension of a file path, without the period, like csh "$file:e", except that it returns "" if the
-// last component of the path has no period.
+// Returns the file extension of a file path, without the period, like csh "$file:e", except that it returns "" if
+// the last component of the path has no period.
 [[nodiscard]] inline string get_path_extension(const string& s) {
   const auto i = s.rfind('.'), j = s.find_last_of("/\\");
   return i == string::npos || (j != string::npos && i < j) ? "" : s.substr(i + 1);

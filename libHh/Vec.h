@@ -24,14 +24,14 @@ template <typename T, typename Arg0> using V_elem_t = std::conditional_t<std::is
 //  below; it must not alter size(), num(), begin(), end(), value_type, operator<<, has_ostream_eol, or anything
 //  else.  A Vec<T, n> is a range of exactly n elements of type T at every nesting level, without exception.
 //  The reason is that a nested Vec is not necessarily a grid: Bbox derives from Vec2<Vec<T, dim>> and is a pair of
-//  corners, Vec3<Vec2<float>> is a triangle, and Vec3<Vec3<Precision>> is three points.  The type cannot tell those
-//  apart from SGrid<float, 3, 2>, so the number of dimensions D is always supplied by the caller at the use site,
-//  never inferred.  Violating this invariant would silently reinterpret those types as grids.
+//  corners, Vec3<Vec2<float>> is a triangle, and Vec3<Vec3<Precision>> is three points.  The type cannot tell
+//  those apart from SGrid<float, 3, 2>, so the number of dimensions D is always supplied by the caller at the use
+//  site, never inferred.  Violating this invariant would silently reinterpret those types as grids.
 
 // True only for an exact Vec specialization, never for a class (Point, Vector, Pixel) derived from Vec.
 // Note that this is not what bounds the flattening depth -- details::SGridLeaf below does that, since a partial
-//  specialization on Vec<T, n> does not match a derived class, so sgrid_leaf_t<3, SGrid<Point, 2, 2>> is ill-formed
-//  rather than silently reinterpreting Point as three floats.
+//  specialization on Vec<T, n> does not match a derived class, so sgrid_leaf_t<3, SGrid<Point, 2, 2>> is
+//  ill-formed rather than silently reinterpreting Point as three floats.
 // The exactness matters instead because is_vec_v gates member and operator overloads: were it true for Point,
 //  Vec<Point, 3> would acquire an initializer_list<Point> constructor that hijacks list-initialization from the
 //  variadic constructor (losing its static_assert on arity), and Vec<Point, 3> * 2.f would silently become legal.
@@ -456,8 +456,8 @@ template <std::floating_point T, int n> [[nodiscard]] constexpr Vec<T, n> snap_c
 namespace details {
 
 // Storage for Vec.  The n == 0 specialization is a truly empty class -- not merely one with a
-// [[no_unique_address]] empty member, which compilers do not agree is eligible for the empty base optimization -- so
-// that Vec<T, 0> and SGrid<T, ..., 0, ...> both occupy no space in a derived class.
+// [[no_unique_address]] empty member, which compilers do not agree is eligible for the empty base optimization --
+// so that Vec<T, 0> and SGrid<T, ..., 0, ...> both occupy no space in a derived class.
 template <typename T, int n> struct VecBase {
   T _a[n];
   friend auto operator<=>(const VecBase&, const VecBase&) = default;

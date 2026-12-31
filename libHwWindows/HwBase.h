@@ -100,8 +100,8 @@ class HwBase : noncopyable {
   [[nodiscard]] bool query(const Vec2<int>& yx, string prompt, int& i);
   [[nodiscard]] virtual Array<string> query_open_filenames(const string& hint_filename);
   [[nodiscard]] virtual string query_save_filename(const string& hint_filename, bool force = false);  // "" if canceled
-  // Set the main type of files shown by query_open_filenames(), e.g. ("Meshes", "*.ply;*.m").  The default is video
-  //  and images.
+  // Set the main type of files shown by query_open_filenames(), e.g. ("Meshes", "*.ply;*.m").  The default is
+  //  video and images.
   void set_open_file_type(string description, string patterns) {
     _open_file_description = std::move(description), _open_file_patterns = std::move(patterns);
   }

@@ -38,8 +38,8 @@ namespace hh {
 //  - Much easier.
 //  - Can obtain shortest cycles with a cost measuring the number of edges in the cycle,
 //    by detecting when vertex Voronoi regions first touch.
-//    (In [Eck et al 1995], the test was whether a tile was homeomorphic to a disk, which was an efficient local test.
-//     However, here we need a nonlocal property -- whether the cycle spans a topological handle.)
+//    (In [Eck et al 1995], the test was whether a tile was homeomorphic to a disk, which was an efficient local
+//     test.  However, here we need a nonlocal property -- whether the cycle spans a topological handle.)
 //  However, we cannot get the shortest _Euclidean_ cycle.
 //  The problem is that we require two fronts of visited vertices, and the vertex Voronoi regions corresponding to
 //  these visited vertices no longer encode the search region topology.
@@ -195,7 +195,8 @@ Array<Vertex> CloseMinCycles::close_cycle(const CArrayView<Vertex> vertex_loop) 
     // For octaflat, we must apply offsets all the time.  Otherwise:
     // (1) the octa splitting may fail in SphereParam, and
     // (2) the presence of vertices sharing the same position will confuse Draco compression, resulting in
-    // unexpected new vertices after Draco decompression --- see "original indices are unmapped" in octaviewer.html.
+    //     unexpected new vertices after Draco decompression --- see "original indices are unmapped" in
+    //     octaviewer.html.
     if (_options.frac_offset) {
       // The normal at the center of a fan, or else the normalized area vector of the loop (that of any surface
       // bounded by the loop), oriented as the new faces.
@@ -510,8 +511,8 @@ auto CloseMinCycles::min_cycle_from_vertex(Vertex vseed, bool process) -> std::o
 }
 
 // Intuition:
-//  We iteratively find the non-separating cycle with minimal length (where the cycle is a path of edges on the mesh,
-//   i.e. not a true geodesic path that traverses across face interiors).
+//  We iteratively find the non-separating cycle with minimal length (where the cycle is a path of edges on the
+//   mesh, i.e. not a true geodesic path that traverses across face interiors).
 //  To find the minimal cycle, we consider the minimal cycle at each vertex.
 //  To find the minimal cycle passing through a vertex, we compute a breadth-first search (BFS),
 //   like Dijkstra's algorithm, but keep track of connected region as the front advances,

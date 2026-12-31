@@ -7,8 +7,8 @@ using namespace hh;
 
 namespace {
 
-// Verify that a complete search from query visits each of the points exactly once, in order of increasing distance,
-// and with correct distances.
+// Verify that a complete search from query visits each of the points exactly once, in order of increasing
+// distance, and with correct distances.
 void verify_complete_search(const PointSpatial& sp, const Point& query, CArrayView<Point> points) {
   auto ss = sp.search(query);
   Array<bool> visited(points.num(), false);

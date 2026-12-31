@@ -39,11 +39,11 @@ class MeshSimplifier {
     bool keepglobalv{false};        // Do not remove vertices tagged global.
     int verb{1};                    // 0: quiet; 1: progress and summary; 2: also sweeps and final attribute weights.
     // (1) Option fit is not allowed while recording, nor with minaps or strict_sharp >= 2.
-    // (2) The weight norfac is replaced by anorfac * h / side, where h = sqrt(original area / current number of faces)
-    //     is a typical edge length.  This keeps the trade-off between distance and normals similar at all resolutions:
-    //     as a mesh is refined, its distance error decreases as h^2 but its normal error only as h.  With 1.5,
-    //     renderings of meshes of 100k to 1M faces are as similar to the original as with norfac = .02, and the
-    //     distance error is 3 dB smaller.
+    // (2) The weight norfac is replaced by anorfac * h / side, where h = sqrt(original area / current number of
+    //     faces) is a typical edge length.  This keeps the trade-off between distance and normals similar at all
+    //     resolutions: as a mesh is refined, its distance error decreases as h^2 but its normal error only as h.
+    //     With 1.5, renderings of meshes of 100k to 1M faces are as similar to the original as with norfac = .02,
+    //     and the distance error is 3 dB smaller.
   };
 
   struct CollapseCost {

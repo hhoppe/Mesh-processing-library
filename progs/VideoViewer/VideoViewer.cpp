@@ -384,8 +384,8 @@ Vec2<int> get_image_yx(const Vec2<float>& win_yx) {
   return convert<int>(floor((Point(concat(win_yx, V(0.f))) * inverse(g_view)).head<2>()));
 }
 
-// Given image texel coordinates (texel centers on half integers), return window pixel coordinates of the texel center,
-//  where image_yx == twice(0.f) is upper-left corner of texture image.
+// Given image texel coordinates (texel centers on half integers), return window pixel coordinates of the texel
+//  center, where image_yx == twice(0.f) is upper-left corner of texture image.
 Vec2<int> get_win_yx(const Vec2<float>& image_yx) {
   return convert<int>(floor((Point(concat(image_yx, V(0.f))) * g_view).head<2>()));
 }
@@ -3068,8 +3068,8 @@ void render_image() {
   // With CONFIG=cygwin, we disable shaders, so the pixel grid ('g') and the reconstruction kernels ('k', 'K') are
   //  unavailable.  Originally, the hardware OpenGL path crashed in glXSwapBuffers().  With the software rendering
   //  that libHwX now requests (see Hw::init_aux()), Mesa's default llvmpipe renderer crashes in one of its threads
-  //  when running the fragment shader (Mesa 23.3.6, 2026-09), whereas GALLIUM_DRIVER=softpipe runs it correctly but
-  //  much more slowly.
+  //  when running the fragment shader (Mesa 23.3.6, 2026-09), whereas GALLIUM_DRIVER=softpipe runs it correctly
+  //  but much more slowly.
   const bool use_modern_opengl = false;
 #else
   // "//third_party/mesa:GL" is currently "2.1 Mesa 10.1.1", which only supports GLSL 1.10 and 1.20.
@@ -3421,8 +3421,8 @@ void DerivedHw::draw_window(const Vec2<int>& dims) {
     process_keystring(g_keystring);
   }
   if (!product(g_win_dims)) return;
-  // Within a query(), the key_press() that issued it already holds g_mutex_obs (and references into g_obs), so defer
-  //  publishing the loop objects to the next redraw.
+  // Within a query(), the key_press() that issued it already holds g_mutex_obs (and references into g_obs), so
+  //  defer publishing the loop objects to the next redraw.
   if (!within_query()) {
     std::unique_lock<std::mutex> lock(g_mutex_obs);
     // The second disjunct lets us give up if loop creation completes without producing an object.

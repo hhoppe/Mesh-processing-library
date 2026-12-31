@@ -155,7 +155,8 @@ void convert_Video_to_VideoNv12(CGridView<3, Pixel> video, VideoNv12View vnv12);
                                       const ResizeOptions<2>& options = {}, const Pixel* cval = nullptr);
 
 // Spatial dimensions, for use in resize_slices(), of a video scaled by the factors syx along y and x.  They are
-// rounded up to even integers, except for a Video whose attribute suffix is "avi" (written without chroma subsampling).
+// rounded up to even integers, except for a Video whose attribute suffix is "avi" (written without chroma
+// subsampling).
 [[nodiscard]] Vec2<int> scaled_dims(const Video& video, const Vec2<float>& syx);
 [[nodiscard]] Vec2<int> scaled_dims(const VideoNv12& video_nv12, const Vec2<float>& syx);
 

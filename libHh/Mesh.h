@@ -753,8 +753,8 @@ inline Vec3<Corner> Mesh::triangle_corners(Face f) const {
 // Hash mesh elements by their ids rather than by their addresses, so that the iteration order of a Set or Map of
 // mesh elements (and hence any output that depends on this order, e.g. the ids of newly created elements or the
 // tie-breaking in a priority queue) does not vary with the memory layout, which depends on address-space
-// randomization and on the number of threads.  (With libstdc++, the iteration order happens to be invariant under a
-// uniform shift of all pointer keys, but the MSVC STL hashes the pointer bytes.)
+// randomization and on the number of threads.  (With libstdc++, the iteration order happens to be invariant under
+// a uniform shift of all pointer keys, but the MSVC STL hashes the pointer bytes.)
 // These hashes read the element, so they must not be applied to a destroyed element; a container that looks up
 // possibly stale keys, such as the lookup tables of UpdatablePriorityQueue, must instead use hash_address.
 template <> struct std::hash<hh::Mesh::MVertex*> {

@@ -12,8 +12,8 @@ namespace hh {
 
 namespace {
 
-// Returns the canonical edges of the live mesh: each interior edge once (from its lower-indexed face), each boundary
-// edge from its face.
+// Returns the canonical edges of the live mesh: each interior edge once (from its lower-indexed face), each
+// boundary edge from its face.
 Array<EdgeHandle> canonical_edges(const WorkMesh& mesh) {
   Array<EdgeHandle> edges;
   for_int(f, mesh._faces.num()) {
@@ -50,9 +50,9 @@ EcolContext make_context(const MeshSimplifier::Options& options, float diam, dou
 }
 
 // Returns an estimate of the rms distance between the original and simplified meshes, for the given distance_sum.
-// Each collapse contributes only the distance from the current mesh, at the new vertex.  Nonetheless, the square root
-// of the mean is nearly proportional to the distance measured by MeshDistance: the factors below are empirical, and
-// vary by about 10% (or 20% without fit) over models, numbers of faces, and values of norfac.
+// Each collapse contributes only the distance from the current mesh, at the new vertex.  Nonetheless, the square
+// root of the mean is nearly proportional to the distance measured by MeshDistance: the factors below are
+// empirical, and vary by about 10% (or 20% without fit) over models, numbers of faces, and values of norfac.
 [[nodiscard]] double estimated_distance(double distance_sum, double area, bool fit) {
   const double factor = fit ? 3.1 : 2.6;
   return sqrt(distance_sum / area) / factor;
@@ -146,14 +146,14 @@ void MeshSimplifier::simplify(const Options& options) {
       edge_cost.cost = evaluate_ecol(mesh, e, options, context).cost;
       edge_cost.vertices = V(mesh.vertex(e.f, mod3(e.j + 1)), mesh.vertex(e.f, mod3(e.j + 2)));
     });
-    // Sort only the prefix of edges that the commit loop can reach once it has collapsed an edge (the rest is sorted
-    // only if needed); the ordering is a strict total order, so the result equals that of a full sort.
+    // Sort only the prefix of edges that the commit loop can reach once it has collapsed an edge (the rest is
+    // sorted only if needed); the ordering is a strict total order, so the result equals that of a full sort.
     const int num_prefix = min(int(0.15f * edge_costs.num()) + 1, edge_costs.num());
     ranges::nth_element(edge_costs, edge_costs.begin() + num_prefix, edge_less);
     ranges::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
     // Re-evaluate the prefix, retaining the best configurations.  To bound the memory, the prefix is evaluated in
-    // chunks, each just before it is reached; an edge whose vertices are unchanged by the preceding collapses of the
-    // sweep evaluates as it would have at the start of the sweep, and the other edges are skipped.
+    // chunks, each just before it is reached; an edge whose vertices are unchanged by the preceding collapses of
+    // the sweep evaluates as it would have at the start of the sweep, and the other edges are skipped.
     constexpr int k_chunk_size = 1 << 16;
     Array<EcolResult> chunk_results;
     int chunk_start = 0;

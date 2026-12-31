@@ -137,8 +137,8 @@ int main() {
     assertx(count == 64 * 64);
   }
   {
-    // Many short loops in succession, some with fewer tasks than threads; a worker that wakes up late must not execute
-    // a task of the next loop.
+    // Many short loops in succession, some with fewer tasks than threads; a worker that wakes up late must not
+    // execute a task of the next loop.
     for_int(iter, 5000) {
       const int num_chunks = 2 + iter % 30;
       Array<int> visits(num_chunks, 0);  // Not atomic, so that ThreadSanitizer detects missing synchronization.

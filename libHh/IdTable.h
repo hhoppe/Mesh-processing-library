@@ -28,14 +28,15 @@ namespace hh {
 // Mesh), memory is proportional to the number of elements however sparse the ids are, and the iteration order
 // (insertion order) is the same on all platforms.  Insertion order also matters for speed: the elements of a Mesh
 // are allocated in their creation order, so visiting them in insertion order traverses memory coherently, whereas
-// visiting them in hash order was measured to be 2-8x slower.  Removing an element leaves a hole among the entries,
-// and the entries are compacted (preserving their order) once holes form half of them.  Each group of
+// visiting them in hash order was measured to be 2-8x slower.  Removing an element leaves a hole among the
+// entries, and the entries are compacted (preserving their order) once holes form half of them.  Each group of
 // k_block consecutive ids maps to a block of k_block consecutive slots (one cache line), so that lookups of nearby
 // ids (e.g., the vertices of the faces read from a mesh file) share cache lines, and the blocks are scattered by a
 // multiplicative (Fibonacci) hash of the group: an identity hash would map runs of consecutive ids to runs of
 // consecutive slots, whose clusters make linear probing degenerate.
-// The entries (including holes) are limited to the largest int, as in any Array; entering one more dies.  The slots,
-// of which there are at least twice as many, are therefore in a std::vector and have indices of type size_t.
+// The entries (including holes) are limited to the largest int, as in any Array; entering one more dies.  The
+// slots, of which there are at least twice as many, are therefore in a std::vector and have indices of type
+// size_t.
 template <typename T> class IdTable : noncopyable {
   struct Entry {
     int id;

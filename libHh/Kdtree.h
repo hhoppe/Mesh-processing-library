@@ -32,17 +32,18 @@ template <typename T, int D> class Kdtree : noncopyable {
   }
   void enter(T&& id, const Vec<float, D>& bb0, const Vec<float, D>& bb1) { enter_i(std::move(id), bb0, bb1); }
   // The search is reentrant (for HiddenLineRemoval).
-  // The value returned by the callback of search(): `nothing` continues the search; `bbshrunk` also continues it and
-  // reports that the callback has shrunk the query box (bb0, bb1); `stop` ends the search.  Because search() rereads
-  // the box after every callback, it treats `bbshrunk` like `nothing`; the distinction serves a callback that wraps
-  // another one, as in HiddenLineRemoval.
+  // The value returned by the callback of search(): `nothing` continues the search; `bbshrunk` also continues it
+  // and reports that the callback has shrunk the query box (bb0, bb1); `stop` ends the search.  Because search()
+  // rereads the box after every callback, it treats `bbshrunk` like `nothing`; the distinction serves a callback
+  // that wraps another one, as in HiddenLineRemoval.
   enum class ECallbackReturn { nothing, bbshrunk, stop };
-  // A location in the tree, as a node index (0 is the root).  The location cbloc passed to the callback is the deepest
-  // node whose subtree holds the remainder of the search; the elements stored at its ancestors have already been
-  // tested.  A nested search from within the callback (e.g., for a box inside the current one) may start at cbloc.
+  // A location in the tree, as a node index (0 is the root).  The location cbloc passed to the callback is the
+  // deepest node whose subtree holds the remainder of the search; the elements stored at its ancestors have
+  // already been tested.  A nested search from within the callback (e.g., for a box inside the current one) may
+  // start at cbloc.
   using CBloc = int;
-  // Starting at location loc (by default the root), find the elements whose bb overlaps the query box (bb0, bb1) and
-  // call cbfunc(id, bb0, bb1, cbloc) for each one; cbfunc may shrink the box.
+  // Starting at location loc (by default the root), find the elements whose bb overlaps the query box (bb0, bb1)
+  // and call cbfunc(id, bb0, bb1, cbloc) for each one; cbfunc may shrink the box.
   // Returns: was_stopped.
   template <invocable_r<ECallbackReturn, const T&, Vec<float, D>&, Vec<float, D>&, CBloc> Func>
   bool search(Vec<float, D>& bb0, Vec<float, D>& bb1, Func cbfunc, CBloc loc = 0) const {
@@ -179,9 +180,9 @@ template <typename T, int D> class Kdtree : noncopyable {
       const int axis = n._axis;
       ASSERTX(axis >= 0 && axis < D);
       const float val = n._val;
-      // A box of zero extent lying exactly on the splitting plane (bb0[axis] == bb1[axis] == val) may still overlap
-      // the elements that straddle the plane; with allow_duplication(), these are stored only in the two child
-      // subtrees, so the search descends into the lower one (either one would do).
+      // A box of zero extent lying exactly on the splitting plane (bb0[axis] == bb1[axis] == val) may still
+      // overlap the elements that straddle the plane; with allow_duplication(), these are stored only in the two
+      // child subtrees, so the search descends into the lower one (either one would do).
       const bool want_l = n._l >= 0 && (bb0[axis] < val || bb1[axis] <= val);
       const bool want_h = n._h >= 0 && bb1[axis] > val;
       if (want_l && want_h) {  // Single recursion.

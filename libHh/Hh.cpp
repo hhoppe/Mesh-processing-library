@@ -350,8 +350,8 @@ bool details::assertw_aux2(const char* s) {
 
 // May return nullptr.
 void* aligned_malloc(size_t alignment, size_t size) {
-  // Satisfy the strictest implementation: the macOS std::aligned_alloc() fails (EINVAL) for an alignment smaller than
-  // sizeof(void*), and the C standard requires the size to be a multiple of the alignment.
+  // Satisfy the strictest implementation: the macOS std::aligned_alloc() fails (EINVAL) for an alignment smaller
+  // than sizeof(void*), and the C standard requires the size to be a multiple of the alignment.
   alignment = max(alignment, sizeof(void*));
   size = (size + alignment - 1) / alignment * alignment;
   // See https://stackoverflow.com/questions/3839922/aligned-malloc-in-gcc
@@ -548,9 +548,9 @@ static bool isafile(int fd) {
 //   (app >file) |& app2                0       0       0       1       0       1       1       1
 //   (app >file) >&file2                0       0       0       1       1       1       1       1
 //
-// Difficulty: in a shell without a pseudo-terminal (e.g. "M-x shell" or "M-x compile" in Emacs on Windows), we always
-// see isatty1=0 and isatty2=0, so "app" is indistinguishable from "app |& app2".  We favor the more common "app", for
-// which showff() output would be a distraction; consequently, "app |& app2" omits that output (*A).
+// Difficulty: in a shell without a pseudo-terminal (e.g. "M-x shell" or "M-x compile" in Emacs on Windows), we
+// always see isatty1=0 and isatty2=0, so "app" is indistinguishable from "app |& app2".  We favor the more common
+// "app", for which showff() output would be a distraction; consequently, "app |& app2" omits that output (*A).
 //
 // If such shells no longer matter, two compromises can be removed:
 // - Let want_ff = !isatty1 in all cases, which gives the desired want_ff=1 for "app |& app2".  (Then, "app" run
@@ -564,8 +564,8 @@ static bool g_stdout_stderr_needs_determined = false;
 // Returns true if stdout and stderr are the same regular file, pipe, or socket (e.g. "app >&file" or
 // "app 2>&1 | app2"), but not the same terminal or null device.  On _WIN32, only the same disk file is detected.
 // Although GetFileInformationByHandle() also identifies a shared pipe (by its nFileIndexLow), in a shell without a
-// pseudo-terminal the command "app -toply" has such a shared pipe and must not be rejected.  If such shells no longer
-// matter, we could accept FILE_TYPE_PIPE too, if !is_terminal(1).
+// pseudo-terminal the command "app -toply" has such a shared pipe and must not be rejected.  If such shells no
+// longer matter, we could accept FILE_TYPE_PIPE too, if !is_terminal(1).
 static bool stdout_and_stderr_share_file_or_pipe() {
 #if defined(_WIN32)
   HANDLE handle1 = reinterpret_cast<HANDLE>(_get_osfhandle(1)), handle2 = reinterpret_cast<HANDLE>(_get_osfhandle(2));

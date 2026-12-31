@@ -155,14 +155,15 @@ const float SrVsplit::sin2alpha = 0.f;
 // - let screen-space tolerance vary with distance of surface from eye.
 
 // Notes on software view frustum culling (SR_SW_CULLING):
-// - Evaluating visibility is more difficult for leaf vertices, since they don't have radius_neg values, so for them
-//    we just assign vsa->visible = true.  We could also refer to the bounding spheres of their parent vertices
-//   (leaf_bsphere_use_parent in RCS).  We don't know which gives better performance.
+// - Evaluating visibility is more difficult for leaf vertices, since they don't have radius_neg values, so for
+//    them we just assign vsa->visible = true.  We could also refer to the bounding spheres of their parent
+//    vertices (leaf_bsphere_use_parent in RCS).  We don't know which gives better performance.
 // - The test for face_invisible() must be "!vis(v0) && !vis(v1) && !vis(v2)" instead of
 //    "!vis(v0) || !vis(v1) || !vis(v2)" because the positions of the vertices v_l and v_r are unknown due to the
 //    relaxed refinement constraints./  Very unfortunate since otherwise would easily know that some vertices
 //    need not be entered into the DrawPrimitive() call (transform + lighting).
-// - Even with this && test, some faces sometimes drop out erroneously when geomorphs are turned on in demo_gcanyon.
+// - Even with this && test, some faces sometimes drop out erroneously when geomorphs are turned on in
+//    demo_gcanyon.
 // - Performance: seems to improve.  for the demos in Video.Notes, we see an improvement from nf=10000 to nf=11300
 //    for 36 fps flythrough.
 // - Conclusion: for now, leave on since small perf improvement with only very few visual errors.
@@ -556,9 +557,10 @@ void SrMesh::read_pm(PMeshRStream& pmrs) {
       apply_vspl(vs, n);  // Apply the vsplit on the SrMesh.
     }
     for_int(i, 2) {
-      // With SR_PREDICT_MATID, apply_vspl() has predicted this matid from that of an adjacent face, which is now a face
-      // index, so it is meaningless (as is k_illegal_matid for an absent face).  This is harmless, because the faces
-      // created by vsplits get their correct matids when they are created again after the fully_coarsen() below.
+      // With SR_PREDICT_MATID, apply_vspl() has predicted this matid from that of an adjacent face, which is now a
+      // face index, so it is meaningless (as is k_illegal_matid for an absent face).  This is harmless, because
+      // the faces created by vsplits get their correct matids when they are created again after the
+      // fully_coarsen() below.
       const int matid = (fl + i)->aface->matid;
       f_matid.push(ushort(matid & 0xFFFF));
       if (!i || cr2faces) (fl + i)->aface->matid = _base_faces.num() + 2 * vspli + i;

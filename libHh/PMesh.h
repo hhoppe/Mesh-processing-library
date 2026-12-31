@@ -272,10 +272,10 @@ class AWMesh : public WMesh {
   void ogl_render_faces_strips(const PMeshInfo& pminfo, int use_texture);
   void ogl_render_edges();
 
-  // For the corner with index c = 3 * f + j, whose opposite edge lies between the corners mod3(j + 1) and mod3(j + 2)
-  // of face f, _opp[c] is the index of the corner opposite the same edge in the adjacent face, or k_undefined if the
-  // edge is on a boundary.  (In contrast, PlyAdjacency::opp() identifies an edge by the corner at its origin.)
-  // Every negative entry equals k_undefined.
+  // For the corner with index c = 3 * f + j, whose opposite edge lies between the corners mod3(j + 1) and
+  // mod3(j + 2) of face f, _opp[c] is the index of the corner opposite the same edge in the adjacent face, or
+  // k_undefined if the edge is on a boundary.  (In contrast, PlyAdjacency::opp() identifies an edge by the corner
+  // at its origin.)  Every negative entry equals k_undefined.
   Array<int> _opp;  // Must have 3 times the size of _faces!
 
   // Returns the face across the edge opposite corner j of face f, or a negative value (not k_undefined) at a boundary.
@@ -442,8 +442,8 @@ class PMesh : noncopyable {
   // A non-progressive read, through the trailer.
   void read(std::istream& is);  // Die unless empty.
   void write(std::ostream& os) const;
-  // The parts of write(), for writing a progressive mesh whose vsplits are generated on the fly: the header and base
-  // mesh, then each Vsplit::write(os, info), and then the trailer.
+  // The parts of write(), for writing a progressive mesh whose vsplits are generated on the fly: the header and
+  // base mesh, then each Vsplit::write(os, info), and then the trailer.
   static void write_header_and_base_mesh(std::ostream& os, const PMeshInfo& info, const AWMesh& base_mesh);
   static void write_trailer(std::ostream& os);
   void truncate_beyond(PMeshIter& pmi);  // Remove all vsplits beyond the iterator.

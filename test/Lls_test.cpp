@@ -367,8 +367,8 @@ void test_singular_system() {
     assertx(abs(lls.get_x_rc(0, 0) - 1.f) < 1e-6f && lls.get_x_rc(1, 0) == 7.f);
   }
   for (const int c : {3, 5}) {
-    // A system with two equal columns is rank-deficient.  In single precision, roundoff makes its smallest singular
-    // value nonzero, but negligible relative to the largest one, so the solvers also report failure.
+    // A system with two equal columns is rank-deficient.  In single precision, roundoff makes its smallest
+    // singular value nonzero, but negligible relative to the largest one, so the solvers also report failure.
     auto up_lls = make_lls(c, 3, 2, 1);
     Lls& lls = *up_lls;
     for_int(k, 3) for_int(j, 2) lls.enter_a_rc(k, j, k + 1.f);

@@ -151,8 +151,8 @@ int main() {
     assertx(abs(stat_dgauss.avg()) < .02f && abs(stat_dgauss.sdv() - 1.f) < .015f);
   }
   {
-    // For get_unsigned() >= 2^32 - 128 (with probability 2^-25), the conversion of the 32-bit value to float rounds it
-    // up to 2^32, so unif() returns the largest float below 1.f rather than 1.f itself.
+    // For get_unsigned() >= 2^32 - 128 (with probability 2^-25), the conversion of the 32-bit value to float
+    // rounds it up to 2^32, so unif() returns the largest float below 1.f rather than 1.f itself.
     Random r3;
     r3.discard(60'571'531);  // The first such value for the default seed.
     Random r4;

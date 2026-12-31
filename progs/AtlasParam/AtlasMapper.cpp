@@ -15,9 +15,9 @@ namespace hh {
 namespace {
 
 // Notation: the parameterization maps each surface triangle (with 3D vertex positions) to a domain triangle (with
-// 2D uv vertex positions).  The stretch of a triangle is measured on the inverse affine map from the domain triangle
-// to the surface triangle, whose Jacobian J is a 3x2 matrix.  The squared L2 stretch norm of the triangle is
-// trace(J^T J) / 2, i.e., the mean of the two squared singular values of J [Sander et al. 2001].
+// 2D uv vertex positions).  The stretch of a triangle is measured on the inverse affine map from the domain
+// triangle to the surface triangle, whose Jacobian J is a 3x2 matrix.  The squared L2 stretch norm of the triangle
+// is trace(J^T J) / 2, i.e., the mean of the two squared singular values of J [Sander et al. 2001].
 
 using Uvd = Vec2<double>;  // Uv coordinates in double precision, for robust geometric computations.
 
@@ -33,13 +33,13 @@ constexpr double k_huge_energy = 1e30;  // Finite stand-in for the energy of an 
 }
 
 // The face metric (see AtlasMapper::FaceEdgeMetric) is a symmetric 2x2 matrix G expressed in terms of the two face
-// edge vectors emanating from the face's first corner.  If E1 and E2 are the surface edge vectors (from corner 0 to
-// corners 1 and 2), the geometric metric is surface_area * [E1.E1 E1.E2; E1.E2 E2.E2].  The integrated squared stretch
-// of the face for a domain triangle with edge vectors e1 and e2 is then
+// edge vectors emanating from the face's first corner.  If E1 and E2 are the surface edge vectors (from corner 0
+// to corners 1 and 2), the geometric metric is surface_area * [E1.E1 E1.E2; E1.E2 E2.E2].  The integrated squared
+// stretch of the face for a domain triangle with edge vectors e1 and e2 is then
 //   (edge_metric_11 * e1.e1 - 2 * edge_metric_01 * e1.e2 + edge_metric_00 * e2.e2) / (2 * cross(e1, e2)^2),
 // because the Gram matrix [e1.e1 e1.e2; e1.e2 e2.e2] of the domain edge vectors has determinant cross(e1, e2)^2.
-// This representation is invariant to rigid motions of the surface triangle, and it directly represents the integrated
-// metric tensors (IMT) of signal-specialized parameterization [Sander et al. 2002].
+// This representation is invariant to rigid motions of the surface triangle, and it directly represents the
+// integrated metric tensors (IMT) of signal-specialized parameterization [Sander et al. 2002].
 using FaceEdgeMetric = AtlasMapper::FaceEdgeMetric;
 
 [[nodiscard]] FaceEdgeMetric operator+(const FaceEdgeMetric& metric1, const FaceEdgeMetric& metric2) {
@@ -91,8 +91,9 @@ struct UvMetricTensor {
   return {bilinear(e1, e1), bilinear(e1, e2), bilinear(e2, e2)};
 }
 
-// Returns trace(G * Gram^-1), where Gram is the Gram matrix of the surface edge vectors; for a signal metric G, this
-// is the integral over the face of the squared norm of the surface gradient of the signal (its Dirichlet energy).
+// Returns trace(G * Gram^-1), where Gram is the Gram matrix of the surface edge vectors; for a signal metric G,
+// this is the integral over the face of the squared norm of the surface gradient of the signal (its Dirichlet
+// energy).
 [[nodiscard]] double face_dirichlet_energy(const FaceEdgeMetric& metric, const Vec3<Point>& triangle) {
   const Vec3<double> edge1 = convert<double>(triangle[1] - triangle[0]);
   const Vec3<double> edge2 = convert<double>(triangle[2] - triangle[0]);
@@ -151,9 +152,10 @@ struct FaceDerivatives {
 };
 
 // Given a face metric anchored at the moving vertex (see reanchor_face_edge_metric()), the moving vertex position
-// `uvd`, and the positions `uvd1` and `uvd2` of the next two face vertices in ccw order, compute the derivatives of
-// stretch = numerator / (2 * twice_area^2), where numerator = g11 e1.e1 - 2 g01 e1.e2 + g00 e2.e2 with e1 = uvd1 - uvd
-// and e2 = uvd2 - uvd, and twice_area = cross(e1, e2).  Returns std::nullopt if the domain triangle is not ccw.
+// `uvd`, and the positions `uvd1` and `uvd2` of the next two face vertices in ccw order, compute the derivatives
+// of stretch = numerator / (2 * twice_area^2), where numerator = g11 e1.e1 - 2 g01 e1.e2 + g00 e2.e2 with
+// e1 = uvd1 - uvd and e2 = uvd2 - uvd, and twice_area = cross(e1, e2).  Returns std::nullopt if the domain
+// triangle is not ccw.
 [[nodiscard]] std::optional<FaceDerivatives> face_derivatives(const FaceEdgeMetric& metric, const Uvd& uvd,
                                                               const Uvd& uvd1, const Uvd& uvd2) {
   const Uvd e1 = uvd1 - uvd, e2 = uvd2 - uvd;
@@ -255,11 +257,12 @@ void clip_line_interval_to_left_halfplane(const Uvd& origin, const Uvd& directio
               point_segment_distance(q0, p0, p1), point_segment_distance(q1, p0, p1)});
 }
 
-// Returns a strictly convex polygon close to the simple polygon `points` (with vertices in ccw order), with the same
-// vertices in the same order: the vertices on its convex hull keep their positions, and each run of vertices between
-// two consecutive hull vertices is placed on a shallow outward arc over the hull edge, spaced as along the polygon.
-// The polygon must turn by at least a minimum angle at each vertex, since nearly collinear corners would give nearly
-// degenerate domain triangles.  Returns nothing if the polygon is not ccw or if no such arc gives these turns.
+// Returns a strictly convex polygon close to the simple polygon `points` (with vertices in ccw order), with the
+// same vertices in the same order: the vertices on its convex hull keep their positions, and each run of vertices
+// between two consecutive hull vertices is placed on a shallow outward arc over the hull edge, spaced as along the
+// polygon.  The polygon must turn by at least a minimum angle at each vertex, since nearly collinear corners would
+// give nearly degenerate domain triangles.  Returns nothing if the polygon is not ccw or if no such arc gives
+// these turns.
 [[nodiscard]] std::optional<Array<Uvd>> convexify_polygon(CArrayView<Uvd> points) {
   const int n = points.num();
   if (n < 3) return {};
@@ -317,11 +320,11 @@ void clip_line_interval_to_left_halfplane(const Uvd& origin, const Uvd& directio
 }
 
 // Returns the kernel of the ring of a vertex, i.e., the convex region of domain positions for which all the ring
-// faces have ccw orientation.  The ring vertices are in ccw order; if `is_open_chain`, the ring is the open chain of
-// a boundary vertex and its last vertex does not connect back to its first one.  The region is computed by clipping a
-// box against the left halfplane of each directed ring edge.  The box is the bounding box of the ring, by default
-// expanded by its diagonal for an open chain (whose kernel is unbounded).  Returns an empty polygon if the kernel is
-// empty.
+// faces have ccw orientation.  The ring vertices are in ccw order; if `is_open_chain`, the ring is the open chain
+// of a boundary vertex and its last vertex does not connect back to its first one.  The region is computed by
+// clipping a box against the left halfplane of each directed ring edge.  The box is the bounding box of the ring,
+// by default expanded by its diagonal for an open chain (whose kernel is unbounded).  Returns an empty polygon if
+// the kernel is empty.
 [[nodiscard]] Array<Uvd> ring_kernel_polygon(CArrayView<Uvd> ring_uvds, bool is_open_chain,
                                              bool expand_box_for_open_chain = true) {
   Uvd bbox_min = ring_uvds[0], bbox_max = ring_uvds[0];
@@ -425,8 +428,8 @@ void clip_line_interval_to_left_halfplane(const Uvd& origin, const Uvd& directio
   return inside ? point : closest;
 }
 
-// Returns true if the point lies inside the convex polygon (with ccw vertex order), at a distance from its boundary
-// of more than a small fraction of the polygon diameter.
+// Returns true if the point lies inside the convex polygon (with ccw vertex order), at a distance from its
+// boundary of more than a small fraction of the polygon diameter.
 [[nodiscard]] bool is_strictly_inside_convex_polygon(CArrayView<Uvd> polygon, const Uvd& point) {
   Uvd bbox_min = polygon[0], bbox_max = polygon[0];
   for (const Uvd& uvd : polygon) bbox_min = min(bbox_min, uvd), bbox_max = max(bbox_max, uvd);
@@ -439,9 +442,9 @@ void clip_line_interval_to_left_halfplane(const Uvd& origin, const Uvd& directio
   return true;
 }
 
-// Returns the point within the box [box_min, box_max] that (approximately) maximizes the minimum signed distance to
-// the directed ring edge lines; if this minimum is positive, all the ring faces of a vertex at this point have ccw
-// orientation.  The maximum is found by bisection on the offset of the clipping halfplanes.
+// Returns the point within the box [box_min, box_max] that (approximately) maximizes the minimum signed distance
+// to the directed ring edge lines; if this minimum is positive, all the ring faces of a vertex at this point have
+// ccw orientation.  The maximum is found by bisection on the offset of the clipping halfplanes.
 [[nodiscard]] Uvd maximin_point_of_ring(CArrayView<Uvd> ring_uvds, bool is_open_chain, const Uvd& box_min,
                                         const Uvd& box_max) {
   double offset_lo = -2. * mag(box_max - box_min), offset_hi = -offset_lo;  // Feasible and infeasible offsets.
@@ -643,8 +646,8 @@ class AtlasMapper::Implementation {
   Array<FaceEdgeMetric> _signal_face_metrics;  // Signal metric of each face of the fully refined mesh.
   bool _use_signal_metric{false};              // Whether the current pass optimizes signal stretch.
   // Signal metric tensor of each face of the current mesh (normalized), expressed in the domain coordinates of the
-  // reference parameterization _reference_uv (of each chart vertex), which is the fully refined parameterization of
-  // the previous pass.  (The chart vertices are created in the same order in every pass.)
+  // reference parameterization _reference_uv (of each chart vertex), which is the fully refined parameterization
+  // of the previous pass.  (The chart vertices are created in the same order in every pass.)
   Array<UvMetricTensor> _face_signal_uv_metric;
   Array<Uv> _reference_uv;
   // For each vertex split of the PM sequence, the information needed to propagate metric tensors fine-to-coarse.
@@ -744,8 +747,9 @@ class AtlasMapper::Implementation {
     return transformed(face_chart_vertices(f), [&](int cv) { return to_uvd(_uv[cv]); });
   }
 
-  // Set the someface of each chart vertex of v, given a face adjacent to v.  A chart vertex whose chart no longer has
-  // faces adjacent to v (because a vertex split moved them all to the new vertex) becomes orphaned, with someface -1.
+  // Set the someface of each chart vertex of v, given a face adjacent to v.  A chart vertex whose chart no longer
+  // has faces adjacent to v (because a vertex split moved them all to the new vertex) becomes orphaned, with
+  // someface -1.
   void update_chart_vertex_somefaces(int v, int someface) {
     for (int cv = _vertex_first_cv[v]; cv >= 0; cv = _cv_next[cv]) _cv_someface[cv] = -1;
     for (const int f : _pmi.ccw_faces(v, someface)) _cv_someface[chart_vertex(v, face_chart(f))] = f;
@@ -773,9 +777,9 @@ class AtlasMapper::Implementation {
 
   // Initialize the state of the base mesh and run a coarse-to-fine optimization to the fully refined mesh.
   // In the base mesh, the boundary of a chart with 2 corners may consist of a seam and a single edge on the mesh
-  // boundary (if the simplification removed all the vertices of the chart that touch only the mesh boundary).  With a
-  // straight seam, the chart would be a degenerate polygon.  Therefore, let such a seam bend at its interior vertices,
-  // by making them corners (as with options.base_seam_corners).
+  // boundary (if the simplification removed all the vertices of the chart that touch only the mesh boundary).
+  // With a straight seam, the chart would be a degenerate polygon.  Therefore, let such a seam bend at its
+  // interior vertices, by making them corners (as with options.base_seam_corners).
   void bend_seams_of_degenerate_charts() {
     int num_bent = 0;
     for_int(chart, _num_charts) {
@@ -842,8 +846,8 @@ class AtlasMapper::Implementation {
     const int nfaces = _pmi._faces.num();
     assertx(nfaces == _signal_face_metrics.num());
     assertx(_vsplit_records.num() == _pmi._vertices.num() - _base_nvertices);
-    // Normalize the signal metric such that its Dirichlet energy over the surface equals that of the geometric metric
-    // (i.e., twice the surface area).
+    // Normalize the signal metric such that its Dirichlet energy over the surface equals that of the geometric
+    // metric (i.e., twice the surface area).
     double signal_dirichlet_energy = 0., surface_area = 0.;
     for_int(f, nfaces) {
       const Vec3<Point> triangle = _pmi.face_points(f);
@@ -1031,9 +1035,9 @@ class AtlasMapper::Implementation {
   }
 
   // Restrict [tmin, tmax] such that the recorded rings of chart vertex cv remain valid.  Because the optimization
-  // does not otherwise prevent the faces of coarser meshes from becoming slivers (which roundoff could then flip), a
-  // moving vertex must also stay at a distance of at least k_relative_margin times the edge length from each ring
-  // edge line, or, if it is already closer, must not move closer.
+  // does not otherwise prevent the faces of coarser meshes from becoming slivers (which roundoff could then flip),
+  // a moving vertex must also stay at a distance of at least k_relative_margin times the edge length from each
+  // ring edge line, or, if it is already closer, must not move closer.
   void clip_line_interval_to_snapshot_kernels(int cv, const Uvd& origin, const Uvd& direction, double& tmin,
                                               double& tmax) const {
     constexpr double k_relative_margin = 1e-4;
@@ -1056,8 +1060,8 @@ class AtlasMapper::Implementation {
     }
   }
 
-  // Lock the chart vertices that were neighbors of cv in its recorded rings, since a move of cv together with a move
-  // of such a vertex could flip a face of a coarser mesh.
+  // Lock the chart vertices that were neighbors of cv in its recorded rings, since a move of cv together with a
+  // move of such a vertex could flip a face of a coarser mesh.
   void lock_snapshot_neighbors(int cv, ArrayView<bool> locked) const {
     for (int k = _cv_last_snapshot[cv]; k >= 0; k = _snapshots[k].previous)
       for_int(i, _snapshots[k].count) locked[_snapshot_neighbors[_snapshots[k].start + i]] = true;
@@ -1131,9 +1135,9 @@ class AtlasMapper::Implementation {
     return objective_best < stretch_along_seam(0.) ? param + t_best : param;
   }
 
-  // For a new vertex vt on a chart boundary (with straight boundaries), determine its seam and an initial parameter
-  // between those of its two neighbors along the seam, such that its rings are valid.  Returns false if no valid
-  // parameter was found.
+  // For a new vertex vt on a chart boundary (with straight boundaries), determine its seam and an initial
+  // parameter between those of its two neighbors along the seam, such that its rings are valid.  Returns false if
+  // no valid parameter was found.
   bool place_seam_vertex(int vt) {
     const int cv = primary_chart_vertex(vt);
     const VertexRing ring = get_vertex_ring(cv);
@@ -1214,8 +1218,8 @@ class AtlasMapper::Implementation {
   }
 
   // Uniformly scale the domain of each chart about its centroid such that the chart domain area equals its surface
-  // area.  This leaves the scale-invariant chart objectives unchanged, but keeps the domain coordinates at the scale
-  // of the surface, so that the movement tolerances are meaningful.
+  // area.  This leaves the scale-invariant chart objectives unchanged, but keeps the domain coordinates at the
+  // scale of the surface, so that the movement tolerances are meaningful.
   void normalize_chart_scales() {
     recompute_chart_totals();
     Array<double> scales(_num_charts, 1.);
@@ -1270,9 +1274,9 @@ class AtlasMapper::Implementation {
 
   // *** Base mesh.
 
-  // For each chart, map the boundary loop of its base mesh onto a circle using arc-length (chord-length) spacing, and
-  // place its interior chart vertices using a uniform-weight (Tutte) embedding, which is guaranteed to be valid for a
-  // convex boundary.
+  // For each chart, map the boundary loop of its base mesh onto a circle using arc-length (chord-length) spacing,
+  // and place its interior chart vertices using a uniform-weight (Tutte) embedding, which is guaranteed to be
+  // valid for a convex boundary.
   void initialize_base_mesh_parameterization() {
     recompute_chart_totals();
     Array<bool> is_interior(_cv_vertex.num(), false);
@@ -1385,13 +1389,13 @@ class AtlasMapper::Implementation {
     return {};
   }
 
-  // With straight boundaries, place the corners of the boundary loop of a chart on a circle (spaced by arc length) or,
-  // if `use_initial_uvs`, at the uv coordinates given by set_initial_boundary_uvs() (if all are available),
+  // With straight boundaries, place the corners of the boundary loop of a chart on a circle (spaced by arc length)
+  // or, if `use_initial_uvs`, at the uv coordinates given by set_initial_boundary_uvs() (if all are available),
   // place the vertices of each seam (a boundary shared with another chart) on the straight segment between its two
-  // corners (spaced by arc length), and register these seams, whose parameters are shared with the adjacent charts.
-  // The vertices on the mesh boundary remain free (placed like the corners), since only the boundaries between
-  // charts need consistent parameterizations; constraining them too would make the ears of the mesh boundary (faces
-  // with two boundary edges) degenerate.
+  // corners (spaced by arc length), and register these seams, whose parameters are shared with the adjacent
+  // charts.  The vertices on the mesh boundary remain free (placed like the corners), since only the boundaries
+  // between charts need consistent parameterizations; constraining them too would make the ears of the mesh
+  // boundary (faces with two boundary edges) degenerate.
   // Returns true if the given uv coordinates were used.
   template <typename PointOnCircle>
   bool initialize_straight_chart_boundary(int chart, CArrayView<int> loop, CArrayView<double> cumulative_length,
@@ -1476,8 +1480,8 @@ class AtlasMapper::Implementation {
                                                                ring_uvds[(i + 1) % ring_uvds.num()], tmin, tmax);
   }
 
-  // Gather the parametric intervals over which the two boundary edges of boundary chart vertex cv, as it moves along
-  // `origin + t * direction`, would intersect other edges of the chart boundary.
+  // Gather the parametric intervals over which the two boundary edges of boundary chart vertex cv, as it moves
+  // along `origin + t * direction`, would intersect other edges of the chart boundary.
   void gather_boundary_crossing_intervals(int cv, const VertexRing& ring, const Uvd& origin, const Uvd& direction,
                                           Array<std::pair<double, double>>& intervals) const {
     intervals.init(0);
@@ -1517,13 +1521,13 @@ class AtlasMapper::Implementation {
     return max(_growth_mode ? _min_boundary_clearance : 0., k_min_fraction * chart_length_scale(chart));
   }
 
-  // Returns true if moving boundary chart vertex cv from old_uvd to new_uvd keeps its two boundary edges far enough
-  // from the nonlocal edges of its chart boundary: each such edge must remain at least the minimum clearance away, or
-  // else no closer than it was (so that a portion already too close may still move away).
+  // Returns true if moving boundary chart vertex cv from old_uvd to new_uvd keeps its two boundary edges far
+  // enough from the nonlocal edges of its chart boundary: each such edge must remain at least the minimum
+  // clearance away, or else no closer than it was (so that a portion already too close may still move away).
   // The local edges, which are naturally close, are those adjacent to the two boundary neighbors of cv and those
   // within an arc length of 1.5 times the minimum clearance beyond these neighbors along the boundary.  (On a
-  // straight boundary, the distance to the moving edges equals this arc length; at a right-angle corner, it exceeds
-  // the clearance; only a narrower fold of the boundary is constrained.)
+  // straight boundary, the distance to the moving edges equals this arc length; at a right-angle corner, it
+  // exceeds the clearance; only a narrower fold of the boundary is constrained.)
   [[nodiscard]] bool keeps_boundary_clearance(int cv, const VertexRing& ring, const Uvd& old_uvd,
                                               const Uvd& new_uvd) const {
     const double clearance = boundary_clearance(_cv_chart[cv]);
@@ -1565,8 +1569,8 @@ class AtlasMapper::Implementation {
     return true;
   }
 
-  // Returns the (closed) feasible parametric interval for moving chart vertex cv along `origin + t * direction`, or
-  // an empty interval (tmin > tmax) if the origin is itself infeasible.
+  // Returns the (closed) feasible parametric interval for moving chart vertex cv along `origin + t * direction`,
+  // or an empty interval (tmin > tmax) if the origin is itself infeasible.
   [[nodiscard]] std::pair<double, double> feasible_line_interval(int cv, const VertexRing& ring,
                                                                  CArrayView<Uvd> ring_uvds, const Uvd& origin,
                                                                  const Uvd& direction) const {
@@ -1629,9 +1633,9 @@ class AtlasMapper::Implementation {
 
   // Returns an improved domain position for chart vertex cv.  The objective is the scale-invariant chart objective
   // (chart_domain_area * chart_integrated_stretch), as a function of the position of cv.  We compute its gradient
-  // and Hessian analytically and perform two Brent line searches, along the Newton direction and along the direction
-  // conjugate to it with respect to the Hessian; for a quadratic objective, these two searches reach the exact
-  // minimum.  Where the Hessian is not positive definite, the directions are the negative gradient and its
+  // and Hessian analytically and perform two Brent line searches, along the Newton direction and along the
+  // direction conjugate to it with respect to the Hessian; for a quadratic objective, these two searches reach the
+  // exact minimum.  Where the Hessian is not positive definite, the directions are the negative gradient and its
   // perpendicular.  The line searches are restricted to positions that keep the map an embedding.
   [[nodiscard]] Uv optimize_vertex(int cv) const {
     const int v = _cv_vertex[cv];
@@ -1764,8 +1768,8 @@ class AtlasMapper::Implementation {
     totals.integrated_stretch += new_local.integrated_stretch - old_local.integrated_stretch;
   }
 
-  // Move chart vertex cv to the maximin point of its ring (see maximin_point_of_ring()), unless this would make the
-  // boundary edges of a boundary chart vertex cross the chart boundary.
+  // Move chart vertex cv to the maximin point of its ring (see maximin_point_of_ring()), unless this would make
+  // the boundary edges of a boundary chart vertex cross the chart boundary.
   void untangle_vertex(int cv) {
     if (is_constrained(cv)) return;
     const VertexRing ring = get_vertex_ring(cv);
@@ -1784,8 +1788,8 @@ class AtlasMapper::Implementation {
 
   // Repair the flipped faces in the neighborhood of chart vertex cvt by repeatedly untangling the chart vertices
   // incident to flipped faces, starting with the ring of cvt and extending the watched faces to the rings of the
-  // moved chart vertices.  Returns true if successful, i.e., if also the boundary edges of cvt do not cross the chart
-  // boundary.
+  // moved chart vertices.  Returns true if successful, i.e., if also the boundary edges of cvt do not cross the
+  // chart boundary.
   bool untangle_neighborhood(int cvt) {
     Array<int> watched_faces(get_vertex_ring(cvt).faces);
     for_int(round, 50) {
@@ -1809,9 +1813,9 @@ class AtlasMapper::Implementation {
 
   // *** Coarse-to-fine refinement.
 
-  // Determine an initial domain position for a new chart vertex cvt of a vertex split, such that its ring faces have
-  // ccw orientation (and, if it is on the chart boundary, such that the chart boundary does not self-intersect).
-  // Returns false if no such position was found.
+  // Determine an initial domain position for a new chart vertex cvt of a vertex split, such that its ring faces
+  // have ccw orientation (and, if it is on the chart boundary, such that the chart boundary does not
+  // self-intersect).  Returns false if no such position was found.
   bool place_vsplit_vertex(int cvt) {
     const VertexRing ring = get_vertex_ring(cvt);
     Array<Uvd> ring_uvds;
@@ -1825,8 +1829,8 @@ class AtlasMapper::Implementation {
       // For a boundary vertex, prefer the midpoint of its two boundary neighbors if it lies strictly inside the
       // kernel, or else the closest kernel point, moved slightly toward a centroid of the kernel near the ring, so
       // that it lies strictly inside the kernel.  If the resulting boundary edges cross the chart boundary, try
-      // positions progressively closer to that centroid, and finally positions very close to the preferred one, which
-      // succeed if another portion of the chart boundary is nearby.
+      // positions progressively closer to that centroid, and finally positions very close to the preferred one,
+      // which succeed if another portion of the chart boundary is nearby.
       const Uvd midpoint = (ring_uvds[0] + ring_uvds.last()) / 2.;
       const Uvd preferred = closest_point_in_convex_polygon(kernel, midpoint);
       const std::optional<Uvd> local_centroid =

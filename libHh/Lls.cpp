@@ -312,10 +312,11 @@ constexpr double k_double_cond_max = 1e12;
 
 // *** GivensLls
 
-// Rejecting an ill-conditioned system, as SvdLls does, is disabled.  The test below compares the diagonal elements of
-// the triangular factor R, whose ratio max|r_ii| / min|r_ii| is a lower bound on the condition number.  Without it,
-// GivensLls fails only on an exactly zero diagonal element, so it "succeeds" on a rank-deficient system (e.g., one
-// with two equal columns) and returns a huge solution.  Enabling it might reject systems that callers now "solve".
+// Rejecting an ill-conditioned system, as SvdLls does, is disabled.  The test below compares the diagonal elements
+// of the triangular factor R, whose ratio max|r_ii| / min|r_ii| is a lower bound on the condition number.  Without
+// it, GivensLls fails only on an exactly zero diagonal element, so it "succeeds" on a rank-deficient system (e.g.,
+// one with two equal columns) and returns a huge solution.  Enabling it might reject systems that callers now
+// "solve".
 constexpr bool k_givens_reject_ill_conditioned = false;
 
 bool GivensLls::solve_aux() {
@@ -529,10 +530,10 @@ bool SvdLls::solve_aux() {
 SvdDoubleLls::SvdDoubleLls(int m, int n, int nd)
     : FullLls(m, n, nd), _fa(_m * _n), _fb(_m), _work(_n), _mU(m, n), _mS(_n), _mVT(_n, _n) {}
 
-// Rejecting a rank-deficient system, as in the LAPACK version (where a singular value counts as zero unless it exceeds
-// rcond times the largest one), is disabled.  MeshSimplify solves quadric systems with condition numbers up to about
-// 1e19, which this version has always accepted; with the test enabled, the MeshSimplify demo instead reports 8416
-// times that it is "Assuming current attributes are just fine".
+// Rejecting a rank-deficient system, as in the LAPACK version (where a singular value counts as zero unless it
+// exceeds rcond times the largest one), is disabled.  MeshSimplify solves quadric systems with condition numbers
+// up to about 1e19, which this version has always accepted; with the test enabled, the MeshSimplify demo instead
+// reports 8416 times that it is "Assuming current attributes are just fine".
 constexpr bool k_svd_double_reject_rank_deficient = false;
 
 bool SvdDoubleLls::solve_aux() {

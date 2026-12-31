@@ -11,8 +11,8 @@ using namespace hh;
 
 namespace {
 
-// Generate a shape into a separate stream, and summarize its geometry: its number of polygons, its bounding box, and
-// its enclosed volume (which is positive iff the polygons of a closed shape are oriented outward).
+// Generate a shape into a separate stream, and summarize its geometry: its number of polygons, its bounding box,
+// and its enclosed volume (which is positive iff the polygons of a closed shape are oriented outward).
 string summarize_shape(const std::function<void(Mklib&)>& func, bool closed) {
   std::stringstream ss;
   {
@@ -101,7 +101,8 @@ int main(int argc, char** argv) {
       if (el.type() == A3dElem::EType::polygon || el.type() == A3dElem::EType::polyline) {
         for_int(i, el.num()) {
           // Every coordinate lies at least 1e-5 from a rounding boundary of this 1/2000 increment (whereas 1e4f
-          // splits 5.41145), so the small floating-point differences between configurations do not change the output.
+          // splits 5.41145), so the small floating-point differences between configurations do not change the
+          // output.
           const float fac = 2e3f;
           round_elements(el[i].p, fac);
           round_elements(el[i].n, fac);

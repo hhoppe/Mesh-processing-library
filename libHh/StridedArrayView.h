@@ -88,8 +88,8 @@ template <typename T> class CStridedArrayView {
  protected:
   // The pointer is declared non-const even though CStridedArrayView's elements are logically const.  This lets the
   // derived StridedArrayView<T> expose a mutable data() without a second pointer member, so both classes share a
-  // single layout and derived-to-base conversion is free.  Const-correctness is therefore not enforced by the type of
-  // _a but by the member function signatures: CStridedArrayView never returns _a as non-const, and there is
+  // single layout and derived-to-base conversion is free.  Const-correctness is therefore not enforced by the type
+  // of _a but by the member function signatures: CStridedArrayView never returns _a as non-const, and there is
   // deliberately no conversion from CStridedArrayView<T> to StridedArrayView<T>.
   T* _a{nullptr};
   int _n{0};

@@ -1433,8 +1433,8 @@ int face_bitangent_sign(const GMesh& mesh, Face f, string& str) {
 // In three.js:
 // - If vertex tangents are defined, all 3 vectors (normal, tangent, bitangent) are interpolated from
 //   the vertex attributes; the fragment shader normalizes all 3 vectors to create the tbn frame.
-// - Otherwise, the fragment shader estimates tangent and bitangent using dFdx() and dFdy() screen-space differences
-//   by calling getTangentFrame() with uv texture coordinates.
+// - Otherwise, the fragment shader estimates tangent and bitangent using dFdx() and dFdy() screen-space
+//   differences by calling getTangentFrame() with uv texture coordinates.
 // References:
 //   https://github.com/mrdoob/three.js/blob/master/src/renderers/shaders/ShaderChunk/normal_pars_fragment.glsl.js
 //   https://github.com/mrdoob/three.js/blob/master/src/renderers/shaders/ShaderChunk/normal_fragment_begin.glsl.js
@@ -1723,10 +1723,10 @@ void do_genpattern(Args& args) {
   }
 }
 
-// Project out the n * n - 1 low-frequency modes of an image (defined as tensor-product cosine basis) (ignore DC term).
-// It works for a cropped image too, defined using the image alpha channel.
-//  The difficulty is that the cropped basis is not orthogonal or normalized.
-//  This is handled by a clever low-memory orthogonal projection.
+// Project out the n * n - 1 low-frequency modes of an image (defined as tensor-product cosine basis) (ignore DC
+// term).  It works for a cropped image too, defined using the image alpha channel.
+// The difficulty is that the cropped basis is not orthogonal or normalized.
+// This is handled by a clever low-memory orthogonal projection.
 void do_homogenize(Args& args) {
   HH_TIMER("_homogenize");
   // E.g.:  Filterimage ~/data/image/lake.png -scalen 1 .5 -homogenize 4 | vv

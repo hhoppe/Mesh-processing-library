@@ -15,8 +15,8 @@
 namespace hh {
 
 // Construct a spatial data structure from a mesh, to enable fast closest-point queries from arbitrary points.
-// Optionally (allow_local_project), tries to speed up the search for points on the surface by walking over the mesh
-// from a hint face; otherwise, the hint face is ignored.  The global search uses a TriangleBvh.
+// Optionally (allow_local_project), tries to speed up the search for points on the surface by walking over the
+// mesh from a hint face; otherwise, the hint face is ignored.  The global search uses a TriangleBvh.
 class MeshSearch {
  public:
   struct Options {

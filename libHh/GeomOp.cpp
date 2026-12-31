@@ -98,11 +98,11 @@ float signed_dihedral_angle(const Point& p1, const Point& p2, const Point& po1, 
 }
 
 float solid_angle(const Point& p, CArrayView<Point> pa) {
-  // Sum the signed areas of the spherical triangles that connect each edge of the loop to an arbitrary apex, modulo
-  // the area of the sphere.  The area of a triangle is only ill-defined if two of its vertices are antipodal.
-  // Therefore the apex is a generic direction rather than a point of the loop, because the loop about a vertex in a
-  // flat region of a mesh often contains antipodal points.  (If the apex coincides with a point of the loop, the two
-  // adjacent triangles correctly have zero area.)
+  // Sum the signed areas of the spherical triangles that connect each edge of the loop to an arbitrary apex,
+  // modulo the area of the sphere.  The area of a triangle is only ill-defined if two of its vertices are
+  // antipodal.  Therefore the apex is a generic direction rather than a point of the loop, because the loop about
+  // a vertex in a flat region of a mesh often contains antipodal points.  (If the apex coincides with a point of
+  // the loop, the two adjacent triangles correctly have zero area.)
   const Vec3<double> apex = normalized(Vec3<double>(.3713, .5571, .7429));
   const auto direction = [&](const Point& q) { return normalized(convert<double>(q) - convert<double>(p)); };
   for (const Point& q : pa)
@@ -341,8 +341,8 @@ Point sph_from_lonlat(const Uv& lonlat) {
   const float ang_lon = lon * TAU;
   const float ang_lat = lat * (TAU / 2);
   Point sph(-std::sin(ang_lon) * std::sin(ang_lat), std::cos(ang_lon) * std::sin(ang_lat), -std::cos(ang_lat));
-  // We snap the near-zero coordinates to zero, and snap a coordinate to +-1 only if its two others are then zero; a
-  // unit vector whose coordinate is within 1e-6 of 1 may still lie 1.4e-3 radians from that axis.
+  // We snap the near-zero coordinates to zero, and snap a coordinate to +-1 only if its two others are then zero;
+  // a unit vector whose coordinate is within 1e-6 of 1 may still lie 1.4e-3 radians from that axis.
   for_int(c, 3) if (abs(sph[c]) < 1e-6f) sph[c] = 0.f;
   for_int(c, 3) if (sph[mod3(c + 1)] == 0.f && sph[mod3(c + 2)] == 0.f) sph[c] = sign(sph[c]);
   return sph;

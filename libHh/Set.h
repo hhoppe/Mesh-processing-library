@@ -168,9 +168,9 @@ template <typename T, typename Hash = std::hash<T>, typename Equal = std::equal_
 // Set whose elements are stored in an InlinedArray, in the order of insertion (except that remove() moves the last
 // element into the place of the removed one), which is also the order of iteration.  While the elements fit in the
 // built-in storage for inline_capacity elements, they are searched linearly, without heap allocation; once they
-// exceed it, a hash Map from each element to its array index is added for the searches (and kept until destruction,
-// even after clear()).  Elements must be copyable and cheap to compare, and Hash and Equal must be consistent (as for
-// any Set).  See also InlinedMap in Map.h.
+// exceed it, a hash Map from each element to its array index is added for the searches (and kept until
+// destruction, even after clear()).  Elements must be copyable and cheap to compare, and Hash and Equal must be
+// consistent (as for any Set).  See also InlinedMap in Map.h.
 template <typename T, int inline_capacity, typename Hash = std::hash<T>, typename Equal = std::equal_to<T>>
 class InlinedSet {
   static_assert(Hashable<T, Hash, Equal>);

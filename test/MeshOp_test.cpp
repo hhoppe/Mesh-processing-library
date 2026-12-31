@@ -230,8 +230,8 @@ void test_fair_triangulate() {
         max_dihedral = max(max_dihedral, std::acos(clamp(dot(n1, n2), -1.f, 1.f)));
       }
       SHOW(saddle, size_growth, mesh.num_vertices() > n, mesh.num_faces() > n - 2);
-      // The growth of the desired edge length toward the center gives fewer faces, which are larger, so that the edges
-      // of the triangulated saddle have larger dihedral angles.
+      // The growth of the desired edge length toward the center gives fewer faces, which are larger, so that the
+      // edges of the triangulated saddle have larger dihedral angles.
       if (!size_growth) num_uniform_faces = mesh.num_faces();
       if (size_growth) assertx(mesh.num_faces() < num_uniform_faces);
       assertx(saddle ? max_abs_z <= .5f : max_abs_z < 1e-5f);  // A planar hole is filled in its plane.

@@ -47,8 +47,8 @@ double gradient_magnitude() {
 }
 
 // The Rosenbrock function f(x, y) = (1 - x)^2 + 100 * (y - x^2)^2, with its curved valley and minimum at (1, 1).
-// The backtracking line search does not enforce the curvature condition, so some steps s and gradient differences y
-// have dot(y, s) < 0 (e.g. at iteration 6); the solver must then skip their L-BFGS update to keep the search
+// The backtracking line search does not enforce the curvature condition, so some steps s and gradient differences
+// y have dot(y, s) < 0 (e.g. at iteration 6); the solver must then skip their L-BFGS update to keep the search
 // directions descent directions.
 void test_rosenbrock() {
   Array<double> x{-1.2, 1.};

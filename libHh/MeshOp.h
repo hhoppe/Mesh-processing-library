@@ -37,8 +37,8 @@ namespace hh {
 // Returns a string giving the basic topological characteristics of the mesh.
 [[nodiscard]] string mesh_genus_string(const Mesh& mesh);
 
-// Returns a color (with components in [.3, 1.]) that identifies a material or chart; it is never close to gray, which
-// would suggest an uncolored surface.
+// Returns a color (with components in [.3, 1.]) that identifies a material or chart; it is never close to gray,
+// which would suggest an uncolored surface.
 [[nodiscard]] Vec3<float> matid_color(int matid);
 
 // For faces with > 3 sides, find a good triangulation of the vertices.
@@ -60,24 +60,24 @@ struct FairTriangulateResult {
   Array<Vertex> new_vertices;  // Those not on the loop of f.
 };
 
-// Replace the polygonal face f (e.g., a hole closed by Filtermesh -fillholes) by a refined and faired triangulation,
-// following the hole-filling method of Liepa, "Filling holes in meshes", SGP 2003:
+// Replace the polygonal face f (e.g., a hole closed by Filtermesh -fillholes) by a refined and faired
+// triangulation, following the hole-filling method of Liepa, "Filling holes in meshes", SGP 2003:
 // (1) a triangulation of its vertex loop that minimizes the largest dihedral angle (including the angles with the
-//     adjacent mesh faces across its edges) and then the total area, found by dynamic programming in O(n^3) time (for
-//     a loop of more than options.max_dp_vertices vertices, a fan around a new center vertex instead);
+//     adjacent mesh faces across its edges) and then the total area, found by dynamic programming in O(n^3) time
+//     (for a loop of more than options.max_dp_vertices vertices, a fan around a new center vertex instead);
 // (2) a refinement that splits each triangle larger than the local density (the desired edge length: at the loop
-//     vertices, the mean length of their mesh edges, which increases inward at the rate options.size_growth, so that
-//     the interior of a large hole gets few, large triangles; or, if that is 0, interpolated inward as in the paper),
-//     alternated with edge swaps toward a Delaunay triangulation;
+//     vertices, the mean length of their mesh edges, which increases inward at the rate options.size_growth, so
+//     that the interior of a large hole gets few, large triangles; or, if that is 0, interpolated inward as in the
+//     paper), alternated with edge swaps toward a Delaunay triangulation;
 // (3) a fairing of the new vertices, with the loop vertices and their outer neighbors fixed: the thin-plate
 //     (bi-Laplacian) energy, i.e., a spring from each vertex to the weighted mean of its neighbors (with cotangent
 //     weights, and a stiffness that accounts for the varying density of the vertices).  The springs of the loop
 //     vertices, scaled by options.rim_weight, make the patch continue the slope of the surrounding surface.  If
-//     options.rim_weight is 0, or if a loop vertex lies on the mesh boundary, these springs are omitted.  Then (and
-//     only then) the result is that of the membrane (Laplacian) energy, i.e., of springs along the edges, since each
-//     new vertex can settle exactly at the weighted mean of its neighbors.
-// The new faces get the string of f, and their corners at the loop vertices the strings of the corners of f; the new
-// vertices get normals (from the final geometry) if the loop vertices have normals.
+//     options.rim_weight is 0, or if a loop vertex lies on the mesh boundary, these springs are omitted.  Then
+//     (and only then) the result is that of the membrane (Laplacian) energy, i.e., of springs along the edges,
+//     since each new vertex can settle exactly at the weighted mean of its neighbors.
+// The new faces get the string of f, and their corners at the loop vertices the strings of the corners of f;
+// the new vertices get normals (from the final geometry) if the loop vertices have normals.
 // Fails (leaving f unchanged) if every triangulation would create an edge already present in the mesh.
 [[nodiscard]] FairTriangulateResult fair_triangulate_face(GMesh& mesh, Face f,
                                                           const FairTriangulateOptions& options = {});
@@ -94,10 +94,10 @@ struct FairTriangulateResult {
 // Must be a nice interior vertex.
 [[nodiscard]] float vertex_solid_angle(const GMesh& mesh, Vertex v);
 
-// Returns a criterion for the edge e that is low if the edge should be collapsed: the product of the edge length with
-// the smallest inscribed radius of the two adjacent faces (its dimension is area).  The collapse moves the kept
-// vertex to the position ii (2: vertex1, 0: vertex2, 1: the midpoint).  It returns BIGFLOAT if the collapse would
-// flip the normal of a remaining face or make a nondegenerate one degenerate (a zero inscribed radius).
+// Returns a criterion for the edge e that is low if the edge should be collapsed: the product of the edge length
+// with the smallest inscribed radius of the two adjacent faces (its dimension is area).  The collapse moves the
+// kept vertex to the position ii (2: vertex1, 0: vertex2, 1: the midpoint).  It returns BIGFLOAT if the collapse
+// would flip the normal of a remaining face or make a nondegenerate one degenerate (a zero inscribed radius).
 [[nodiscard]] float collapse_edge_inscribed_criterion(const GMesh& mesh, Edge e, int ii);
 
 // Returns the change in volume, with a penalty for bad dihedral angles.

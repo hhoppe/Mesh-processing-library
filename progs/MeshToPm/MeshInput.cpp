@@ -94,8 +94,8 @@ Array<Vector> mesh_from_ply(PlyMesh ply, bool has_wids, WorkMesh& mesh, RawMesh&
     return nullptr;
   };
   const PlyMesh::Key* global_key = find_wedge_key("global", 0);
-  // A normal, rgb, or uv that only some wedges have is an element "wedge_<key>" rather than a standard property; it
-  // is recorded as in a .m file, so that the same checks (e.g., uv on all corners) apply.
+  // A normal, rgb, or uv that only some wedges have is an element "wedge_<key>" rather than a standard property;
+  // it is recorded as in a .m file, so that the same checks (e.g., uv on all corners) apply.
   const PlyMesh::Key* normal_key = find_wedge_key("normal", 3);
   const PlyMesh::Key* rgb_key = find_wedge_key("rgb", 3);
   const PlyMesh::Key* uv_key = find_wedge_key("uv", 2);
@@ -181,8 +181,8 @@ Vector angle_weighted_normal(const WorkMesh& mesh, int v, CArrayView<int> faces)
     const Point& p1 = mesh._vertices[mesh.vertex(f, mod3(j + 1))].attrib.point;
     const Point& p2 = mesh._vertices[mesh.vertex(f, mod3(j + 2))].attrib.point;
     const Vector face_normal = ok_normalized(cross(vp, p1, p2));
-    // A degenerate face (e.g., with coincident vertices) has a zero normal and contributes nothing; skipping it also
-    // avoids passing a zero vector to angle_between_unit_vectors().
+    // A degenerate face (e.g., with coincident vertices) has a zero normal and contributes nothing; skipping it
+    // also avoids passing a zero vector to angle_between_unit_vectors().
     if (is_zero(face_normal)) continue;
     const float angle = angle_between_unit_vectors(ok_normalized(p1 - vp), ok_normalized(p2 - vp));
     sum += face_normal * angle;

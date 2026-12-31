@@ -390,8 +390,8 @@ struct PlyState {
   Array<Vec2<int>> _sharp_edges;
   Array<Vec2<int>> _boundary_edges;  // The edges with a single adjacent face, computed when first drawn.
   bool _boundary_edges_computed{false};
-  // The edges in _edges that coincide with _sharp_edges as mesh edges, and thus include both copies of a sharp edge
-  // at a uv seam; computed when first drawn in the uv domain.
+  // The edges in _edges that coincide with _sharp_edges as mesh edges, and thus include both copies of a sharp
+  // edge at a uv seam; computed when first drawn in the uv domain.
   Array<Vec2<int>> _uv_sharp_edges;
   bool _all_triangles;  // Whether all faces are triangles.
   // OpenGL buffer objects: the vertex attributes, the vertex indices of the triangles, and those of the edges.
@@ -399,8 +399,8 @@ struct PlyState {
   int _num_triangle_indices{0};
   Array<int> _new_index;  // The renumbering of the vertices in _buffers[0], to fill the edge buffer when first needed.
   bool _edge_buffer_filled{false};
-  // The interleaved vertex attributes in _buffers[0]: the byte size of a vertex, and the byte offsets of its normal,
-  // color, and uv after its position (or -1 if absent).
+  // The interleaved vertex attributes in _buffers[0]: the byte size of a vertex, and the byte offsets of its
+  // normal, color, and uv after its position (or -1 if absent).
   int _stride{0}, _offset_normals{-1}, _offset_colors{-1}, _offset_uvs{-1};
   // For flat shading, OpenGL buffer objects with the vertex attributes and the vertex indices of the triangles, in
   // which the last vertex of each triangle carries the normal of its face.
@@ -495,8 +495,9 @@ GxObjects g_xobs;
 // *** PM stuff (progressive mesh of an object)
 
 bool pm_slider_hidden;  // Hide the LOD slider of the progressive mesh of the current object ('DS').
-// Unless G3D_PER_OBJECT_LOD is set, the LOD sliders of the progressive meshes of all objects share one position, so
-// that all show the same relative level of detail on the logarithmic scale.  It is unset until a slider changes.
+// Unless G3D_PER_OBJECT_LOD is set, the LOD sliders of the progressive meshes of all objects share one position,
+// so that all show the same relative level of detail on the logarithmic scale.  It is unset until a slider
+// changes.
 const bool g_per_object_lod = getenv_bool("G3D_PER_OBJECT_LOD");
 std::optional<float> g_shared_lod_slider;
 // With G3D_OUTPUT_LOD_LOG, a change of LOD is output as "lod_log <slider position>" rather than "lod <#vertices>".
@@ -1519,12 +1520,12 @@ bool setup_ob(int i) {
 }
 
 // Draw the faces with draw_faces(), with the lighting and material state already set up.  If the back faces are
-// visible (and therefore lit by GL_LIGHT_MODEL_TWO_SIDE, as set in setup_ob()), g_two_pass_lighting, and the faces are
-// drawn from buffer objects or into a display list (in immediate mode, drawing them twice costs more than it saves),
-// draw them instead in up to two one-sided passes: first the front faces, and then the back faces with the back
-// material and the light directions negated.  Since the back material has no specular term, negating the light
-// directions lights the back faces exactly as negating their normals does in two-sided lighting.  (With g_twosided,
-// the back faces would need the specular term of the front material, so its lighting is unchanged.)
+// visible (and therefore lit by GL_LIGHT_MODEL_TWO_SIDE, as set in setup_ob()), g_two_pass_lighting, and the faces
+// are drawn from buffer objects or into a display list (in immediate mode, drawing them twice costs more than it
+// saves), draw them instead in up to two one-sided passes: first the front faces, and then the back faces with the
+// back material and the light directions negated.  Since the back material has no specular term, negating the
+// light directions lights the back faces exactly as negating their normals does in two-sided lighting.  (With
+// g_twosided, the back faces would need the specular term of the front material, so its lighting is unchanged.)
 void draw_lit_faces(bool from_buffers, const auto& draw_faces) {
   const bool twoside = !lcullface || lreverse_cull;
   if (!(twoside && g_two_pass_lighting && !g_twosided && lmcad && (from_buffers || defining_dl))) {
@@ -2390,8 +2391,8 @@ void draw_all() {
         glEndList();
       }
       assertx(svalid_dl.add(i));
-      // Submit the new list before calling it: with an Intel driver (32.0.101.8826, 2026-11-26), the first call of a
-      //  just-compiled list drew its flat-shaded triangle strips with smooth shading.
+      // Submit the new list before calling it: with an Intel driver (32.0.101.8826, 2026-11-26), the first call of
+      //  a just-compiled list drew its flat-shaded triangle strips with smooth shading.
       glFlush();
       glCallList(mdlnum.get(i));
     }
@@ -3532,10 +3533,10 @@ bool gl_context_is_current() {
 // The pointer argument of an OpenGL array function, which is a byte offset into the bound buffer object.
 const void* buffer_offset(size_t byte_offset) { return reinterpret_cast<const void*>(uintptr_t(byte_offset)); }
 
-// For flat shading, which lights each triangle with the normal of its last (provoking) vertex, rotate each triangle
-// to end with a vertex that ends no other triangle (or else with a new copy of a vertex), renumbering the vertices in
-// their order of first use.  Returns the original vertex of each new vertex, and sets the normal of each new vertex
-// that ends a triangle to that of the triangle (and the others to zero).
+// For flat shading, which lights each triangle with the normal of its last (provoking) vertex, rotate each
+// triangle to end with a vertex that ends no other triangle (or else with a new copy of a vertex), renumbering the
+// vertices in their order of first use.  Returns the original vertex of each new vertex, and sets the normal of
+// each new vertex that ends a triangle to that of the triangle (and the others to zero).
 Array<int> make_flat_vertices(ArrayView<Vec3<int>> triangles, CArrayView<Vector> triangle_normals, int num_vertices,
                               Array<Vector>& normals) {
   assertx(triangle_normals.num() == triangles.num());
@@ -3712,20 +3713,20 @@ bool PmState::uses_buffers() const {
 bool PmState::flat_shaded() const { return !lsmooth && !pmesh->_info._has_rgb; }
 
 // Whether fill_buffers() reorders the faces of a PM in its buffer objects by an adjacency walk, while the view is
-// static.  (A PM drawn from buffer objects gets no display list, but the flag use_dl, which is cleared while the LOD
-// slider is dragged, served to defer the walk until the slider is released.)
+// static.  (A PM drawn from buffer objects gets no display list, but the flag use_dl, which is cleared while the
+// LOD slider is dragged, served to defer the walk until the slider is released.)
 // On a 10M-face PM (Windows, RTX 3080 Ti, Nov 2026), the serial walk costs 1.0 s after each change of the level of
 // detail, and it only speeds up drawing the faces from 5.7 ms to 3.0 ms per frame, which is below the display
 // refresh interval at 120 Hz, so it is disabled.
 // The walk could instead run in the background: fill_buffers() would upload the unordered triangles and launch
 // std::async(std::launch::async, ...) to compute the reordered triangles, which then calls hw.wake_up(); draw()
-// would test the std::future with wait_for(0s) and, once it is ready, upload its result into buffers[2].  Because the
-// walk reads pmi._faces and pmi._opp, update_lod() would first set a std::atomic<bool> that the walk polls to stop
-// early, and wait for the future, before changing the mesh.
+// would test the std::future with wait_for(0s) and, once it is ready, upload its result into buffers[2].  Because
+// the walk reads pmi._faces and pmi._opp, update_lod() would first set a std::atomic<bool> that the walk polls to
+// stop early, and wait for the future, before changing the mesh.
 constexpr bool k_reorder_pm_faces = false;
 
-// Fill the buffers from the current mesh pmi: a position per wedge (also for the edges), and either the wedges as is
-// and the triangles grouped by material, or else (with flat shading) the flat_buffers.
+// Fill the buffers from the current mesh pmi: a position per wedge (also for the edges), and either the wedges as
+// is and the triangles grouped by material, or else (with flat shading) the flat_buffers.
 void PmState::fill_buffers(bool reorder) {
   USE_GL_EXT(glGenBuffers, PFNGLGENBUFFERSPROC);
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
@@ -5423,8 +5424,8 @@ void PlyState::compute_edges() {
   });
 }
 
-// Find the edges with a single adjacent face (by the PLY vertices of that face).  The vertices are compared as mesh
-// vertices (using _wedge_vertex), so that the seams between the wedges of a vertex are not boundaries.
+// Find the edges with a single adjacent face (by the PLY vertices of that face).  The vertices are compared as
+// mesh vertices (using _wedge_vertex), so that the seams between the wedges of a vertex are not boundaries.
 void PlyState::compute_boundary_edges() {
   _boundary_edges_computed = true;
   const PlyMesh& ply = *_ply;
@@ -5510,8 +5511,8 @@ PlyState::~PlyState() {
 bool PlyState::uses_buffers() const {
   const bool draws_faces = !ledges || lshading;
   if (uvtopos && !_ply->_corner_uvs.empty()) return false;  // See draw_edges_from_corner_uvs().
-  // Corner uvs need a uv per corner, which an indexed vertex lacks.  Flat shading with vertex colors interpolates the
-  // colors (GL_SMOOTH) and therefore needs the face normal at every corner.
+  // Corner uvs need a uv per corner, which an indexed vertex lacks.  Flat shading with vertex colors interpolates
+  // the colors (GL_SMOOTH) and therefore needs the face normal at every corner.
   // Without shading, the faces are drawn as outlines, which must not show the triangulation of a polygon.
   // Face colors (used if there are no vertex colors) are drawn only in immediate mode.
   const bool faces_ok = !(ltexture && !_ply->_corner_uvs.empty()) && (lsmooth || _ply->_colors.empty()) &&
@@ -5520,8 +5521,8 @@ bool PlyState::uses_buffers() const {
 }
 
 // Create (or recreate) the buffer objects from the mesh, its normals if present, and its edges.  The vertices are
-// renumbered in their order of first use by the triangles, and their attributes are interleaved, so that drawing reads
-// the vertex buffer nearly sequentially.
+// renumbered in their order of first use by the triangles, and their attributes are interleaved, so that drawing
+// reads the vertex buffer nearly sequentially.
 void PlyState::create_buffers() {
   USE_GL_EXT(glGenBuffers, PFNGLGENBUFFERSPROC);
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
@@ -5607,8 +5608,8 @@ void PlyState::create_flat_buffers() {
   assertw(!gl_report_errors());
 }
 
-// Draw the faces (with their normals, and any colors and uvs) or else the edges from the buffer objects.  With flat
-// shading, the faces come from flat_buffers.  With uvtopos, the edges are drawn in the uv domain.
+// Draw the faces (with their normals, and any colors and uvs) or else the edges from the buffer objects.  With
+// flat shading, the faces come from flat_buffers.  With uvtopos, the edges are drawn in the uv domain.
 void PlyState::draw_from_buffers(bool faces, bool has_rgb) {
   USE_GL_EXT(glBindBuffer, PFNGLBINDBUFFERPROC);
   const bool flat = faces && !lsmooth;
@@ -5822,8 +5823,8 @@ void PlyState::draw() {
       draw_from_buffers(false, false);
     else
       draw_edges_immediate();
-    // Draw the boundary and sharp edges again, as GMesh meshes show them; their depths equal those of the edges just
-    // drawn.
+    // Draw the boundary and sharp edges again, as GMesh meshes show them; their depths equal those of the edges
+    // just drawn.
     if (!_boundary_edges_computed) compute_boundary_edges();
     const bool in_uv_domain = uvtopos && !ply._uvs.empty();
     if (in_uv_domain && _uv_sharp_edges.empty() && !_sharp_edges.empty()) compute_uv_sharp_edges();

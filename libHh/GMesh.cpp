@@ -463,8 +463,9 @@ class KeyTable {
     int offset{-1};  // Offset of its values within a record, or -1 if it is not stored in the records.
   };
   [[nodiscard]] KeyInfo& find(const char* kb, int kl) {
-    // The few distinct keys are found by a linear search, faster than hashing each key of each string.  (The values
-    // of _infos have stable addresses.)  An InlinedMap would not do, because classify() keeps pointers to its values.
+    // The few distinct keys are found by a linear search, faster than hashing each key of each string.  (The
+    // values of _infos have stable addresses.)  An InlinedMap would not do, because classify() keeps pointers to
+    // its values.
     const std::string_view key(kb, kl);
     for (const auto& [name, pinfo] : _cache)
       if (name == key) return *pinfo;
@@ -654,9 +655,9 @@ PlyMesh GMesh::to_ply() const {
   });
   for_int(fi, fa.num()) face_start[fi + 1] += face_start[fi];
   Array<int> corner_wedges(face_start.last(), -1);  // The wedge of each corner, in that concatenation.
-  // Try the wid keys: each wid must have one vertex and one record.  Otherwise, they are ignored without a warning,
-  // because they only order the wedges; e.g., the wid keys that init_from_ply() adds to keep the wedge order of a
-  // ply file become inconsistent when the mesh is then modified.
+  // Try the wid keys: each wid must have one vertex and one record.  Otherwise, they are ignored without a
+  // warning, because they only order the wedges; e.g., the wid keys that init_from_ply() adds to keep the wedge
+  // order of a ply file become inconsistent when the mesh is then modified.
   bool use_wids = key_infos.contains("wid") && key_infos.get("wid").dim == 1;
   if (use_wids) {
     // The wid of each corner, from its corner string or else its vertex string (or 0 if absent), parsed in parallel.
@@ -720,12 +721,12 @@ PlyMesh GMesh::to_ply() const {
     }
   }
   if (!use_wids) {
-    // Each wedge is a maximal run of corners around a vertex that are contiguous across continuous edges, i.e., edges
-    // whose two endpoints each have the same record in the two adjacent faces.  So each wedge has the same record on
-    // all its corners, as in a progressive mesh, and the PLY vertices form a manifold mesh even for a reader that
-    // ignores "wedge_vertex".  A wedge is created at the first corner of its run in the face order, and is extended
-    // around its vertex in both directions.  The record of a corner is that of its vertex, overlaid by its corner
-    // string.
+    // Each wedge is a maximal run of corners around a vertex that are contiguous across continuous edges, i.e.,
+    // edges whose two endpoints each have the same record in the two adjacent faces.  So each wedge has the same
+    // record on all its corners, as in a progressive mesh, and the PLY vertices form a manifold mesh even for a
+    // reader that ignores "wedge_vertex".  A wedge is created at the first corner of its run in the face order,
+    // and is extended around its vertex in both directions.  The record of a corner is that of its vertex,
+    // overlaid by its corner string.
     Array<bool> has_corner_strings(nv, false);
     for (Face f : fa)
       for (Corner c : corners(f))
@@ -1234,9 +1235,9 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
     }
     return true;
   };
-  // The attribute string of wedge w of vertex v: all its attributes for a vertex with a single wedge; else, for the
-  // vertex string, the keys of "wedge_<key>" elements that are the same on all its wedges (e.g., a flag such as
-  // "global"), and for the corner strings, the other attributes.
+  // The attribute string of wedge w of vertex v: all its attributes for a vertex with a single wedge; else, for
+  // the vertex string, the keys of "wedge_<key>" elements that are the same on all its wedges (e.g., a flag such
+  // as "global"), and for the corner strings, the other attributes.
   enum class EPart { all, vertex, corner };
   string str;
   const auto wedge_string = [&](int w, EPart part, int v) -> const string& {

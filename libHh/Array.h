@@ -11,8 +11,9 @@
 // Array is a dynamically resizable 1D array like std::vector, but it is derived from CArrayView and ArrayView
 // and it constructs/destructs elements based on capacity() rather than num().
 //
-// Aliasing: no argument may refer into the array itself, because any operation that changes the size may reallocate
-// the storage and thereby invalidate the argument; e.g. avoid a.push(a[0]), a.push_array(a.head(2)), a = a.tail(3).
+// Aliasing: no argument may refer into the array itself, because any operation that changes the size may
+// reallocate the storage and thereby invalidate the argument;
+// e.g. avoid a.push(a[0]), a.push_array(a.head(2)), a = a.tail(3).
 
 #if 0
 {
@@ -120,11 +121,12 @@ template <typename T> class CArrayView {
   [[nodiscard]] constexpr const T* data() const noexcept { return _a; }
 
  protected:
-  // The pointer is declared non-const even though CArrayView's elements are logically const.  This lets the derived
-  // ArrayView<T> and Array<T> expose a modifiable data() without a second pointer member, so all three classes share a
-  // single layout and derived-to-base conversion is free.  Const-correctness is therefore not enforced by the type of
-  // _a but by the member function signatures: CArrayView never returns _a as non-const, and there is deliberately no
-  // conversion from CArrayView<T> to ArrayView<T>.  Do not add one, and do not expose _a in a public member.
+  // The pointer is declared non-const even though CArrayView's elements are logically const.  This lets the
+  // derived ArrayView<T> and Array<T> expose a modifiable data() without a second pointer member, so all three
+  // classes share a single layout and derived-to-base conversion is free.  Const-correctness is therefore not
+  // enforced by the type of _a but by the member function signatures: CArrayView never returns _a as non-const,
+  // and there is deliberately no conversion from CArrayView<T> to ArrayView<T>.  Do not add one, and do not expose
+  // _a in a public member.
   T* _a{nullptr};
   int _n{0};
   [[nodiscard]] constexpr bool check(int i, int s) const noexcept {
@@ -134,9 +136,9 @@ template <typename T> class CArrayView {
     }
     return false;
   }
-  // Protected, for the derived ArrayView and Array.  A public default constructor (an empty view, as for std::span)
-  // would allow "= {}" default arguments, but a view member left out of a constructor's initializer list would then
-  // silently be empty; so an empty view is explicit: CArrayView<T>(nullptr, 0).
+  // Protected, for the derived ArrayView and Array.  A public default constructor (an empty view, as for
+  // std::span) would allow "= {}" default arguments, but a view member left out of a constructor's initializer
+  // list would then silently be empty; so an empty view is explicit: CArrayView<T>(nullptr, 0).
   CArrayView() = default;
   type& operator=(const type&) = default;  // Protected to prevent a no-op "matrix[0] = matrix[1]" on a const Matrix!
 };
@@ -189,8 +191,8 @@ template <typename T> [[nodiscard]] constexpr bool have_overlap(CArrayView<T> v1
 }
 
 // Under AddressSanitizer, evaluate an annotation of the array storage (see details::annotate_array_storage());
-// otherwise remove it entirely, because even a call to an empty inline function was measured to change the code that
-// clang -O3 generates for GeneralArray.
+// otherwise remove it entirely, because even a call to an empty inline function was measured to change the code
+// that clang -O3 generates for GeneralArray.
 #if HH_HAS_ASAN
 #define HH_ARRAY_ANNOTATE(...) __VA_ARGS__
 #else
@@ -199,9 +201,9 @@ template <typename T> [[nodiscard]] constexpr bool have_overlap(CArrayView<T> v1
 
 namespace details {
 
-// Tell AddressSanitizer that, of the array storage a[0, cap), the elements a[0, new_n) are now in use (addressable)
-// and the elements a[new_n, cap) are not (poisoned), where a[0, old_n) were in use before.  The bytes before
-// unannotated_end are left alone (always addressable).
+// Tell AddressSanitizer that, of the array storage a[0, cap), the elements a[0, new_n) are now in use
+// (addressable) and the elements a[new_n, cap) are not (poisoned), where a[0, old_n) were in use before.
+// The bytes before unannotated_end are left alone (always addressable).
 #if HH_HAS_ASAN
 template <typename T>
 void annotate_array_storage(const T* a, int cap, int old_n, int new_n, const void* unannotated_end = nullptr) {
@@ -246,14 +248,14 @@ template <typename T> class ArrayStorage<T, 0> : public ArrayView<T> {  // Witho
 }  // namespace details
 
 // Resizable 1D array with elements of type T, with built-in storage for its first inline_capacity elements, which
-// avoids heap allocation while it is small.  Code names it through two aliases: Array<T>, without built-in storage,
-// and InlinedArray<T, n>.  Naming GeneralArray itself is needed only in templates that are generic over
+// avoids heap allocation while it is small.  Code names it through two aliases: Array<T>, without built-in
+// storage, and InlinedArray<T, n>.  Naming GeneralArray itself is needed only in templates that are generic over
 // inline_capacity (e.g., a function that resizes any such array) and in explicit instantiations.
 // Type T must have a public operator= (which may be operator=(&&)).
 // Unlike std::vector<T>, Array<T> constructs/destructs elements based on capacity() rather than num().
 // Hence, unlike std::vector<T>(n), the constructors Array<T>(n) and InlinedArray<T, m>(n) and the members init(n),
-// resize(n), add(n), and access(i) do not value-initialize the elements they expose: these are uninitialized if T is
-// trivially default-constructible (e.g., int or Point), and otherwise default-constructed or left with earlier
+// resize(n), add(n), and access(i) do not value-initialize the elements they expose: these are uninitialized if T
+// is trivially default-constructible (e.g., int or Point), and otherwise default-constructed or left with earlier
 // values.  To set them, use Array<T>(n, v), InlinedArray<T, m>(n, v), or init(n, v).
 // Under AddressSanitizer, the elements beyond num() are marked as unaddressable, so that an access to them (e.g.
 // through a pointer or view obtained before the array shrank) is reported.  For an array whose storage is on the

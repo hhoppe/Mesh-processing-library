@@ -7,19 +7,19 @@
 
 namespace hh {
 
-// Local edits (edge splits and edge collapses) of a manifold triangle mesh stored in a PlyMesh, which is much smaller
-// and faster to read and write than a GMesh.
+// Local edits (edge splits and edge collapses) of a manifold triangle mesh stored in a PlyMesh, which is much
+// smaller and faster to read and write than a GMesh.
 //
 // PlyEditor owns its mesh, and updates the adjacency with each split or collapse.  In contrast, PlyAdjacency (in
-// libHh/PlyMeshOp.h) is a read-only snapshot of any mesh, which a change of the faces invalidates; PlyEditor uses it
-// once, to initialize its own adjacency.
+// libHh/PlyMeshOp.h) is a read-only snapshot of any mesh, which a change of the faces invalidates; PlyEditor uses
+// it once, to initialize its own adjacency.
 //
-// The mesh must be manifold and have only triangles.  It may have boundaries, but not at the edges that are split or
-// collapsed.
+// The mesh must be manifold and have only triangles.  It may have boundaries, but not at the edges that are split
+// or collapsed.
 //
-// Corner k = 3 * f + j is the corner j of face f, and also denotes the half-edge from its vertex to the vertex of the
-// next corner of f.  New elements are appended, and removed ones are only marked, so the indices remain valid until
-// finish().
+// Corner k = 3 * f + j is the corner j of face f, and also denotes the half-edge from its vertex to the vertex of
+// the next corner of f.  New elements are appended, and removed ones are only marked, so the indices remain valid
+// until finish().
 class PlyEditor : noncopyable {
  public:
   explicit PlyEditor(PlyMesh ply);  // Die if the mesh is not a manifold triangle mesh.
@@ -41,8 +41,8 @@ class PlyEditor : noncopyable {
   [[nodiscard]] int dest_vertex(int k) const { return vertex(next(k)); }
   // Returns the opposite half-edge, or -1 if half-edge k is on a boundary.
   [[nodiscard]] int opp(int k) const { return _opp[k]; }
-  // Returns whichever of the two half-edges k and opp(k) goes from the smaller to the larger vertex index, or k if the
-  // edge is on a boundary.
+  // Returns whichever of the two half-edges k and opp(k) goes from the smaller to the larger vertex index, or k if
+  // the edge is on a boundary.
   [[nodiscard]] int canonical_half_edge(int k) const {
     return _opp[k] < 0 || vertex(k) < dest_vertex(k) ? k : _opp[k];
   }
@@ -55,15 +55,15 @@ class PlyEditor : noncopyable {
   // Returns the vertices adjacent to vertex v.
   [[nodiscard]] InlinedArray<int, 10> neighbors(int v) const;
 
-  // Split the interior edge of half-edge k (from v1 to v2) at a new vertex, whose position, normal, rgb, and uv are
-  // interpolated with weight frac1 for v1, separately on the two sides of the edge if these have different wedges.
-  // The two faces are replaced by four new faces with the same attributes.  Returns the new vertex.
+  // Split the interior edge of half-edge k (from v1 to v2) at a new vertex, whose position, normal, rgb, and uv
+  // are interpolated with weight frac1 for v1, separately on the two sides of the edge if these have different
+  // wedges.  The two faces are replaced by four new faces with the same attributes.  Returns the new vertex.
   int split_edge(int k, float frac1);
   // Returns true if neither vertex of the edge of k is on a boundary, and its collapse would not duplicate an edge.
   [[nodiscard]] bool legal_edge_collapse(int k) const;
-  // Collapse the edge of k into vertex(k), which moves to its midpoint; dest(k) is removed.  Each attribute that is
-  // unique at both vertices keeps its value at vertex(k); otherwise, each remaining face keeps its own values, so
-  // that it does not get the value of another chart.
+  // Collapse the edge of k into vertex(k), which moves to its midpoint; dest(k) is removed.  Each attribute that
+  // is unique at both vertices keeps its value at vertex(k); otherwise, each remaining face keeps its own values,
+  // so that it does not get the value of another chart.
   void collapse_edge(int k);
   // Give corner k its own copy of its wedge; returns that new wedge.
   int unshare_wedge(int k);

@@ -149,8 +149,8 @@ void process_frames(std::istream& is) {
       std::cout << line << "\n";
       continue;
     }
-    // Besides frames (which start with 'F', or with the byte 2 if binary), accept only an end-of-frame line (dropped
-    //  when -frame regenerates these) and a G3d command "keys ...", which are passed through.
+    // Besides frames (which start with 'F', or with the byte 2 if binary), accept only an end-of-frame line
+    //  (dropped when -frame regenerates these) and a G3d command "keys ...", which are passed through.
     if (const int ch = is.peek(); ch != 'F' && ch != 2 && ch != EOF) {
       assertx(my_getline(is, line));
       if (line == "f 0 0 0") {

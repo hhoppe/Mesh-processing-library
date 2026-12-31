@@ -6,8 +6,8 @@
 // (3) With the __GNUC__ compiler,  to build precompiled_libHh.h.gch when compiling precompiled_libHh.h.
 // (4) To build the dependences in Makefile.dep using the rule $(makedep).
 
-// Thus we can omit the contents if defined(PRECOMPILED_LIBHH_CPP) from precompiled_libHh.cpp and !defined(_MSC_VER)
-//  and !defined(MAKEFILE_DEP).
+// Thus we can omit the contents if defined(PRECOMPILED_LIBHH_CPP) from precompiled_libHh.cpp and
+//  !defined(_MSC_VER) and !defined(MAKEFILE_DEP).
 
 #if !defined(MAKEFILE_DEP) && \
     (defined(PRECOMPILED_LIBHH_CPP) && !defined(_MSC_VER) || (defined(__clang__) && defined(_MSC_VER)))

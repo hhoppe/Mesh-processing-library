@@ -31,9 +31,9 @@ inline std::ostream& operator<<(std::ostream& os, Gridtype gridtype) {
 }
 
 // A rule that defines the samples of a 1D grid beyond its domain, for use in filtering (resizing or sampling).
-// It replaces the taps of a kernel row that fall outside the grid by combinations of interior samples (and possibly
-// of a constant value `cval`), following the Python package `resampler`.  Instances are immortal named singletons
-// obtained through Boundary::get(); user-defined rules derive from this class.
+// It replaces the taps of a kernel row that fall outside the grid by combinations of interior samples (and
+// possibly of a constant value `cval`), following the Python package `resampler`.  Instances are immortal named
+// singletons obtained through Boundary::get(); user-defined rules derive from this class.
 class Boundary : noncopyable {
  public:
   // reflect:            (r, reflected) samples reflect across the domain boundaries (101 reflection on a primal grid).
@@ -66,12 +66,12 @@ class Boundary : noncopyable {
   // Modify a unit-domain coordinate before the kernel is evaluated (identity except for "tile").
   [[nodiscard]] virtual double remap_coordinate(double x) const { return x; }
 
-  // Fold the dense row of taps at indices [index0, index0 + weights.num()) into interior indices of a grid of `size`
-  // samples, appending (index, weight) pairs to `indices` and `folded` in the order of the taps (so that their sum
-  // matches a direct evaluation); the same index may appear several times, and an index of -1 denotes the constant
-  // value cval.  The rules that override the value outside the unit domain use `x`, the unit-domain coordinate of
-  // the point being reconstructed, and `spacing`, the distance between consecutive reconstruction points (0 for an
-  // isolated point), which antialiases the transition to cval.
+  // Fold the dense row of taps at indices [index0, index0 + weights.num()) into interior indices of a grid of
+  // `size` samples, appending (index, weight) pairs to `indices` and `folded` in the order of the taps (so that
+  // their sum matches a direct evaluation); the same index may appear several times, and an index of -1 denotes
+  // the constant value cval.  The rules that override the value outside the unit domain use `x`, the unit-domain
+  // coordinate of the point being reconstructed, and `spacing`, the distance between consecutive reconstruction
+  // points (0 for an isolated point), which antialiases the transition to cval.
   virtual void fold(int index0, CArrayView<float> weights, int size, Gridtype gridtype, double x, double spacing,
                     Array<int>& indices, Array<float>& folded) const = 0;
 

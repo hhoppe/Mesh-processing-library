@@ -199,8 +199,8 @@ void do_random() {
       assertx(count == n);
     }
   }
-  // The Kruskal MST of the graph is a spanning tree no heavier than the path, and the Prim MST of the complete graph
-  // and the quick EMST have the same weight.
+  // The Kruskal MST of the graph is a spanning tree no heavier than the path, and the Prim MST of the complete
+  // graph and the quick EMST have the same weight.
   const auto tree_weight = [&](const Graph<int>& tree) {
     double sum = 0.;
     int num_edges = 0;

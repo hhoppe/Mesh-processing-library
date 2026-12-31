@@ -287,7 +287,8 @@ void test11() {  // Dijkstra on a grid, compared with a search that scans all th
     }
   }
   // Reference distances, from the original O(n^4) form of Dijkstra's algorithm on these n^2 vertices: instead of a
-  // priority queue, each step scans all the unvisited vertices for the closest one, and then relaxes its neighbors.
+  // priority queue, each step scans all the unvisited vertices for the closest one, and then relaxes its
+  // neighbors.
   Array<float> dist_scan(n * n, BIGFLOAT);
   {
     Array<bool> done(n * n, false);

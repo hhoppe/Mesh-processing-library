@@ -230,7 +230,8 @@ namespace {
 
 // The size of the I/O buffers: much larger than the defaults (4 KiB for a FILE, 8 KiB for a stdio_filebuf), it
 // reduces the number of read() and write() calls, which are slow on some file systems.  (Reading 92 MB of
-// progressive meshes from /mnt/c in WSL took 1.7 s with 8 KiB, 0.86 s with 64 KiB, and 0.71 s with 256 KiB or more.)
+// progressive meshes from /mnt/c in WSL took 1.7 s with 8 KiB, 0.86 s with 64 KiB, and 0.71 s with 256 KiB or
+// more.)
 constexpr size_t k_buffer_size = 256 * 1024;
 
 // Give the larger buffer to a FILE, before any I/O on it.
@@ -271,8 +272,8 @@ class RFile::Implementation {
   [[nodiscard]] bool read_failed() const { return _filebuf.read_failed(); }
 
  private:
-  // Record any read error, which stdio_filebuf throws.  The istream catches it and sets badbit, unless the buffer is
-  // read directly, as in `os << is.rdbuf()`.  (It bypasses the FILE, so ferror() does not report the error.)
+  // Record any read error, which stdio_filebuf throws.  The istream catches it and sets badbit, unless the buffer
+  // is read directly, as in `os << is.rdbuf()`.  (It bypasses the FILE, so ferror() does not report the error.)
   class CheckedFilebuf : public __gnu_cxx::stdio_filebuf<char> {  // This is gcc-specific.
     bool _read_failed{false};
     template <typename Func> auto record_failure(const Func& func) {
@@ -428,8 +429,8 @@ void RFile::close() {
   if (error != "") throw std::runtime_error(error);
 }
 
-// Close the stream.  Return a description of any read error, or, if check_command and the stream was read to the end of
-//  the output of a pipe command, of any failure of the command; else return "".
+// Close the stream.  Return a description of any read error, or, if check_command and the stream was read to the
+// end of the output of a pipe command, of any failure of the command; else return "".
 string RFile::close_internal(bool check_command) {
   if (!_file) return "";
   const auto read_failed = [&] { return _is->bad() || ferror(_file) || (_impl && _impl->read_failed()); };
@@ -532,10 +533,10 @@ string WFile::close_internal() {
 // *** ReversedLinesReader
 
 // This reader uses chunked fread() rather than a memory-mapped file.  In Oct 2026 benchmarks reading a 4 GiB file
-// backward (Ryzen 9 5900X; clang++ under WSL, MSVC under Windows), the forward-sequential hint of the mapping made a
-// cold read 27x slower under Linux, and any mapping without explicit prefetching was 8x slower cold under Windows.
-// Prefetching 4 MiB windows ahead of the scan won cold under Linux (3.7 s vs. 5.3 s) but lost under Windows (3.1 s
-// vs. 1.8 s), and with a warm cache, mapping was 10-30% slower on both, so it would not justify the
+// backward (Ryzen 9 5900X; clang++ under WSL, MSVC under Windows), the forward-sequential hint of the mapping made
+// a cold read 27x slower under Linux, and any mapping without explicit prefetching was 8x slower cold under
+// Windows.  Prefetching 4 MiB windows ahead of the scan won cold under Linux (3.7 s vs. 5.3 s) but lost under
+// Windows (3.1 s vs. 1.8 s), and with a warm cache, mapping was 10-30% slower on both, so it would not justify the
 // platform-specific code.
 
 ReversedLinesReader::ReversedLinesReader(const string& filename) : _rfile(filename) {

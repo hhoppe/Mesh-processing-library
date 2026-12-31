@@ -22,8 +22,8 @@ struct LpResult {
 // Each matrix has n columns (unless it has no rows), and the variables are unrestricted in sign.  If the optimum is
 // not unique (e.g., c is orthogonal to a face of the feasible polytope), some optimal vertex is returned.
 // The solver is a dense two-phase simplex method using Bland's rule, so it terminates even on degenerate problems,
-// and it refactors its tableau from the original coefficients to bound the accumulation of roundoff.  It asserts that
-// an optimal solution satisfies the constraints.  To minimize instead, negate c.
+// and it refactors its tableau from the original coefficients to bound the accumulation of roundoff.  It asserts
+// that an optimal solution satisfies the constraints.  To minimize instead, negate c.
 [[nodiscard]] LpResult maximize_linear_program(CArrayView<double> c, CMatrixView<double> a_le, CArrayView<double> b_le,
                                                CMatrixView<double> a_eq, CArrayView<double> b_eq);
 

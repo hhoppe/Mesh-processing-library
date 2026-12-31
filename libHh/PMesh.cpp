@@ -1083,8 +1083,9 @@ void AWMesh::undo_vsplit(const Vsplit& vspl, const PMeshInfo& pminfo) {
   ASSERTX(!isr || _wedges[wvsfr].vertex == vs);
   ASSERTX(!isl || _wedges[wvtfl].vertex == vt);
   ASSERTX(!isr || _wedges[wvtfr].vertex == vt);
-  // Get the adjacent corners of vs and vt, and their wedges, on the left and right.  A corner is invalid, and its wedge
-  // is k_undefined, if the face does not exist: either (not both) on the left, and either (or both) on the right.
+  // Get the adjacent corners of vs and vt, and their wedges, on the left and right.  A corner is invalid, and its
+  // wedge is k_undefined, if the face does not exist: either (not both) on the left, and either (or both) on the
+  // right.
   const PmCorner clccw = ccw_corner(PmCorner{fl, 0}), clclw = clw_corner(PmCorner{fl, 1});  // At vs and vt.
   const PmCorner crccw = isr ? ccw_corner(PmCorner{fr, 2}) : PmCorner{};                    // At vt.
   const PmCorner crclw = isr ? clw_corner(PmCorner{fr, 0}) : PmCorner{};                    // At vs.
@@ -1734,11 +1735,11 @@ const Vsplit* PMeshRStream::prev_vsplit() {
 
 PMeshIter::PMeshIter(PMeshRStream& pmrs) : _pmrs(pmrs) { _pmrs.read_base_mesh(this); }
 
-// Applying or undoing a vsplit visits mesh elements scattered in memory (with a 10M-face mesh, it is limited by the
-// latency of the memory accesses), so prefetch those of the upcoming vsplits in stages.  Several vsplits ahead,
-// prefetch face flclw and its adjacency; a few vsplits ahead (when these are likely cached), prefetch its wedges
-// and its adjacent faces; and nearer still, prefetch their wedges and the vertex vs.  (The stream must be archived in
-// a PMesh to look ahead.)
+// Applying or undoing a vsplit visits mesh elements scattered in memory (with a 10M-face mesh, it is limited by
+// the latency of the memory accesses), so prefetch those of the upcoming vsplits in stages.  Several vsplits
+// ahead, prefetch face flclw and its adjacency; a few vsplits ahead (when these are likely cached), prefetch its
+// wedges and its adjacent faces; and nearer still, prefetch their wedges and the vertex vs.  (The stream must be
+// archived in a PMesh to look ahead.)
 void PMeshIter::prefetch_vsplits(bool forward) {
   constexpr int d1 = 8, d2 = 4, d3 = 2;
   if (!_pmrs._pm) return;

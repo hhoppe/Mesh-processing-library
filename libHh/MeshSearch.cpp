@@ -11,8 +11,8 @@ namespace hh {
 
 namespace {
 
-// Tolerance on the signed volumes dot(p, cross(p, triangle[i], triangle[i + 1])) when testing if the point p on the
-// unit sphere lies within a spherical triangle.
+// Tolerance on the signed volumes dot(p, cross(p, triangle[i], triangle[i + 1])) when testing if the point p on
+// the unit sphere lies within a spherical triangle.
 constexpr float k_dotcross_eps = 5e-7f;  // Was 2e-7f.
 
 bool in_spherical_triangle(const Point& p, const Vec3<Point>& triangle) {
@@ -69,10 +69,10 @@ float sin_spherical_dist_lower_bound(const Point& p, const Vec3<Point>& triangle
   return float(max_sin_outside);
 }
 
-// Returns the squared Euclidean (chordal) distance from the point p on the unit sphere to the spherical triangle, or
-// zero if p lies within the triangle.  The chordal distance 2 * sin(angle / 2) is monotonic in the angular distance
-// over its full range [0, TAU / 2], so it is a valid substitute for ranking, and 2 * asin(sqrt(result) / 2) recovers
-// the angle.  Unlike the lower bound above, this is correct for a point lying beyond a triangle vertex.
+// Returns the squared Euclidean (chordal) distance from the point p on the unit sphere to the spherical triangle,
+// or zero if p lies within the triangle.  The chordal distance 2 * sin(angle / 2) is monotonic in the angular
+// distance over its full range [0, TAU / 2], so it is a valid substitute for ranking, and 2 * asin(sqrt(result) / 2)
+// recovers the angle.  Unlike the lower bound above, this is correct for a point lying beyond a triangle vertex.
 float dist2_to_spherical_triangle(const Point& p, const Vec3<Point>& triangle) {
   using Precision = double;
   const auto q = convert<Precision>(p);
@@ -104,8 +104,8 @@ struct GnomonicSearchOptions {
   bool warn_no_opp_face = true;              // Warn if the search ends at a mesh boundary.
 };
 
-// Given point `p` on the unit sphere, and some "nearby" spherical triangle `f` in `mesh`, find the actual spherical
-// triangle f containing p, and the barycentric coordinates of the spherical projection of p onto f.
+// Given point `p` on the unit sphere, and some "nearby" spherical triangle `f` in `mesh`, find the actual
+// spherical triangle f containing p, and the barycentric coordinates of the spherical projection of p onto f.
 void gnomonic_search_bary(const Point& p, const GMesh& mesh, Face& f, Bary& bary,
                           const GnomonicSearchOptions& options) {
   Vec3<Point> triangle;

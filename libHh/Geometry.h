@@ -108,10 +108,10 @@ class Frame : public SGrid<float, 4, 3> {
  public:
   Frame() = default;
   constexpr Frame(Vector v0, Vector v1, Vector v2, Point q) : base(V<Vec3<float>>(v0, v1, v2, q)) {}
-  // Row i < 3 is meant to be a Vector (an axis), and row 3 is meant to be a Point (the origin).  However, v() and p()
-  // return a Vec3<float>&, which is the actual type of the rows.  With a cast to Vector& or Point&, gcc may drop, by
-  // type-based alias analysis, a write made through the reference.  Where the distinction matters, convert explicitly,
-  // e.g. Point(frame1.p()) * frame2.
+  // Row i < 3 is meant to be a Vector (an axis), and row 3 is meant to be a Point (the origin).  However, v() and
+  // p() return a Vec3<float>&, which is the actual type of the rows.  With a cast to Vector& or Point&, gcc may
+  // drop, by type-based alias analysis, a write made through the reference.  Where the distinction matters,
+  // convert explicitly, e.g. Point(frame1.p()) * frame2.
   [[nodiscard]] constexpr auto& v(this auto&& self, int i) { return HH_CHECK_BOUNDS(i, 3), self[i]; }  // A Vector.
   [[nodiscard]] constexpr auto& p(this auto&& self) { return self[3]; }                                // A Point.
   void zero() { fill(grid_view(), 0.f); }
@@ -212,8 +212,8 @@ template <typename T, int n>
 template <typename T>
 [[nodiscard]] T signed_spherical_triangle_area(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2);
 
-// Returns true if a spherical triangle is inverted (i.e., clockwise).  The tolerance is on the triple product of the
-// points, which is twice the area for a small triangle.  This is faster than signed_spherical_triangle_area().
+// Returns true if a spherical triangle is inverted (i.e., clockwise).  The tolerance is on the triple product of
+// the points, which is twice the area for a small triangle.  This is faster than signed_spherical_triangle_area().
 template <typename T>
 [[nodiscard]] bool spherical_triangle_is_flipped(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2,
                                                  float tolerance = 0.f);
@@ -338,7 +338,8 @@ template <typename T>
 bool spherical_triangle_is_flipped(const Vec3<T>& p0, const Vec3<T>& p1, const Vec3<T>& p2, float tolerance) {
   static_assert(std::is_floating_point_v<T>);
   // The signed volume of the tetrahedron formed by the origin and the points p0, p1, and p2 is given by
-  //  (1.f / 6.f) * dot(p0, cross(p1, p2)).  Subtracting p0 from p1 and p2 does not change it but avoids cancellation.
+  //  (1.f / 6.f) * dot(p0, cross(p1, p2)).  Subtracting p0 from p1 and p2 does not change it but avoids
+  //  cancellation.
   const Vec3<double> d0 = convert<double>(p0), d1 = convert<double>(p1), d2 = convert<double>(p2);
   return dot(d0, cross(d1 - d0, d2 - d0)) < -tolerance;
 }

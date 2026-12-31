@@ -1180,7 +1180,7 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
     assertx(_hwnd);
     {
       // Request square corners so that adjacent windows (e.g., from G3dcmp) abut without gaps.  Windows 10 lacks
-      //  this attribute (rounded corners began with Windows 11), so the call fails there and its result is ignored.
+      // this attribute (rounded corners began with Windows 11), so the call fails there and its result is ignored.
       const DWORD k_dwmwa_window_corner_preference = 33, k_dwmwcp_donotround = 1;
       void(DwmSetWindowAttribute(_hwnd, k_dwmwa_window_corner_preference, &k_dwmwcp_donotround,
                                  sizeof(k_dwmwcp_donotround)));
@@ -1198,8 +1198,9 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
       // Grabbing focus often fails because of focus rules.
       if (!_nosetforeground) {
         // Windows lets the process that generated the last input event take the foreground, so tap the Shift key,
-        //  which alone has no effect on the current foreground window.  (Calling AttachThreadInput instead gives this
-        //  window the keyboard focus without activating it: its title bar and the taskbar do not reflect the change.)
+        //  which alone has no effect on the current foreground window.  (Calling AttachThreadInput instead gives
+        //  this window the keyboard focus without activating it: its title bar and the taskbar do not reflect the
+        //  change.)
         if (_forceforeground) {
           keybd_event(VK_SHIFT, 0, 0, 0);
           keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, 0);
@@ -1210,9 +1211,9 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
           if (0) assertx(SetWindowPos(_hwnd, HWND_TOP, x, y, width, height, 0));  // Does not help.
         }
       }
-      // If user input arrived after this process started, Windows denies activation and places the window below the
-      //  foreground window, where it may be hidden.  Raise it without activating it; unlike HWND_TOP, toggling the
-      //  topmost state requires no foreground rights.
+      // If user input arrived after this process started, Windows denies activation and places the window below
+      //  the foreground window, where it may be hidden.  Raise it without activating it; unlike HWND_TOP, toggling
+      //  the topmost state requires no foreground rights.
       if (!_iconic) {
         const unsigned flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
         assertw(SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags));
@@ -1396,7 +1397,8 @@ void Hw::ogl_create_window(const Vec2<int>& yxpos) {
     // -20 -> width=12 height=23
   }
   // Create the bitmap display lists
-  //  We are making images of glyphs 0 through 255, and the display list numbering starts at 1000 (arbitrary choice).
+  //  We are making images of glyphs 0 through 255, and the display list numbering starts at 1000 (arbitrary
+  //  choice).
   _listbase_font = 1000;  // Arbitrary value.
   assertw(wglUseFontBitmaps(_hRenderDC, 0, 255, _listbase_font));
   // wglUseFontBitmapsW(_hRenderDC, 0, 65535, _listbase_font);  // Would generate bitmaps for all Unicode (large).

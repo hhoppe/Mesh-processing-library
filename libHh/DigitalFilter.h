@@ -9,14 +9,14 @@
 
 namespace hh {
 
-// The digital filter (inverse convolution) that makes a generalized kernel such as cardinal3 or omoms5 interpolate.
-// For a 1D grid of `size` samples x_i, it computes the coefficients c_j such that the reconstruction with the kernel
-// evaluated after the digital filter (e.g. bspline3 for cardinal3), sum_j k(i - j) c_j, where the sum honors the
-// boundary rule, equals x_i at every sample, i.e., it solves the linear system A c = x (minus the contribution of
-// the constant value cval in the rows that reference it).  The matrix A is banded except for the entries that a
-// "wrap" rule puts in its corners, so it is partitioned as A = [B C; R D], where B is the banded block of the first
-// nb = size - corner rows and columns, and C, R, and D hold the last `corner` columns and rows.  The LU
-// factorization of B and the inverse of the Schur complement S = D - R B^-1 C are computed once per
+// The digital filter (inverse convolution) that makes a generalized kernel such as cardinal3 or omoms5
+// interpolate.  For a 1D grid of `size` samples x_i, it computes the coefficients c_j such that the reconstruction
+// with the kernel evaluated after the digital filter (e.g. bspline3 for cardinal3), sum_j k(i - j) c_j, where the
+// sum honors the boundary rule, equals x_i at every sample, i.e., it solves the linear system A c = x (minus the
+// contribution of the constant value cval in the rows that reference it).  The matrix A is banded except for the
+// entries that a "wrap" rule puts in its corners, so it is partitioned as A = [B C; R D], where B is the banded
+// block of the first nb = size - corner rows and columns, and C, R, and D hold the last `corner` columns and rows.
+// The LU factorization of B and the inverse of the Schur complement S = D - R B^-1 C are computed once per
 // (filter, boundary, grid type, size) and cached forever.
 class DigitalFilter : noncopyable {
  public:

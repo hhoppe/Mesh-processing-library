@@ -454,11 +454,11 @@ QemVector qem_vector(const Point& p, const PmWedgeAttrib& wa, float cfac, float 
   return v;
 }
 
-// A weighted sum of squared linear functions (face quadrics and squared distances to planes) of the unknown position x
-// of the new vertex and the unknown attributes of its wedges, to be minimized over both.  For any fixed x, the best
-// attributes are linear functions of x; substituting them leaves a quadratic function of x alone, whose minimum is the
-// solution of a 3x3 linear system.  An optional linear constraint on x (to preserve volume) reuses the same 3x3
-// matrix.  The coordinates are relative to an origin near x, for accuracy.
+// A weighted sum of squared linear functions (face quadrics and squared distances to planes) of the unknown
+// position x of the new vertex and the unknown attributes of its wedges, to be minimized over both.  For any fixed
+// x, the best attributes are linear functions of x; substituting them leaves a quadratic function of x alone,
+// whose minimum is the solution of a 3x3 linear system.  An optional linear constraint on x (to preserve volume)
+// reuses the same 3x3 matrix.  The coordinates are relative to an origin near x, for accuracy.
 class FitSystem {
  public:
   FitSystem(const Vec3<double>& origin, int num_wedges) : _origin(origin), _wedges(num_wedges) {}
@@ -470,8 +470,8 @@ class FitSystem {
     assertx(!wedge.nattrib || wedge.nattrib == q.nattrib);
     wedge.nattrib = q.nattrib;
     wedge.weight += weight;
-    // On the face plane, attribute k at position x is the linear function "value + dot(gradient, x)"; add the squared
-    // difference between the attribute of the new vertex and this function.
+    // On the face plane, attribute k at position x is the linear function "value + dot(gradient, x)"; add the
+    // squared difference between the attribute of the new vertex and this function.
     for_int(k, q.nattrib) {
       const Vec3<double>& gradient = q.gradients[k];
       const double value = q.s0[k] - dot(gradient, p0);
@@ -502,8 +502,8 @@ class FitSystem {
   }
   // Compute the minimizer, subject to dot(constraint_nor, position) == constraint_value if constraint_nor is nonzero.
   void solve(const Vec3<double>& constraint_nor, double constraint_value) {
-    // In a flat neighborhood, the position within the surface is undetermined; a weak attraction to the origin selects
-    // it.
+    // In a flat neighborhood, the position within the surface is undetermined; a weak attraction to the origin
+    // selects it.
     const double attraction = k_attraction * (_diag[0] + _diag[1] + _diag[2]);
     const double a = _diag[0] + attraction, b = _diag[1] + attraction, c = _diag[2] + attraction;
     const double d = _offdiag[0], e = _offdiag[1], f = _offdiag[2];
@@ -754,8 +754,9 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       }
     }
   }
-  // For the term of facenorfac: each old face, whose area is inherited by a ring face (or if the old face is removed,
-  // half by each of two ring faces), and which refers to the original surface through its stored corner normals.
+  // For the term of facenorfac: each old face, whose area is inherited by a ring face (or if the old face is
+  // removed, half by each of two ring faces), and which refers to the original surface through its stored corner
+  // normals.
   struct OldFace {
     Vector ref;     // The normalized mean of the corner normals.
     double weight;  // Proportional to the inherited area.
@@ -791,8 +792,8 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       FitSystem system((convert<double>(point(ec.v1)) + convert<double>(point(ec.v2))) * .5, nn.ar_rwid_v1.num());
       for (const auto& [q, nwid] : face_quadrics) system.add_face_quadric(q.first, q.second, nwid);
       for (const auto& [nor, d] : sharp_planes) system.add_plane(nor, d);
-      // Preserve the volume, i.e., sum_f dot(area normal of f, position - point of f) == 0 over the faces about v1 or
-      // v2.
+      // Preserve the volume, i.e., sum_f dot(area normal of f, position - point of f) == 0 over the faces about v1
+      // or v2.
       Vec3<double> volume_nor(0., 0., 0.);
       double volume_value = 0., sum_area = 0.;
       const auto add_volume = [&](int f) {
@@ -827,8 +828,9 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
         system.solve(unconstrained, 0.);
       }
       new_point = system.position();
-      // The attributes other than colors and normals (i.e., uv) are those of the nearest of v1, v2, and the midpoint,
-      // or if only one of v1 and v2 is on a sharp edge (or, for a sharp edge, is a corner), those of that vertex.
+      // The attributes other than colors and normals (i.e., uv) are those of the nearest of v1, v2, and the
+      // midpoint, or if only one of v1 and v2 is on a sharp edge (or, for a sharp edge, is a corner), those of
+      // that vertex.
       const int min_nse = e_sharp ? 3 : 1;
       const bool v1_kept = v1nse >= min_nse, v2_kept = v2nse >= min_nse;
       const Vector v12 = point(ec.v2) - point(ec.v1);

@@ -48,12 +48,12 @@ constexpr int k_parallel_min_iterations = 8;               // Sufficient number 
 namespace details {
 
 // Maintains a set of worker threads which, together with the calling thread, match the hardware parallelism, and
-// terminates these workers upon destruction.  The member function execute(num_tasks, task_function) allows parallel
-// execution of an indexed task, i.e. calling task_function(0), ..., task_function(num_tasks - 1) and waiting for all
-// these calls to finish.  The calling thread executes tasks too.
+// terminates these workers upon destruction.  The member function execute(num_tasks, task_function) allows
+// parallel execution of an indexed task, i.e. calling task_function(0), ..., task_function(num_tasks - 1) and
+// waiting for all these calls to finish.  The calling thread executes tasks too.
 // The function execute() can be called successively on different tasks with low overhead as it reuses the
-// same set of threads.  Waking a thread is slow and also occupies the waking thread, so each awakened worker in turn
-// wakes others, and only while there remain unclaimed tasks.
+// same set of threads.  Waking a thread is slow and also occupies the waking thread, so each awakened worker in
+// turn wakes others, and only while there remain unclaimed tasks.
 class ThreadPoolIndexedTask : noncopyable {
  public:
   using Task = std::function<void(int)>;
@@ -135,8 +135,8 @@ class ThreadPoolIndexedTask : noncopyable {
   // Wake two workers (or fewer if there are fewer tasks); they in turn wake others.
   void wake_workers(int num_tasks) { for_int(i, min(num_tasks, 2)) _condition_variable_worker.notify_one(); }
 
-  // Execute tasks until all are claimed.  An exception terminates the program, because it must not unwind the stack of
-  // the calling thread while the workers access it.
+  // Execute tasks until all are claimed.  An exception terminates the program, because it must not unwind the
+  // stack of the calling thread while the workers access it.
   void run_tasks(const Job& job) noexcept {
     uint64_t ticket = _ticket.load(std::memory_order_acquire);
     while (num_unclaimed_tasks(job, ticket) > 0) {
@@ -167,8 +167,8 @@ class ThreadPoolIndexedTask : noncopyable {
         job = _job;
       }
       generation = job.generation;
-      // Because a worker waits again only after all tasks are claimed, no notification reaches a worker in vain, and
-      // enough workers wake up even if the tasks block until all of them have started.
+      // Because a worker waits again only after all tasks are claimed, no notification reaches a worker in vain,
+      // and enough workers wake up even if the tasks block until all of them have started.
       wake_workers(num_unclaimed_tasks(job, _ticket.load(std::memory_order_acquire)) - 1);
       run_tasks(job);
     }
@@ -185,11 +185,11 @@ struct ParallelOptions {
 };
 
 // Divide `range` into `num_chunks` chunks (i.e., subranges) and call `process_chunk(chunk_index, subrange)` in
-// parallel over the different chunks using a cached thread pool.  Usually `num_chunks` is get_max_threads(), so that
-// each thread processes about one chunk.  More chunks (e.g., 4 * get_max_threads()) may be beneficial for uneven work.
-// The calling thread processes chunks too, and a thread may process several chunks.  The range must be a sized forward
-// range; the chunk boundaries are precomputed in O(num_chunks) for a random-access range, and otherwise require a
-// single sequential traversal of the range in the calling thread.
+// parallel over the different chunks using a cached thread pool.  Usually `num_chunks` is get_max_threads(), so
+// that each thread processes about one chunk.  More chunks (e.g., 4 * get_max_threads()) may be beneficial for
+// uneven work.  The calling thread processes chunks too, and a thread may process several chunks.  The range must
+// be a sized forward range; the chunk boundaries are precomputed in O(num_chunks) for a random-access range, and
+// otherwise require a single sequential traversal of the range in the calling thread.
 // If range is a mutable (non-const) range, the subranges yield non-const references and process_chunk() may
 // modify the elements in place.
 // The process_chunk function object must be const-callable, because the same object is invoked concurrently from
@@ -215,8 +215,8 @@ void parallel_for_chunk(const ParallelOptions& options, R&& range, int num_chunk
   details::ThreadPoolIndexedTask* const thread_pool =
       desire_parallelism ? &details::ThreadPoolIndexedTask::default_threadpool() : nullptr;
   const bool use_parallelism = thread_pool && !thread_pool->already_active();
-  // Enable this to find nested loops, i.e., parallel_for(...) { parallel_for(...) { ... } }.  It is disabled because
-  // such loops are often legitimate, e.g., an image operation called for each frame of a video.
+  // Enable this to find nested loops, i.e., parallel_for(...) { parallel_for(...) { ... } }.  It is disabled
+  // because such loops are often legitimate, e.g., an image operation called for each frame of a video.
   if (0 && desire_parallelism && !use_parallelism) Warning("Nested parallel loop is run serially");
   if (!use_parallelism) {
     // Process the entire range as a single chunk.

@@ -152,12 +152,12 @@ struct SphMesh {
   }
 };
 
-// Returns the normalized vector with its near-zero coordinates snapped to zero, e.g. to place a split point exactly
-// on a splitting plane.  Unlike snap_coordinates(), it does not snap each coordinate near +-1, because a unit vector
-// whose coordinate is within 1e-6 of 1 may still lie 1.4e-3 radians from that axis; the snap would move the point off
-// the sphere and, in the lon-lat parameterization, onto the pole.  We divide by the length rather than multiply by
-// its reciprocal (as normalized() does), so that a vector whose two other coordinates are negligible becomes exactly
-// the axis point +-1.
+// Returns the normalized vector with its near-zero coordinates snapped to zero, e.g. to place a split point
+// exactly on a splitting plane.  Unlike snap_coordinates(), it does not snap each coordinate near +-1, because a
+// unit vector whose coordinate is within 1e-6 of 1 may still lie 1.4e-3 radians from that axis; the snap would
+// move the point off the sphere and, in the lon-lat parameterization, onto the pole.  We divide by the length
+// rather than multiply by its reciprocal (as normalized() does), so that a vector whose two other coordinates are
+// negligible becomes exactly the axis point +-1.
 Point snap_normalized(const Vector& vec) {
   const float len = assertx(mag(vec));
   return transformed(vec / len, [](float e) { return abs(e) < 1e-6f ? 0.f : e; });
@@ -276,8 +276,8 @@ bool at_a_pole(const Point& sph) { return k_split_at_poles && sph[k_axis0] == 0.
 
 bool near_prime_meridian(const Point& sph) { return abs(sph[k_axis0]) < 1e-5f && sph[k_axis1] > -1e-5f; }
 
-// Returns true if the vertex needs a separate lon-lat uv on each of its corners: on the prime meridian the two sides
-// of the cut get the extreme longitudes, and at a pole the longitude is undefined.
+// Returns true if the vertex needs a separate lon-lat uv on each of its corners: on the prime meridian the two
+// sides of the cut get the extreme longitudes, and at a pole the longitude is undefined.
 bool needs_multiple_lonlat_uv(const Point& sph) { return at_a_pole(sph) || near_prime_meridian(sph); }
 
 // Returns the lon-lat uv of a corner, which differs from the uv of its vertex where needs_multiple_lonlat_uv().
@@ -323,8 +323,8 @@ template <int n> Vec<float, n> normalized_double(const Vec<float, n>& vec) {
   return vec / float(val);
 }
 
-// Returns the uv of a point in the domain map mesh_uv (from the -uv_map file), which maps the sphere onto the image of
-// a polyhedral domain.  The hint_f is the face of mesh_uv from which to start the search, and is updated.
+// Returns the uv of a point in the domain map mesh_uv (from the -uv_map file), which maps the sphere onto the
+// image of a polyhedral domain.  The hint_f is the face of mesh_uv from which to start the search, and is updated.
 Uv domain_uv(const MeshSearch& mesh_search, const Point& sph, Face& hint_f) {
   const auto [f, bary] = mesh_search.search_on_sphere(sph, hint_f);
   hint_f = f;
@@ -335,15 +335,15 @@ Uv domain_uv(const MeshSearch& mesh_search, const Point& sph, Face& hint_f) {
   return snap_uv(interp(uvs, bary));
 }
 
-// Returns true if the point lies on a cut of the domain map (as split by split_mesh_along_octa()), where its vertex
-// needs a separate uv on each of its corners.
+// Returns true if the point lies on a cut of the domain map (as split by split_mesh_along_octa()), where its
+// vertex needs a separate uv on each of its corners.
 bool on_domain_cut(const Point& sph) { return (abs(sph[1]) < 1e-5f || abs(sph[2]) < 1e-5f) && sph[0] > -1e-5f; }
 
 // Returns the uv of a corner of the mesh whose vertex is on a cut of the domain map.
 Uv domain_corner_uv(const SphMesh& mesh, int k, const MeshSearch& mesh_search, Face& hint_f) {
   // It is important that we identify the face of mesh_uv that is on the correct side of the cut.  To this end, we
-  // first search using the mesh face centroid (which is guaranteed to not be on the cut), then we refine the search
-  // while avoiding crossing the parametric discontinuity.
+  // first search using the mesh face centroid (which is guaranteed to not be on the cut), then we refine the
+  // search while avoiding crossing the parametric discontinuity.
   const Point sph_face_center = normalized_double(mean(mesh.triangle_sphs(PlyEditor::face(k))));
   const auto [f, bary] = mesh_search.search_on_sphere(sph_face_center, hint_f, &mesh.sph[mesh.edit.vertex(k)]);
   hint_f = f;
@@ -358,14 +358,14 @@ Uv domain_corner_uv(const SphMesh& mesh, int k, const MeshSearch& mesh_search, F
 //
 // The uv parameterization maps each vertex from its sph point, either to its longitude-latitude or (with -uv_map)
 // through the domain map onto the image of a polyhedral domain.  Either map is curved, so the image of the
-// great-circle arc of a face edge bows away from its straight uv chord.  Where it bows by more than the face itself
-// extends, the third vertex falls between the arc's image and the chord, and the linear uv triangle through the three
-// vertex uvs is reversed.  (The sph parameterization remains an embedding.)  For lon-lat, this happens where an arc
-// bows poleward by more than the face extends in latitude; for the octaflat domain map, it happens to thin faces
-// that span many domain faces where the map is strongly curved, e.g., near the octahedron vertices that map to the
-// midpoints of the image borders.  The whole of this repair is best-effort: it lessens the inversion, usually to zero,
-// and never worsens it.  It is self-contained in class UvFaceRepair, and setting k_repair_inverted_uv_faces to false
-// removes it from the program entirely.  The file lonlat_inversion.svg in this
+// great-circle arc of a face edge bows away from its straight uv chord.  Where it bows by more than the face
+// itself extends, the third vertex falls between the arc's image and the chord, and the linear uv triangle through
+// the three vertex uvs is reversed.  (The sph parameterization remains an embedding.)  For lon-lat, this happens
+// where an arc bows poleward by more than the face extends in latitude; for the octaflat domain map, it happens to
+// thin faces that span many domain faces where the map is strongly curved, e.g., near the octahedron vertices that
+// map to the midpoints of the image borders.  The whole of this repair is best-effort: it lessens the inversion,
+// usually to zero, and never worsens it.  It is self-contained in class UvFaceRepair, and setting
+// k_repair_inverted_uv_faces to false removes it from the program entirely.  The file lonlat_inversion.svg in this
 // directory illustrates the lon-lat case.
 
 // A uv parameterization of the sphere, which assigns a uv to each point and, on its cuts, a separate uv to each
@@ -382,8 +382,8 @@ class UvFaceRepair {
   UvFaceRepair(SphMesh& mesh, const UvMap& uv_map, Array<Uv>& vertex_uv)
       : _mesh(mesh), _edit(mesh.edit), _uv_map(uv_map), _vertex_uv(vertex_uv) {}
 
-  // Repair the faces that are inverted in the uv domain, first by relaxing vertices and then, for those that remain,
-  // by splitting edges; a final relaxation addresses any face that the splitting itself left inverted.
+  // Repair the faces that are inverted in the uv domain, first by relaxing vertices and then, for those that
+  // remain, by splitting edges; a final relaxation addresses any face that the splitting itself left inverted.
   void repair() {
     HH_TIMER("_repair_inverted_uv");
     const int num_inverted = count_inverted_faces();
@@ -453,9 +453,10 @@ class UvFaceRepair {
     return inversion;
   }
 
-  // Returns true if splitting the edge of k at the point sph_m (whose uv is uv_m) would lessen the inversion of its
-  // adjacent faces, without creating a face that is flipped or degenerate on the sphere.  The split modifies only the
-  // faces adjacent to that edge, so it cannot invert any other face, and the mesh inversion therefore never increases.
+  // Returns true if splitting the edge of k at the point sph_m (whose uv is uv_m) would lessen the inversion of
+  // its adjacent faces, without creating a face that is flipped or degenerate on the sphere.  The split modifies
+  // only the faces adjacent to that edge, so it cannot invert any other face, and the mesh inversion therefore
+  // never increases.
   [[nodiscard]] bool split_is_an_improvement(int k, const Point& sph_m, const Uv& uv_m) const {
     Inversion before, after;
     for (const int f : {PlyEditor::face(k), PlyEditor::face(_edit.opp(k))}) {
@@ -475,9 +476,9 @@ class UvFaceRepair {
     return is_lessened(after, before);
   }
 
-  // Move the sph coordinate of a vertex to lessen the inversion of its incident faces in the uv domain, keeping those
-  // faces properly oriented on the sphere.  The move changes only the uv of the incident faces, so it cannot invert
-  // any other face.  Returns true if the vertex was moved.
+  // Move the sph coordinate of a vertex to lessen the inversion of its incident faces in the uv domain, keeping
+  // those faces properly oriented on the sphere.  The move changes only the uv of the incident faces, so it cannot
+  // invert any other face.  Returns true if the vertex was moved.
   bool relax_vertex(int v) {
     const Point sph_old = _mesh.sph[v];
     if (_uv_map.on_cut(sph_old)) return false;  // Its uv is constrained by the cut (or by the pole).
@@ -486,8 +487,8 @@ class UvFaceRepair {
     if (!best.num_faces) return false;
     float min_arc = BIGFLOAT;
     for (const int vv : _edit.neighbors(v)) min_arc = min(min_arc, angle_between_unit_vectors(sph_old, _mesh.sph[vv]));
-    // Two orthonormal tangent directions at the vertex: toward the pole, and eastward along the parallel.  (A vertex
-    // at a pole is on a cut for both maps.)
+    // Two orthonormal tangent directions at the vertex: toward the pole, and eastward along the parallel.
+    // (A vertex at a pole is on a cut for both maps.)
     const Vector north = normalized(Vector(0.f, 0.f, 1.f) - sph_old[k_axis2] * sph_old);
     const Vector east = cross(north, sph_old);
     Point best_sph = sph_old;
@@ -533,8 +534,8 @@ class UvFaceRepair {
     }
   }
 
-  // Split an edge of each remaining inverted face at a point on its great-circle arc, which introduces the bow as a
-  // new vertex.  Because the split also perturbs the face on the other side of the edge, we only perform a split
+  // Split an edge of each remaining inverted face at a point on its great-circle arc, which introduces the bow as
+  // a new vertex.  Because the split also perturbs the face on the other side of the edge, we only perform a split
   // that is locally an improvement.
   void split_edges() {
     constexpr int k_max_rounds = 20;
@@ -597,8 +598,8 @@ UvMap get_domain_uv_map(const MeshSearch& mesh_search) {
   return {point_uv, on_domain_cut, cut_corner_uv};
 }
 
-// Set the wedge attribute "uv" from uv_map, given its values vertex_uv at the vertices that are not on a cut, and move
-// the original "uv" (if any) to "Ouv".
+// Set the wedge attribute "uv" from uv_map, given its values vertex_uv at the vertices that are not on a cut, and
+// move the original "uv" (if any) to "Ouv".
 void assign_uv(SphMesh& mesh, const UvMap& uv_map, CArrayView<Uv> vertex_uv) {
   PlyEditor& edit = mesh.edit;
   // Near a parametric cut, each corner gets its own uv, hence its own wedge.
@@ -618,8 +619,8 @@ void assign_uv(SphMesh& mesh, const UvMap& uv_map, CArrayView<Uv> vertex_uv) {
   for_int(i, cut_wedges.num()) ply._uvs[cut_wedges[i]] = cut_uvs[i];
 }
 
-// Given a mesh and a point on the sphere for each of its vertices, optionally split its domain discontinuities, add
-// the wedge attributes "sph" and "uv", and write it to std::cout.
+// Given a mesh and a point on the sphere for each of its vertices, optionally split its domain discontinuities,
+// add the wedge attributes "sph" and "uv", and write it to std::cout.
 void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meridian) {
   assertx(!(split_meridian && !mesh_uv.empty()));  // (!mesh_uv.empty() uses split_mesh_along_octa() instead.)
   assertx(sph.num() == ply.num_mesh_vertices());

@@ -118,8 +118,8 @@ Grid<D, T> crop(CGridView<D, T> grid, const Vec<int, D>& dL, const Vec<int, D>& 
               extensions[i] != Extension::clamp && extensions[i] != Extension::reflect_primal);
     if (extensions[i] == Extension::undefined) {
       assertx(dL[i] >= 0 && dU[i] >= 0);  // No negative crop.
-      // So the dimension is never accessed outside its domain, and any defined rule maps it identically.  (The slower
-      // path below maps every dimension through map_extension(), which rejects Extension::undefined.)
+      // So the dimension is never accessed outside its domain, and any defined rule maps it identically.
+      // (The slower path below maps every dimension through map_extension(), which rejects Extension::undefined.)
       extensions[i] = Extension::clamp;
     }
   }

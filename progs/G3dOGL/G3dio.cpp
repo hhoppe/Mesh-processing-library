@@ -431,8 +431,8 @@ void ReadInput(bool during_init) {
     return;
   }
   // With input_fps, hold back the next input frame until its scheduled time, while still redrawing (so that, e.g.,
-  //  selective refinement and its geomorphs advance at the display rate).  A frame that is due within a fifth of the
-  //  period is read now, so that jitter in the redraw times does not cause it to wait for another redraw.
+  //  selective refinement and its geomorphs advance at the display rate).  A frame that is due within a fifth of
+  //  the period is read now, so that jitter in the redraw times does not cause it to wait for another redraw.
   const double period = input_fps > 0.f ? 1. / input_fps : 0.;
   if (period && !during_init && get_precise_time() < next_input_time - period * .2) {
     HB::redraw_later();
@@ -441,9 +441,9 @@ void ReadInput(bool during_init) {
   }
   bool eof = false;
   {
-    // When frames are due faster than the redraws (e.g., a 120 fps stream on a 60 Hz display), read several of them,
-    //  but at most 1/60 s of the stream per redraw, so that rendering slower than 60 Hz (or a stall) slows the stream
-    //  down rather than skipping frames.
+    // When frames are due faster than the redraws (e.g., a 120 fps stream on a 60 Hz display), read several of
+    //  them, but at most 1/60 s of the stream per redraw, so that rendering slower than 60 Hz (or a stall) slows
+    //  the stream down rather than skipping frames.
     constexpr double k_max_catchup = 1. / 60.;
     bool any_end_frame = false;
     for (int nread = 1;; nread++) {

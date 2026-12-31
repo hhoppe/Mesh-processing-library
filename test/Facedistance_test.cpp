@@ -75,8 +75,8 @@ void test2() {
   }
 }
 
-// Closest point on the triangle, computed in double precision: the projection into the triangle interior if it lies
-// there, else the closest of the projections onto the three sides.
+// Closest point on the triangle, computed in double precision: the projection into the triangle interior if it
+// lies there, else the closest of the projections onto the three sides.
 Vec3<double> reference_closest_point(const Point& fp, const Vec3<Point>& ftriangle) {
   const Vec3<double> p = convert<double>(fp);
   const Vec3<Vec3<double>> triangle = transformed(ftriangle, [](const Point& pp) { return convert<double>(pp); });
@@ -100,11 +100,11 @@ Vec3<double> reference_closest_point(const Point& fp, const Vec3<Point>& ftriang
   return result;
 }
 
-// Verify the accuracy of project_point_triangle() on families of challenging configurations.  Each error is relative
-// to the longest triangle edge.  The tolerances are at least 6x the maximum errors of the current implementation (as
-// measured with Clang at -O0 and -O3 and with GCC).  On these same inputs, the previous implementation (which solved
-// the normal equations for the planar projection) had maximum closest-point errors of 1.5e-5 on "cube", 1.3e-2 on
-// "sliver", and 1.1e-5 on "collinear", so it failed those tolerances.
+// Verify the accuracy of project_point_triangle() on families of challenging configurations.  Each error is
+// relative to the longest triangle edge.  The tolerances are at least 6x the maximum errors of the current
+// implementation (as measured with Clang at -O0 and -O3 and with GCC).  On these same inputs, the previous
+// implementation (which solved the normal equations for the planar projection) had maximum closest-point errors of
+// 1.5e-5 on "cube", 1.3e-2 on "sliver", and 1.1e-5 on "collinear", so it failed those tolerances.
 void test3() {
   const auto random_point = [] { return Point(Vec3<float>::create([](int) { return Random::G.unif(); })); };
   const auto random_offset = [&](float scale) { return (random_point() - Point(.5f, .5f, .5f)) * scale; };

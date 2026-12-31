@@ -39,8 +39,8 @@ void save_state() {
 
 // Read the state file of the current object (see object_statefile()), or else the global state file.
 void read_state() {
-  // A per-object state file describes a single object, so its object 1 is the current object, and the frames of its
-  //  other objects are ignored.
+  // A per-object state file describes a single object, so its object 1 is the current object, and the frames of
+  //  its other objects are ignored.
   const string per_object = object_statefile(cob);
   if (per_object == "") ExpandStateFilename();
   const string& filename = per_object != "" ? per_object : statefile;
@@ -1104,12 +1104,13 @@ void ButtonPressed(int butnum, bool pressed, bool shift, const Vec2<float>& yx) 
 }
 
 void WheelTurned(float v) {
-  // Turning the wheel forward moves toward the scene, as does a middle-button drag upward.  A touchpad with natural
-  //  scrolling (the Windows default) reports a two-finger swipe upward as the wheel turning backward, so that swipe
-  //  moves away from the scene.  Windows delivers a touchpad pinch as ctrl-wheel, so spreading the fingers moves
-  //  toward the scene.
+  // Turning the wheel forward moves toward the scene, as does a middle-button drag upward.  A touchpad with
+  //  natural scrolling (the Windows default) reports a two-finger swipe upward as the wheel turning backward, so
+  //  that swipe moves away from the scene.  Windows delivers a touchpad pinch as ctrl-wheel, so spreading the
+  //  fingers moves toward the scene.
   // The wheel always moves in object_mode, since no button press has selected a frame for the other mode.
-  // Moving along the ray under the cursor, without rotating, leaves that ray as the same 3D line at the same pixel.
+  // Moving along the ray under the cursor, without rotating, leaves that ray as the same 3D line at the same
+  // pixel.
   const float k_factor = 0.08f;  // Was .15f before 2026-11-16.
   const float yq = v * k_factor;
   Vector vray(1.f, 0.f, 0.f);

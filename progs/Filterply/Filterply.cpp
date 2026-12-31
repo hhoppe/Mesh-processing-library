@@ -91,8 +91,8 @@ void invalidate_adjacency() { g_adjacency = nullptr; }
   return fan;
 }
 
-// Returns true if the face f is nice as in Mesh::is_nice(Face): it does not have several neighbors that are all the
-// same face.  The faces with removed[f] are ignored.
+// Returns true if the face f is nice as in Mesh::is_nice(Face): it does not have several neighbors that are all
+// the same face.  The faces with removed[f] are ignored.
 [[nodiscard]] bool is_nice_face(const PlyAdjacency& adj, int f, CArrayView<bool> removed) {
   const PlyMesh& ply = adj.ply();
   int n = 0, first = -1;
@@ -567,8 +567,8 @@ void do_fixvertices() {
   }
   showdf("Fixed %d vertices\n", Svnrings.inum());
   if (Svnrings.inum()) {
-    // In Filtermesh, the "wid" keys of the corners of a split vertex then span two vertices, so its GMesh::to_ply()
-    // regroups the wedges.
+    // In Filtermesh, the "wid" keys of the corners of a split vertex then span two vertices, so its
+    // GMesh::to_ply() regroups the wedges.
     keep_wedges = false;
     invalidate_adjacency();
   }

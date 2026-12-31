@@ -35,8 +35,8 @@ class WorkMesh : public AWMesh {
   // As if gmesh.to_ply() were written to a PLY file and read (so rgb is quantized to 8 bits).
   explicit WorkMesh(const GMesh& gmesh);
   // Read the rest of a mesh file, after GMeshInput has read its header (the leading '#' lines of a .m file, or the
-  // given lines through "end_header" of a PLY file), including adjacency, normals, wedges, and materials.  The mesh
-  // must be empty.
+  // given lines through "end_header" of a PLY file), including adjacency, normals, wedges, and materials.  The
+  // mesh must be empty.
   void read(std::istream& is, CArrayView<string> ply_header_lines);
 
   static constexpr uchar k_vflag_removed = 1;

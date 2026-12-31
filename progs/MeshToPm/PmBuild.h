@@ -48,8 +48,8 @@ struct PmRecorder {
 // Start the recording (in an empty recorder) with the current live mesh as the full mesh.
 void start_recording(const WorkMesh& mesh, PmRecorder& recorder);
 
-// Perform the collapse.  If recorder is non-null, append the vsplit that undoes it (which requires that vs keeps its
-// position).
+// Perform the collapse.  If recorder is non-null, append the vsplit that undoes it (which requires that vs keeps
+// its position).
 void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder);
 
 // Finish the recording: set the base mesh (the live mesh), the information, and the flclw and vs_index of the

@@ -11,8 +11,8 @@
 
 namespace hh {
 
-// A reference to one of the named singletons of T (Filter, Boundary, Gamma), settable from a name, a reference, or a
-// pointer; an unrecognized name fails loudly at construction.
+// A reference to one of the named singletons of T (Filter, Boundary, Gamma), settable from a name, a reference, or
+// a pointer; an unrecognized name fails loudly at construction.
 template <typename T> struct NamedRef {
   const T* ptr;
   NamedRef(std::string_view name) : ptr(&T::get(name)) {}             // NOLINT(google-explicit-constructor)

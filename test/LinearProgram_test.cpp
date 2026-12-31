@@ -170,8 +170,8 @@ void test_random_3d() {
 }
 
 // Problems like those of the progressive hull: the tangent planes at the vertices of a fan on a gently curved
-// surface, translated far from the origin, so that the planes are nearly coplanar and their vertices are degenerate
-// and ill-conditioned.
+// surface, translated far from the origin, so that the planes are nearly coplanar and their vertices are
+// degenerate and ill-conditioned.
 void test_near_coplanar() {
   Random random(23);
   const int num_problems = 300;

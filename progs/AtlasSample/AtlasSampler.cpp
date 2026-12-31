@@ -66,11 +66,11 @@ struct FixedTriangle {
   return V(ceil_div(ymin - k_subpixel_half, k_subpixel_scale), floor_div(ymax - k_subpixel_half, k_subpixel_scale));
 }
 
-// Calls func(x, bary) for each sample x in [0, n - 1] of row y that the triangle (with positive area2) covers.  A
-// sample on an edge is covered only if the edge direction d satisfies d[1] > 0 || (d[1] == 0 && d[0] < 0); this is
-// equivalent to displacing all samples infinitesimally by (-1, -epsilon), so that each sample within a set of faces
-// with shared corners is covered exactly once, even at a vertex.  With include_ties, every sample on an edge is
-// covered.
+// Calls func(x, bary) for each sample x in [0, n - 1] of row y that the triangle (with positive area2) covers.
+// A sample on an edge is covered only if the edge direction d satisfies d[1] > 0 || (d[1] == 0 && d[0] < 0);
+// this is equivalent to displacing all samples infinitesimally by (-1, -epsilon), so that each sample within a
+// set of faces with shared corners is covered exactly once, even at a vertex.  With include_ties, every sample
+// on an edge is covered.
 template <typename Func>
 void rasterize_row(const FixedTriangle& t, int64_t y, int n, Func func, bool include_ties = false) {
   const int64_t py = y * k_subpixel_scale + k_subpixel_half;
@@ -164,18 +164,19 @@ void fill_undefined(MatrixView<Vec3<float>> values, MatrixView<uint8_t> defined)
 }
 
 // The symmetric Gram matrix of the masked least-squares projection, stored per texel as its entries with the texel
-// itself and with its neighbors at offsets (0, +1), (+1, -1), (+1, 0), and (+1, +1) in (y, x) (the entries with the
-// other four neighbors are stored at those neighbors), followed by the sum of the texel's weights over the samples.
+// itself and with its neighbors at offsets (0, +1), (+1, -1), (+1, 0), and (+1, +1) in (y, x) (the entries with
+// the other four neighbors are stored at those neighbors), followed by the sum of the texel's weights over the
+// samples.
 using GramStencil = Vec<float, 6>;
 
 // Corrects the global least-squares projection near the texels that are only partially covered by the faces (whose
-// weight sum over the covered samples is less than that of an interior texel, the number s^2 of samples per texel),
-// where its inverse convolution mixes in the colors filled into the gutters.  The texels within a small distance of
-// a partially covered texel are solved for in the masked least-squares system (gram * c = rhs, over the covered
-// samples only), with the other texels fixed at their values in x, by Gauss-Seidel sweeps in four colors (by the
-// parities of y and x, so that the texels of a color do not neighbor each other in the 9-point stencil).  A partially
-// covered texel also has a penalty, proportional to its uncovered fraction, on its difference from its hat-weighted
-// mean, so that the system remains well conditioned.
+// weight sum over the covered samples is less than that of an interior texel, the number s^2 of samples per
+// texel), where its inverse convolution mixes in the colors filled into the gutters.  The texels within a small
+// distance of a partially covered texel are solved for in the masked least-squares system (gram * c = rhs, over
+// the covered samples only), with the other texels fixed at their values in x, by Gauss-Seidel sweeps in four
+// colors (by the parities of y and x, so that the texels of a color do not neighbor each other in the 9-point
+// stencil).  A partially covered texel also has a penalty, proportional to its uncovered fraction, on its
+// difference from its hat-weighted mean, so that the system remains well conditioned.
 void refine_projection_near_partial_texels(MatrixView<GramStencil> gram, MatrixView<Vec3<float>> rhs,
                                            MatrixView<Vec3<float>> x, int s) {
   const int size = gram.ysize();
@@ -289,9 +290,9 @@ Image AtlasSampler::sample(const FaceSignal& signal) const {
   Matrix<Vec3<float>> result(size, size);  // Row y of the texture, with y increasing upward like v.
 
   // A texel is needed if it contributes to the bilinear reconstruction of the texture over some face, i.e., if the
-  // open square of half-width one texel about its center intersects the face.  Each needed texel records its nearest
-  // face (the one of smallest index among those containing its center) in the low 32 bits of a key whose high 32 bits
-  // are the distance (as nonnegative float bits, which order like the floats).
+  // open square of half-width one texel about its center intersects the face.  Each needed texel records its
+  // nearest face (the one of smallest index among those containing its center) in the low 32 bits of a key whose
+  // high 32 bits are the distance (as nonnegative float bits, which order like the floats).
   Matrix<uint64_t> nearest_keys(V(size, size), std::numeric_limits<uint64_t>::max());
   {
     HH_TIMER("_atlas_needed");
@@ -341,27 +342,28 @@ Image AtlasSampler::sample(const FaceSignal& signal) const {
   Matrix<uint8_t> has_value(V(size, size), uint8_t{0});
 
   const string& filter_name = _options.filter;
-  // The filter "projection" gives the least-squares fit of the bilinear reconstruction of the texture to the signal,
-  // which minimizes the signal approximation error.  Globally, it uses the exact Gram matrix of the continuous hat
-  // basis, whose rows (1/6, 2/3, 1/6) per axis equal the samples of the cubic B-spline: the samples are weighted by
-  // the hat (triangle) kernel, and the result is inverse-convolved as for "cardinal3".  Then, near the texels that are
-  // only partially covered by the faces, where the inverse convolution would mix in the colors filled into the
-  // gutters, the fit is solved over the covered samples only (see refine_projection_near_partial_texels()).
+  // The filter "projection" gives the least-squares fit of the bilinear reconstruction of the texture to the
+  // signal, which minimizes the signal approximation error.  Globally, it uses the exact Gram matrix of the
+  // continuous hat basis, whose rows (1/6, 2/3, 1/6) per axis equal the samples of the cubic B-spline: the samples
+  // are weighted by the hat (triangle) kernel, and the result is inverse-convolved as for "cardinal3".  Then, near
+  // the texels that are only partially covered by the faces, where the inverse convolution would mix in the colors
+  // filled into the gutters, the fit is solved over the covered samples only (see
+  // refine_projection_near_partial_texels()).
   const bool is_projection = filter_name == "projection";
   const Filter& base_filter = Filter::get(is_projection ? "cardinal3" : filter_name);
   // For the projection, the normal equations of the least-squares fit (otherwise empty).  They are omitted for a
   // sphere domain whose image has no gutters (octa or octaflat), whose only partially covered texels surround the
-  // (usually few) faces marked "filled" or "hole", which are not rasterized: there, the global projection mixes in the
-  // colors filled into these holes.  This loss of accuracy is minor (e.g., the refinement would lower the signal
-  // approximation error by only 0.08% on the guanglid model), whereas the normal equations would add 36 bytes per
-  // texel and about 10% to the sampling time.
+  // (usually few) faces marked "filled" or "hole", which are not rasterized: there, the global projection mixes in
+  // the colors filled into these holes.  This loss of accuracy is minor (e.g., the refinement would lower the
+  // signal approximation error by only 0.08% on the guanglid model), whereas the normal equations would add 36
+  // bytes per texel and about 10% to the sampling time.
   const bool has_gutters = !(_options.sphere_domain == "octa" || _options.sphere_domain == "octaflat");
   Matrix<GramStencil> gram(is_projection && s > 1 && has_gutters ? V(size, size) : V(0, 0),
                            GramStencil(0.f, 0.f, 0.f, 0.f, 0.f, 0.f));
   Matrix<Vec3<float>> rhs(gram.dims(), Vec3<float>(0.f, 0.f, 0.f));
   if (s > 1) {
-    // For a filter with an inverse convolution, the kernel is applied to the samples and the inverse convolution to
-    // the downscaled result, as in resize().
+    // For a filter with an inverse convolution, the kernel is applied to the samples and the inverse convolution
+    // to the downscaled result, as in resize().
     const Filter& filter = is_projection ? Filter::get("triangle") : base_filter.digital_filter_kernel();
     sample_supersampled(signal, filter, result, has_value, gram, rhs);
   }
@@ -437,10 +439,10 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
              int(min<int64_t>(floor_div(y1 + margin, band_samples), num_bands - 1)));
   };
   // Bin the faces into the bands that they overlap; within each band, the faces remain in their original order.
-  // A flipped face (which is not rasterized) lies within a fold of the parameterization: if the map has degree one,
-  // the number of faces covering a sample is one plus the number of flipped faces covering it.  Therefore only the
-  // samples within the flipped faces (the "fold samples") may be covered more than once; they are assigned
-  // deterministically to the covering face of largest index.
+  // A flipped face (which is not rasterized) lies within a fold of the parameterization: if the map has degree
+  // one, the number of faces covering a sample is one plus the number of flipped faces covering it.  Therefore
+  // only the samples within the flipped faces (the "fold samples") may be covered more than once; they are
+  // assigned deterministically to the covering face of largest index.
   Array<int> band_starts(num_bands + 1);
   Array<int> band_faces;
   Array<int> flipped_faces;
@@ -482,8 +484,8 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
     });
   }
 
-  // Each band is rasterized into a buffer whose row i holds sample row y_base + i.  The buffer is not circular: each
-  // band rasterizes all its rows, including the margin rows that it shares with its neighbors.
+  // Each band is rasterized into a buffer whose row i holds sample row y_base + i.  The buffer is not circular:
+  // each band rasterizes all its rows, including the margin rows that it shares with its neighbors.
   const int buffer_rows = band_samples + 2 * margin;
   Matrix<int> face_ids(buffer_rows, n);  // For the fold samples (and for all samples in debug).
   Matrix<uint8_t> is_fold(V(buffer_rows, n), uint8_t{0});
@@ -492,9 +494,9 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
   Matrix<Vec3<float>> values(buffer_rows, n);
   Matrix<Vec3<float>> hvalues(buffer_rows, size);  // Downscaled horizontally.
   Matrix<uint8_t> hcovered(buffer_rows, size);     // Whether all the horizontal taps are covered.
-  // For the projection, the normal equations of the least-squares fit, accumulated over the covered samples.  Each
-  // sample weighs the (up to) four texels that its bilinear lookup combines, as in bilinear_texture_lookup(), whose
-  // clamping at the image border we reproduce.
+  // For the projection, the normal equations of the least-squares fit, accumulated over the covered samples.
+  // Each sample weighs the (up to) four texels that its bilinear lookup combines, as in bilinear_texture_lookup(),
+  // whose clamping at the image border we reproduce.
   const bool projection = !gram.empty();
   Array<int> sample_texel0(n);
   Array<float> sample_frac(n);
@@ -612,8 +614,9 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
     }
     {
       HH_TIMER("_atlas_downscale");
-      // A texel takes the filtered samples only if all the samples that its filter weighs are covered; otherwise (near
-      // a chart boundary) it is point-sampled later, so that no value from outside the faces enters the filter.
+      // A texel takes the filtered samples only if all the samples that its filter weighs are covered; otherwise
+      // (near a chart boundary) it is point-sampled later, so that no value from outside the faces enters the
+      // filter.
       const int nt = taps.num_per_output;
       parallel_for(range(row0, row1), [&](int row) {
         for_int(x, size) {

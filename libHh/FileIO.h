@@ -7,8 +7,9 @@
 namespace hh {
 
 // Create a read stream (FILE and istream) from a file, compressed file, URL, or input pipe command.
-// If the system fails to read part of the file (e.g., due to a disk error), the program stops with an error, rather than
-//  continue with an incomplete file.  It stops in my_getline() or, at the latest, when the stream is closed.
+// If the system fails to read part of the file (e.g., due to a disk error), the program stops with an error,
+//  rather than continue with an incomplete file.  It stops in my_getline() or, at the latest, when the stream is
+//  closed.
 // Supports "-" (std::cin), ".Z", ".gz", "https://...", and "command args... |".
 // A command that may read stdin should redirect it: "command </dev/null ... |" (or ffmpeg -nostdin).
 // The exit status of a pipe command is meaningful only if its output was read to the end, because a reader that
@@ -21,8 +22,8 @@ class RFile : noncopyable {
   ~RFile();
   [[nodiscard]] std::istream& operator()() const { return *_is; }
   [[nodiscard]] FILE* cfile() { return _file; }
-  // Close the stream, which must not be used afterward.  If a read failed, or if the stream was read to the end of the
-  //  output of a command that failed, throw std::runtime_error.
+  // Close the stream, which must not be used afterward.  If a read failed, or if the stream was read to the end of
+  //  the output of a command that failed, throw std::runtime_error.
   // A failed download has a message starting with "Network failure" if the server could not be reached, or else
   //  "Failed to download".
   void close();

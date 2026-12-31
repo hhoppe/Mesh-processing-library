@@ -683,8 +683,8 @@ void do_fbasemesh(Args& args) {
   clear_mesh_strings();
 }
 
-// Open the stream of vsplit records, either from a file of vsplit records (*.rprog) or by reading in reverse a file
-// of edge collapse records (*.prog).
+// Open the stream of vsplit records, either from a file of vsplit records (*.rprog) or by reading in reverse a
+// file of edge collapse records (*.prog).
 void do_fprogressive(Args& args) {
   assertx(!fi_prog && !reversed_prog);
   const string filename = args.get_filename();
@@ -1459,8 +1459,8 @@ void do_pm_encode() {
       assertx(old_bmesh._wedges.num() == pmesh._info._full_nwedges);
       assertx(old_bmesh._faces.num() == pmesh._info._full_nfaces);
       // The new base mesh was simplified from a mesh whose faces need not use every material of the old pm, so its
-      // materials are a subset (with empty strings for the unused ones) of those still referenced by the old vsplits.
-      // Assert that each defined material is identical, and adopt the complete table of the old pm.
+      // materials are a subset (with empty strings for the unused ones) of those still referenced by the old
+      // vsplits.  Assert that each defined material is identical, and adopt the complete table of the old pm.
       assertx(pm_material_strings.num() <= old_bmesh._materials.num());
       for (const auto [i, material] : enumerate(pm_material_strings)) {
         if (material != "") assertx(material == old_bmesh._materials.get(i));

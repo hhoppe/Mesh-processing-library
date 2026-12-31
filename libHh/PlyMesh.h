@@ -11,11 +11,11 @@ namespace hh {
 // A polygon mesh (or a point set if it has no faces) read from or written to a PLY file in the format ascii,
 // binary_little_endian, or binary_big_endian.
 //
-// Each PLY vertex may be a wedge of a mesh vertex: a vertex together with the attributes (normal, color, uv) that it
-// has in some of its adjacent faces.  The face element may have the standard color properties "red", "green", "blue"
-// (and "alpha"), as uchar or float.  The optional element "edge" (properties int "vertex1", "vertex2") lists edges
-// by their PLY vertices.  The optional trailing elements below, which other PLY readers can ignore, identify the
-// mesh vertices and carry further per-wedge, per-edge, and per-face data:
+// Each PLY vertex may be a wedge of a mesh vertex: a vertex together with the attributes (normal, color, uv) that
+// it has in some of its adjacent faces.  The face element may have the standard color properties "red", "green",
+// "blue" (and "alpha"), as uchar or float.  The optional element "edge" (properties int "vertex1", "vertex2")
+// lists edges by their PLY vertices.  The optional trailing elements below, which other PLY readers can ignore,
+// identify the mesh vertices and carry further per-wedge, per-edge, and per-face data:
 // - "wedge_vertex" (property int "vertex"): the 0-based mesh vertex of each PLY vertex;
 // - "face_material" (property ushort "matid"): the material of each face, whose string is given by a header line
 //   "comment material <matid> <string>";
@@ -29,8 +29,8 @@ struct PlyMesh {
   PlyMesh() = default;
   PlyMesh(PlyMesh&&) = default;  // Movable but not copyable, to avoid the unintended copy of a large mesh.
   PlyMesh& operator=(PlyMesh&&) = default;
-  // An attribute of the PLY vertices, edges, or faces, stored in a trailing element "wedge_<name>", "edge_<name>", or
-  // "face_<name>".
+  // An attribute of the PLY vertices, edges, or faces, stored in a trailing element "wedge_<name>", "edge_<name>",
+  // or "face_<name>".
   struct Key {
     string name;
     int dim;              // Number of components; 0 for a valueless flag.
@@ -120,9 +120,10 @@ struct PlyMesh {
   [[nodiscard]] string edge_string(int i) const;
 
   // ** Named attributes, as they appear in the strings of a GMesh (see GMesh::from_ply()).  The wedge attributes
-  // "normal", "rgb", and "uv" and the face attribute "rgb" are stored in the dedicated arrays _normals, _colors, _uvs,
-  // and _face_colors if every instance has them, and the other attributes in _wedge_keys, _face_keys, and _edge_keys.
-  // The faces may also have attributes within their material strings, which can have non-numeric values.
+  // "normal", "rgb", and "uv" and the face attribute "rgb" are stored in the dedicated arrays _normals, _colors,
+  // _uvs, and _face_colors if every instance has them, and the other attributes in _wedge_keys, _face_keys, and
+  // _edge_keys.  The faces may also have attributes within their material strings, which can have non-numeric
+  // values.
 
   // Returns the sorted names of the attributes that some instance has, including, for the faces, the keys within
   // the material strings of the faces.
@@ -174,8 +175,8 @@ struct PlyMesh {
   // accordingly.  Every wedge used by a face must be kept.  An edge is removed if one of its vertices has no more
   // wedge.
   void select_wedges(CArrayView<int> kept);
-  // More generally, make each new wedge i a copy of the old wedge source[i] (at the same vertex), and make each face
-  // corner k (an index into _face_vertices) refer to the new wedge corner_wedge[k].
+  // More generally, make each new wedge i a copy of the old wedge source[i] (at the same vertex), and make each
+  // face corner k (an index into _face_vertices) refer to the new wedge corner_wedge[k].
   void replace_wedges(CArrayView<int> source, CArrayView<int> corner_wedge);
   // Append a copy of wedge w as a wedge of vertex v; returns its index.
   [[nodiscard]] int append_wedge_copy(int w, int v);

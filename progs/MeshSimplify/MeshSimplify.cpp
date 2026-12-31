@@ -455,8 +455,8 @@ bool dihallow = false;        // Penalize but allow bad dihedral angles.
 int invertexorder = 0;        // Remove vertices in reverse order (2=fix_edges).
 bool wedge_materials = true;  // Material boundaries imply wedge boundaries; introduced for DirectX 1996-07-25.
 string original_indices;      // Write the PM's original 0-based vertex indices in order to a file.
-// With strict_sharp 2, the minimum number of boundary vertices of each chart (material id), e.g., 4 to keep the charts
-// from becoming single triangles.
+// With strict_sharp 2, the minimum number of boundary vertices of each chart (material id), e.g., 4 to keep the
+// charts from becoming single triangles.
 int min_chart_bnd_vertices = 0;
 
 // Failed attempt at signed_dihedral_angle():
@@ -642,9 +642,9 @@ float dihedral_penalty(const Dihedral& dih, const NewMeshNei& nn, const Point& n
     // This measure is the inscribed radius of the face in units of its longest edge, to within a factor of 2 to 3,
     // so it is the scale-free form of what inscribed_radius() returns.  The radius ratio R / r of aspect_ratio()
     // also diverges on such a face, but at a rate that depends on its shape: as the inverse square of this measure
-    // for a flat sliver, yet only as its inverse for a needle, whose circumradius stays near half its longest edge.
-    // It is computed in double, like the quadric in Qem::set_distance_hh99(), so that an exactly degenerate face
-    // gives exactly zero; in float, its rounding noise can exceed the threshold.
+    // for a flat sliver, yet only as its inverse for a needle, whose circumradius stays near half its longest
+    // edge.  It is computed in double, like the quadric in Qem::set_distance_hh99(), so that an exactly degenerate
+    // face gives exactly zero; in float, its rounding noise can exceed the threshold.
     // However, the vertex coordinates are themselves rounded to float, so vertices that are collinear in exact
     // arithmetic (e.g., on the planar grid of demos/create_progressive_mesh_gaudipark.sh) still give a residual
     // measure.  Each coordinate is within half an ulp, i.e. eps / 2 * max_coord, so the distance of a vertex from
@@ -1165,9 +1165,9 @@ void parse_mesh_wedge_identifiers() {
   assertx(!nwidfound || nwidfound == mesh.num_faces() * 3);
   // Initial gwinfo based on wid; more entries are added later if !nwidfound and vertices have multiple wedges.
   gwinfo.init(1 + (nwidfound ? maxwidfound : max_vid));  // Skip gwinfo[0] (wid start at 1).
-  // Without existing wids, the additional wedges of a vertex need new wids beyond the vertex ids.  For construction
-  // determinism, each chunk gathers its new wedges into its own array and marks their corners with negative
-  // placeholders, and the chunk arrays are then appended to gwinfo in order.  The resulting numbering is
+  // Without existing wids, the additional wedges of a vertex need new wids beyond the vertex ids.  For
+  // construction determinism, each chunk gathers its new wedges into its own array and marks their corners with
+  // negative placeholders, and the chunk arrays are then appended to gwinfo in order.  The resulting numbering is
   // deterministic and identical to that of a sequential traversal, for any number of threads.
   Array<Array<WedgeInfo>> chunk_new_wi(num_threads);
   parallel_for_chunk(mesh.vertices(), num_threads, [&](const int chunk_index, auto subrange) {
@@ -1899,8 +1899,8 @@ float compute_spring(const NewMeshNei& nn) {
 //  (the m constraints coming from either the springs or the projected points).
 // The unknown x is simply a scalar (actually, one scalar for each dimension).
 // The vector b is also a column vector with m rows.
-// To solve it using (UtU)x=Utb, note that UtU is simply the norm of U, and Utb is simply the dot product of U and b.
-// To do this efficiently, UtU and Utb can be accumulated for all nd coordinates simultaneously,
+// To solve it using (UtU)x=Utb, note that UtU is simply the norm of U, and Utb is simply the dot product of U and
+// b.  To do this efficiently, UtU and Utb can be accumulated for all nd coordinates simultaneously,
 //  while traversing U and b row-by-row.
 // Because x minimizes the rss (||Ux-b||^2), its value there relates to its value at the initial p as
 //  rss(x) = rss(p) - ||U||^2 * (x-p)^2.
@@ -1960,8 +1960,9 @@ inline void ULls::enter_spring(const Point& pother, float sqrt_spring) {
 void ULls::solve(double& prss1) {
   double rss1 = _rss0;
   for_int(c, _nd) {
-    // _vUtU[c] is zero if every sample has zero weight on the variable (e.g., all samples project onto the outer ring
-    // of the neighborhood and there is no spring).  The energy is then independent of the variable, so keep its value.
+    // _vUtU[c] is zero if every sample has zero weight on the variable (e.g., all samples project onto the outer
+    // ring of the neighborhood and there is no spring).  The energy is then independent of the variable, so keep
+    // its value.
     const double newv = _vUtU[c] ? _vUtb[c] / _vUtU[c] : _sol[c];
     rss1 -= _vUtU[c] * square(newv - _sol[c]);
     _sol[c] = float(newv);
@@ -2346,8 +2347,8 @@ void update_initial_wi(Edge e, const NewMeshNei& nn, int ii, Array<WedgeInfo>& a
     }
   }
   // In the case that half_edges (vs, vt) and (vs, vl) are sharp (and possibly half_edge (vs, vr) is sharp) and
-  // vertex vt is smooth, then problem occurs since resulting wedge could be assigned two different attribute values.
-  // This should have been prevented earlier.
+  // vertex vt is smooth, then problem occurs since resulting wedge could be assigned two different attribute
+  // values.  This should have been prevented earlier.
 
   constexpr int not_used = std::numeric_limits<int>::max();
 
@@ -3443,8 +3444,8 @@ void check_ccw(Vertex v) {
 }
 
 // Returns the maximum displacement of any point on the mesh surface to its corresponding point with the same
-// parametric coordinate after the collapse of the edge e at position ii (0 or 2), or -1.0 if the collapse is illegal.
-// This metric corresponds to "Appearance-preserving simplification" [Cohen et al 1998].
+// parametric coordinate after the collapse of the edge e at position ii (0 or 2), or -1.0 if the collapse is
+// illegal.  This metric corresponds to "Appearance-preserving simplification" [Cohen et al 1998].
 // The max displacement occurs either at the removed vertex v1 or at an edge-edge crossing in the parametric domain.
 // TODO: Use 2D coordinates.
 double evaluate_aps(Edge e, int ii) {
@@ -3642,8 +3643,8 @@ struct EcolResult {
   EcolConfig config{};  // Set only if !commit and result == R_success.
 };
 
-// Consider the edge collapse of edge e.  If prior is given, it is the result of an evaluation (with !commit) of the
-// same edge in the same neighborhood, whose best configuration is committed without searching again.
+// Consider the edge collapse of edge e.  If prior is given, it is the result of an evaluation (with !commit) of
+// the same edge in the same neighborhood, whose best configuration is committed without searching again.
 EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
   if (prior) assertx(commit && prior->result == R_success);
   EcolResult ecol_result;
@@ -4543,8 +4544,9 @@ int parallel_optimize() {
     HH_STIMER("__opt_ecols");
     const bool vs_never_changes = minqem && minii2 && no_fit_geom;
     int num_edges_considered = 0, num_edges_collapsed = 0;
-    // A collapse changes the cost of every edge incident to a vertex adjacent to v1 or v2 (and destroys some of these
-    // edges), so it marks those vertices, and an edge with a marked vertex is skipped for the rest of the sweep.
+    // A collapse changes the cost of every edge incident to a vertex adjacent to v1 or v2 (and destroys some of
+    // these edges), so it marks those vertices, and an edge with a marked vertex is skipped for the rest of the
+    // sweep.
     int max_vid = 0;
     for (const EdgeCost& edge_cost : ar_edgecost) max_vid = max({max_vid, edge_cost.vids[0], edge_cost.vids[1]});
     Array<bool> vertex_changed(max_vid + 1, false);

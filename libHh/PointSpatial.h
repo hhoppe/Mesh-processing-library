@@ -32,9 +32,9 @@ namespace hh {
 
 // Spatial data structure over an array of points within the unit cube, for efficient queries of the points nearest
 // to a given point (see search()); the ids of the points are their indices in the array.  It is a uniform grid of
-// gn^3 cells, of which only the occupied cells are stored, in a hashed map; but if the points are too nonuniform for
-// a grid (e.g., a dense cluster amid sparse points), it is instead a kd-tree, which is searched best-first.  The
-// points are copied.
+// gn^3 cells, of which only the occupied cells are stored, in a hashed map; but if the points are too nonuniform
+// for a grid (e.g., a dense cluster amid sparse points), it is instead a kd-tree, which is searched best-first.
+// The points are copied.
 class PointSpatial : noncopyable {
  public:
   struct Options {
@@ -46,9 +46,9 @@ class PointSpatial : noncopyable {
   ~PointSpatial() {
     for (const auto& cell : _map.values()) HH_SSTAT(Spspcelln, cell.num());
   }
-  // Search for the points nearest to p, in order of increasing distance; the search is lazy, so that each step does
-  // only the work needed to find the next nearest point.  The maxdis is only a request; the search may return points
-  // that lie farther.  Usage:
+  // Search for the points nearest to p, in order of increasing distance; the search is lazy, so that each step
+  // does only the work needed to find the next nearest point.  The maxdis is only a request; the search may return
+  // points that lie farther.  Usage:
   //   for (const auto [id, d2] : spatial.search(p)) ...  // The bindings are by value (a prvalue Result).
   //   auto search = spatial.search(p);  // A named search may be piped, e.g. "search | truncate(k)".
   class Search;
@@ -96,8 +96,8 @@ class PointSpatial : noncopyable {
   [[nodiscard]] float float_from_index(int i) const { return i * _gni; }
   [[nodiscard]] static int encode(const Ind& ci) { return (ci[0] << 20) | (ci[1] << 10) | ci[2]; }
   [[nodiscard]] const Array<Entry>* cell(const Ind& ci) const { return _map.find_ptr(encode(ci)); }
-  // Returns true if more than a quarter of the points lie in cells holding over 8 times points_per_cell points (and
-  // over 64), which make the searches costly, because the points are too nonuniform for a uniform grid.
+  // Returns true if more than a quarter of the points lie in cells holding over 8 times points_per_cell points
+  // (and over 64), which make the searches costly, because the points are too nonuniform for a uniform grid.
   [[nodiscard]] bool has_too_many_points_in_overfull_cells(float points_per_cell) const;
   [[nodiscard]] bool is_kdtree() const { return _kd_nodes.num() > 0; }
   void build_kdtree(CArrayView<Point> points);
@@ -223,8 +223,8 @@ inline int PointSpatial::grid_resolution(CArrayView<Point> points, float points_
     if (new_gn == gn) break;
     if (new_gn > k_max_measured_gn) return new_gn;
     const float new_occupancy = mean_occupancy(new_gn);
-    // If the finer cells barely separate the points (e.g., ones that coincide), refining further would only make the
-    // grid sparser; keep the coarser resolution.
+    // If the finer cells barely separate the points (e.g., ones that coincide), refining further would only make
+    // the grid sparser; keep the coarser resolution.
     if (new_gn > gn && new_occupancy > .9f * occupancy) break;
     if (new_occupancy != occupancy)
       dim = clamp(std::log(occupancy / new_occupancy) / std::log(float(new_gn) / float(gn)), 1.f, 3.f);

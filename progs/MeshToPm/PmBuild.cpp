@@ -116,8 +116,8 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder) {
       flclw_corner = mesh.get_jvf(vt, fa);
     }
   }
-  // The positions of vs and vt in fl and fr (a face created by a vsplit starts at vs), determined before any wedge of
-  // vt is transferred to vs, after which a face could have two corners whose wedges refer to vs.
+  // The positions of vs and vt in fl and fr (a face created by a vsplit starts at vs), determined before any wedge
+  // of vt is transferred to vs, after which a face could have two corners whose wedges refer to vs.
   const int rotation_fl = mesh.get_jvf(vs, fl), rotation_fr = fr >= 0 ? mesh.get_jvf(vs, fr) : 0;
   const int jvt_fl = mesh.get_jvf(vt, fl), jvt_fr = fr >= 0 ? mesh.get_jvf(vt, fr) : 0;
   // Perform the collapse.

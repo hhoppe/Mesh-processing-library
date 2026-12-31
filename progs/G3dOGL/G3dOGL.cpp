@@ -5484,6 +5484,17 @@ void PlyState::compute_uv_sharp_edges() {
 PlyState::PlyState(unique_ptr<PlyMesh> ply) : _ply(std::move(ply)) {
   _all_triangles = true;
   for_int(i, _ply->num_faces()) _all_triangles &= _ply->face(i).num() == 3;
+  // Without face colors, use those of the materials (e.g., from "Filtermesh -colormatid"), if any.
+  if (_ply->_face_colors.empty()) {
+    const auto material_color = [](const string& material) -> std::optional<Pixel> {
+      if (Vec3<float> rgb; parse_key_vec(material.c_str(), "rgb", rgb)) return pack_color(rgb);
+      return {};
+    };
+    const Array<std::optional<Pixel>> colors = transformed(_ply->_materials, material_color);
+    if (ranges::any_of(colors, [](const auto& color) { return color.has_value(); }))
+      _ply->_face_colors = Array<Pixel>::create(
+          _ply->num_faces(), [&](int f) { return colors[_ply->face_matid(f)].value_or(mesh_color.d); });
+  }
   for (const PlyMesh::Key& key : _ply->_edge_keys)
     if (key.name == "sharp" && key.dim == 0)
       for_int(i, _ply->_edge_vertices.num()) if (key.values[i]) _sharp_edges.push(_ply->_edge_vertices[i]);

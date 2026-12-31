@@ -53,8 +53,8 @@ def create_images(model: str, results: pathlib.Path, images: pathlib.Path, tmp: 
   }
 
   # Render the meshes, and crop their thumbnails identically.
-  charts_mesh = pathlib.Path(tmp) / 'charts.m'
-  charts_mesh.write_bytes(run(['Filtermesh', atlas, '-colormatid', '-removekey', 'uv']))
+  charts_mesh = pathlib.Path(tmp) / 'charts.ply'
+  charts_mesh.write_bytes(run(['Filtermesh', atlas, '-colormatid', '-removekey', 'uv', '-toply']))
   view = ['-st', (DIR / f'views/{model}.s3d').as_posix(), '-geom', f'{SIZE}x{SIZE}']
   mapped = 'textured' if 'colors' in textures else 'normal_mapped'
   commands = {

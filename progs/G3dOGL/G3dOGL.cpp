@@ -185,8 +185,9 @@ bool lnormalmap;  // The faces are shaded using a normal map.
 bool ltexture;    // Either of these, so the faces need texture coordinates.
 
 int strip_lines;  // 0..2
-string edgecolor = "black";
-Pixel pix_edgecolor;
+
+string edgecolor;                // If "", see edge_color().
+Pixel pix_edgecolor;             // The color edgecolor, or black.
 string sharpedgecolor = "blue";  // Was "#FFFF40".
 Pixel pix_sharpedgecolor;
 string bndedgecolor = "blue";  // Was "#FFFF40".
@@ -594,6 +595,10 @@ void set_color_to_foreground() {
   hw.set_color_to_foreground();
   curcol = k_color_invalid;  // (The cached color no longer matches.)
 }
+
+// Returns the color of the ordinary edges (neither sharp nor boundary) of the current object.  By default, edges
+// without any faces behind them have the foreground color, to be visible also in a dark theme.
+Pixel edge_color() { return edgecolor == "" && !lshading ? hw.foreground_color() : pix_edgecolor; }
 
 // Lit colors.
 
@@ -1658,7 +1663,7 @@ void draw_list(CArrayView<unique_ptr<Node>> arn, bool points_are_uncolored = fal
   if (ledges) {
     glShadeModel(GL_FLAT);
     initialize_unlit();
-    update_cur_color(pix_edgecolor);
+    update_cur_color(edge_color());
     glBegin(GL_LINES);
     int j = 0;
     for_int(i, arn.num()) {
@@ -2153,6 +2158,7 @@ void draw_mesh(GMesh& mesh) {
     initialize_unlit();
     int ii = lquickmode ? quicki : 0;
     int nedges = 0;
+    const Pixel pix_ordinary = edge_color();
     for (Edge e : mesh.edges()) {
       if (ii) {
         if (!--ii)
@@ -2182,7 +2188,7 @@ void draw_mesh(GMesh& mesh) {
         pcolor = &pix_sharpedgecolor;
       } else {
         ithick = thicknormal;
-        pcolor = &pix_edgecolor;
+        pcolor = &pix_ordinary;
       }
       if (!ithick) continue;
       if (ithick != g_pthick && nedges) {
@@ -2784,7 +2790,7 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   string sr_filename;
   const bool hw_success = hw.init(aargs);
   ParseArgs args(aargs, "HB_GL");
-  HH_ARGSP(edgecolor, "#RRGGBB : set 'De' color");
+  HH_ARGSP(edgecolor, "color : 'De' (default: foreground if 'Ds', else black)");
   HH_ARGSP(sharpedgecolor, "#RRGGBB : ''");
   HH_ARGSP(bndedgecolor, "#RRGGBB : ''");
   HH_ARGSP(cullbackedges, "b : cull backfacing 'De' edges");
@@ -2835,7 +2841,7 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
   if (!args.parse_and_extract(aargs)) return false;  // After showing the help for "-?".
   if (!hw_success) exit(1);                          // Hw has reported why it could not open the display.
   assign_texture_files();
-  pix_edgecolor = parse_color(edgecolor);
+  pix_edgecolor = parse_color(edgecolor != "" ? edgecolor : "black");
   pix_sharpedgecolor = parse_color(sharpedgecolor);
   pix_bndedgecolor = parse_color(bndedgecolor);
   const bool cusp_bright = sum(spherecolor) > 2.f;
@@ -3989,7 +3995,7 @@ void PmState::draw() {
     glShadeModel(GL_FLAT);
     initialize_unlit();
     set_thickness(thicknormal);
-    update_cur_color(pix_edgecolor);
+    update_cur_color(edge_color());
     if (uvtopos && info._has_uv)
       draw_edges_in_uv_domain();
     else if (use_buffers)
@@ -4183,7 +4189,7 @@ void draw_sr() {
     // Options cullbackedges, lquickmode not handled.
     glShadeModel(GL_FLAT);
     initialize_unlit();
-    update_cur_color(pix_edgecolor);
+    update_cur_color(edge_color());
     set_thickness(thicknormal);
     srmesh.ogl_render_edges();
     set_thickness(thicka3d);
@@ -4192,14 +4198,14 @@ void draw_sr() {
   if (show_radii) {
     glShadeModel(GL_FLAT);
     initialize_unlit();
-    update_cur_color(pix_edgecolor);
+    update_cur_color(edge_color());
     srmesh.ogl_show_radii();
   }
   static const int show_residuals = getenv_int("SHOW_RESIDUALS");  // 0, 1, 2
   if (show_residuals) {
     glShadeModel(GL_FLAT);
     initialize_unlit();
-    update_cur_color(pix_edgecolor);
+    update_cur_color(edge_color());
     set_thickness(thicknormal);
     srmesh.ogl_show_residuals(show_residuals >= 2);
     set_thickness(thicka3d);
@@ -5033,7 +5039,7 @@ void draw_sc() {
     set_thickness(thicknormal);
     glBegin(GL_LINES);
     for (Simplex s : Kmesh.simplices_dim(1)) {
-      update_cur_color(s->hasColor() ? s_color[s->getVAttribute()] : pix_edgecolor);
+      update_cur_color(s->hasColor() ? s_color[s->getVAttribute()] : edge_color());
       Point p0 = s->getChild(0)->getPosition();
       Point p1 = s->getChild(1)->getPosition();
       glVertex3fv(p0.data());
@@ -5268,7 +5274,7 @@ void draw_sc_gm(const SimplicialComplex& kmesh) {
     set_thickness(thicknormal);
     glBegin(GL_LINES);
     for (Simplex s : kmesh.simplices_dim(1)) {
-      update_cur_color(s->hasColor() ? s_color[s->getVAttribute()] : pix_edgecolor);
+      update_cur_color(s->hasColor() ? s_color[s->getVAttribute()] : edge_color());
       Point p0 = s->getChild(0)->getPosition();
       Point p1 = s->getChild(1)->getPosition();
       glVertex3fv(p0.data());
@@ -5821,7 +5827,7 @@ void PlyState::draw() {
     glShadeModel(GL_FLAT);
     initialize_unlit();
     set_thickness(thicknormal);
-    update_cur_color(pix_edgecolor);
+    update_cur_color(edge_color());
     const bool from_corner_uvs = uvtopos && !ply._corner_uvs.empty();
     if (from_corner_uvs)
       draw_edges_from_corner_uvs();

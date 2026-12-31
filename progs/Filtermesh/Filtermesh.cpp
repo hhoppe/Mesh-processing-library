@@ -4472,7 +4472,7 @@ int main(int argc, const char** argv) {
   if (!nooutput) {
     if (toply) {
       HH_TIMER("_toply");
-      write_ply(std::cout, mesh.to_ply());
+      mesh.to_ply().write_ply(std::cout);
     } else {
       mesh.write(std::cout);
     }

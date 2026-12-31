@@ -52,7 +52,7 @@ void load_mesh() {
   g_loaded = true;
   HH_TIMER("_read_mesh");
   RFile fi(mesh_filename);
-  PlyMesh ply = fi().peek() == 'p' ? read_ply(fi()) : read_m_as_ply(fi());
+  PlyMesh ply = fi().peek() == 'p' ? PlyMesh::read_ply(fi()) : PlyMesh::read_m(fi());
   const auto is_omitted_key = [](std::string_view key) { return key == "filled" || key == "hole"; };
   // A flag of a face is stored either in its material string or as a separate key.
   const Array<bool> material_is_omitted = transformed(ply._materials, [](const string& s) {
@@ -171,12 +171,12 @@ AtlasSampler::FaceSignal get_external_signal() {
       assertnever("-signal_mesh requires -signal normal, rgb, or texture");
     const auto lookup = signal_ == "texture" ? get_texture_lookup() : nullptr;
     if (lookup) {
-      const NormalShootingSampler uv_sampler(read_mesh_as_ply(signal_mesh), "uv");
+      const NormalShootingSampler uv_sampler(PlyMesh::read_mesh(signal_mesh), "uv");
       return [lookup, uv_sampler](int f, const Bary& bary) {
         return lookup(uv_sampler(interp(g_faces.points[f], bary), get_normal(f, bary)).head<2>());
       };
     }
-    sampler = NormalShootingSampler(read_mesh_as_ply(signal_mesh), signal_);
+    sampler = NormalShootingSampler(PlyMesh::read_mesh(signal_mesh), signal_);
   } else {
     if (signal_ != "rgb") assertnever("-signal_image requires -signal rgb");
     if (signal_frame == "") assertnever("-signal_image requires -signal_frame");

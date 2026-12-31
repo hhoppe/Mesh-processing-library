@@ -53,9 +53,9 @@ void show_summary(const PlyMesh& ply) {
 PlyMesh round_trip(const PlyMesh& ply, bool binary) {
   std::ostringstream oss;
   my_setenv("PLY_BINARY", binary ? "1" : "0");
-  write_ply(oss, ply);
+  ply.write_ply(oss);
   std::istringstream iss(oss.str());
-  PlyMesh ply2 = read_ply(iss);
+  PlyMesh ply2 = PlyMesh::read_ply(iss);
   assertx(iss.peek() == std::char_traits<char>::eof());  // The reader consumed exactly the PLY data.
   return ply2;
 }
@@ -115,7 +115,7 @@ void test_round_trip() {
   {
     std::ostringstream oss;
     my_setenv("PLY_BINARY", "0");
-    write_ply(oss, ply);
+    ply.write_ply(oss);
     showf("%s", oss.str().c_str());
     // Read the PLY file as a GMesh, whose vertex 1 (with two wedges) gets corner strings.
     std::istringstream iss(oss.str());
@@ -134,7 +134,7 @@ void test_tristrips() {
       "0 0 0\n1 0 0\n0 1 0\n1 1 0\n2 1 0\n"
       "8 0 1 2 3 -1 2 3 4\n";
   std::istringstream iss(str);
-  const PlyMesh ply = read_ply(iss);
+  const PlyMesh ply = PlyMesh::read_ply(iss);
   for_int(f, ply.num_faces()) {
     showf("tristrips face %d:", f);
     for (const int v : ply.face(f)) showf(" %d", v);
@@ -167,7 +167,7 @@ void test_wmesh() {
   my_setenv("PLY_BINARY", "1");
   wmesh.write_ply(oss, pminfo);
   std::istringstream iss(oss.str());
-  const PlyMesh ply = read_ply(iss);
+  const PlyMesh ply = PlyMesh::read_ply(iss);
   show_summary(ply);
   showf("wedge_vertex:");
   for (const int v : ply._wedge_vertex) showf(" %d", v);
@@ -202,7 +202,7 @@ void test_gmesh_to_ply() {
   const PlyMesh ply = gmesh.to_ply();
   std::ostringstream oss;
   my_setenv("PLY_BINARY", "0");
-  write_ply(oss, ply);
+  ply.write_ply(oss);
   showf("%s", oss.str().c_str());
   std::istringstream iss2(oss.str());
   GMesh gmesh2;
@@ -231,7 +231,7 @@ void test_edge_face_keys() {
   }
   std::ostringstream oss;
   my_setenv("PLY_BINARY", "0");
-  write_ply(oss, ply);
+  ply.write_ply(oss);
   showf("%s", oss.str().c_str());
   for_int(f, ply.num_faces()) showf("face_string(%d)='%s'\n", f, ply.face_string(f).c_str());
   for_int(i, ply._edge_vertices.num()) showf("edge_string(%d)='%s'\n", i, ply.edge_string(i).c_str());
@@ -241,7 +241,7 @@ void test_edge_face_keys() {
         "element face 1\nproperty list uchar int vertex_indices\nproperty float red\nproperty float green\n"
         "property float blue\nproperty float alpha\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2 1 0.5 0 0.25\n";
     std::istringstream iss(str);
-    const PlyMesh ply3 = read_ply(iss);
+    const PlyMesh ply3 = PlyMesh::read_ply(iss);
     const Pixel& pixel = ply3._face_colors[0];
     showf("float face color: %d %d %d %d  face_string='%s'\n", pixel[0], pixel[1], pixel[2], pixel[3],
           ply3.face_string(0).c_str());
@@ -252,7 +252,7 @@ void test_edge_face_keys() {
 GMesh gmesh_round_trip(const GMesh& gmesh, bool binary) {
   std::ostringstream oss;
   my_setenv("PLY_BINARY", binary ? "1" : "0");
-  write_ply(oss, gmesh.to_ply());
+  gmesh.to_ply().write_ply(oss);
   std::istringstream iss(oss.str());
   GMesh gmesh2;
   gmesh2.read(iss);
@@ -263,7 +263,7 @@ GMesh gmesh_round_trip(const GMesh& gmesh, bool binary) {
 string ply_header(const GMesh& gmesh) {
   std::ostringstream oss;
   my_setenv("PLY_BINARY", "0");
-  write_ply(oss, gmesh.to_ply());
+  gmesh.to_ply().write_ply(oss);
   std::istringstream iss(oss.str());
   string result;
   for (const string& line : read_ply_header(iss))

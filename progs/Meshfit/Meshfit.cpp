@@ -2562,7 +2562,7 @@ int main(int argc, const char** argv) {
   if (!nooutput) {
     mark_mesh();
     if (toply) {
-      write_ply(std::cout, mesh.to_ply());
+      mesh.to_ply().write_ply(std::cout);
     } else {
       mesh.write(std::cout);
     }

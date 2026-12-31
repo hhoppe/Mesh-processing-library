@@ -946,7 +946,7 @@ Array<string> read_ply_header(std::istream& is) {
   return lines;
 }
 
-PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
+PlyMesh PlyMesh::read_ply_body(std::istream& is, CArrayView<string> header_lines) {
   if (header_lines.empty() || header_lines[0] != "ply") assertnever("ply: the header does not start with 'ply'");
   PlyMesh ply;
   ply._face_start.init(1, 0);
@@ -1114,12 +1114,14 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
   return ply;
 }
 
-PlyMesh read_ply(std::istream& is) {
+PlyMesh PlyMesh::read_ply(std::istream& is) {
   const Array<string> header_lines = read_ply_header(is);
   return read_ply_body(is, header_lines);
 }
 
-bool is_reserved_face_key(std::string_view name) { return name == "material" || name == "label" || name == "id"; }
+bool PlyMesh::is_reserved_face_key(std::string_view name) {
+  return name == "material" || name == "label" || name == "id";
+}
 
 bool is_obj_line(std::string_view line) {
   if (line.starts_with("#MRGB ")) return true;  // ZBrush vertex colors, which precede the vertices.
@@ -1136,7 +1138,7 @@ bool is_obj_line(std::string_view line) {
   return false;
 }
 
-PlyMesh read_obj_as_ply(std::istream& is) {
+PlyMesh PlyMesh::read_obj(std::istream& is) {
   constexpr int k_no_smoothing = 0, k_default_smoothing = 1;  // Smoothing is "on" by default.
   Map<string, int> smoothing_ids;
   smoothing_ids.enter("off", k_no_smoothing);
@@ -1756,7 +1758,7 @@ class WedgeCreator {
 
 }  // namespace
 
-PlyMesh read_m_as_ply(std::istream& is, bool* has_wids) {
+PlyMesh PlyMesh::read_m(std::istream& is, bool* has_wids) {
   MeshText text = read_mesh_text(is);
   const int nv = text.vertex_ids.num(), nf = text.face_ids.num();
   if (!nv) assertnever("m: the file has no vertices");
@@ -1828,7 +1830,7 @@ PlyMesh read_m_as_ply(std::istream& is, bool* has_wids) {
   return ply;
 }
 
-PlyMesh read_mesh_as_ply(const string& filename) {
+PlyMesh PlyMesh::read_mesh(const string& filename) {
   RFile fi(filename);
   if (fi().peek() == 'p') return read_ply(fi());
   bool is_obj = filename.ends_with(".obj") || filename.ends_with(".obj.gz");
@@ -1837,12 +1839,12 @@ PlyMesh read_mesh_as_ply(const string& filename) {
     is_obj = std::islower(fi().peek()) != 0;
   }
   if (is_obj) {
-    PlyMesh ply = read_obj_as_ply(fi());
+    PlyMesh ply = read_obj(fi());
     canonicalize(ply, false);
     return ply;
   }
   bool has_wids = false;
-  PlyMesh ply = read_m_as_ply(fi(), &has_wids);
+  PlyMesh ply = read_m(fi(), &has_wids);
   remove_illegal_elements(ply);
   canonicalize(ply, has_wids);
   return ply;
@@ -2126,7 +2128,8 @@ void PlyMesh::add_comment_lines(std::string_view text) {
   }
 }
 
-void write_ply(std::ostream& os, const PlyMesh& ply) {
+void PlyMesh::write_ply(std::ostream& os) const {
+  const PlyMesh& ply = *this;
   const bool binary = getenv_bool("PLY_BINARY", true);
   const int nv = ply._points.num(), nf = ply.num_faces();
   assertx(ply._normals.empty() || ply._normals.num() == nv);

@@ -492,10 +492,10 @@ void create_general_wedges(WorkMesh& mesh, RawMesh& raw) {
 void WorkMesh::read(std::istream& is, CArrayView<string> ply_header_lines) {
   assertx(_vertices.empty());
   if (ply_header_lines.num()) {
-    read_from_ply(read_ply_body(is, ply_header_lines), false);
+    read_from_ply(PlyMesh::read_ply_body(is, ply_header_lines), false);
   } else {
     bool has_wids = false;
-    PlyMesh ply = read_m_as_ply(is, &has_wids);
+    PlyMesh ply = PlyMesh::read_m(is, &has_wids);
     read_from_ply(std::move(ply), has_wids);
   }
 }

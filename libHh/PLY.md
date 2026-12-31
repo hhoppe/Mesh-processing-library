@@ -67,8 +67,9 @@ its points even if its initial mesh (e.g., from an external reconstruction progr
 
 ## Code
 
-[`PlyMesh.h`](PlyMesh.h) declares `PlyMesh`, the contents of a PLY file as arrays (positions, optional normals, colors,
-and uv per PLY vertex, face lists, and the trailing elements above), and `read_ply()` and `write_ply()`.
+[`PlyMesh.h`](PlyMesh.h) declares `PlyMesh`, the contents of a PLY file as arrays (positions, optional normals,
+colors, and uv per PLY vertex, face lists, and the trailing elements above), and its member functions
+`PlyMesh::read_ply()` and `write_ply()`.
 `GMesh::from_ply()` and `GMesh::to_ply()` convert between a `PlyMesh` and a `GMesh`.
 The member functions `attribute_names()`, `get_attribute()`, `set_attribute()`, `remove_attribute()`,
 `copy_attribute()`, and `assign_attribute()` access the attributes of the wedges, faces, and edges by name, as in the
@@ -77,8 +78,8 @@ them, the others in keys, and the face attributes may also be within the materia
 Other member functions remove faces, edges, and vertices, and modify the wedges.
 [`PlyMeshOp.h`](PlyMeshOp.h) declares the adjacency `PlyAdjacency` and `canonicalize()`, which regroups the wedges as
 `GMesh::to_ply()` does, for the programs that modify a `PlyMesh` directly (`Filterply` and `SphereParam`).
-The functions `read_obj_as_ply()` and `read_m_as_ply()` read a Wavefront OBJ file and a `*.m` mesh file into a
-`PlyMesh` without building a `GMesh`, which takes several times less memory, and `read_mesh_as_ply()` reads any of
+The functions `PlyMesh::read_obj()` and `PlyMesh::read_m()` read a Wavefront OBJ file and a `*.m` mesh file into a
+`PlyMesh` without building a `GMesh`, which takes several times less memory, and `PlyMesh::read_mesh()` reads any of
 the three formats.
 
 ## Filterply

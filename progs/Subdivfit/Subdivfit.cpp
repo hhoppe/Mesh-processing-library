@@ -1598,7 +1598,7 @@ void do_reconstruct() {
 void write_mesh(GMesh& m) {
   mark_mesh(m);
   if (toply)
-    write_ply(std::cout, m.to_ply());
+    m.to_ply().write_ply(std::cout);
   else
     m.write(std::cout);
 }

@@ -286,7 +286,7 @@ void WMesh::write_ply(std::ostream& os, const PMeshInfo& pminfo) const {
   }
   for_int(matid, _materials.num()) ply._materials.push(_materials.get(matid));
   ply.add_comment_lines(diagnostics_transcript());
-  hh::write_ply(os, ply);
+  ply.write_ply(os);
 }
 
 GMesh WMesh::extract_gmesh(const PMeshInfo& pminfo) const {

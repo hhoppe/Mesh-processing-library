@@ -432,12 +432,12 @@ void do_checkcorners(Args& args) {
 }
 
 // Read the rest of a mesh in the format OBJ or .m, after any initial lines starting with '#'.  Sets has_wids as
-// read_m_as_ply() does.
+// PlyMesh::read_m() does.
 [[nodiscard]] PlyMesh read_obj_or_m(std::istream& is, bool& has_wids) {
   has_wids = false;
   // The lines of a .m file start with an uppercase letter, unlike those of an OBJ file.
-  if (std::isupper(is.peek())) return read_m_as_ply(is, &has_wids);
-  return read_obj_as_ply(is);  // It dies on another format.
+  if (std::isupper(is.peek())) return PlyMesh::read_m(is, &has_wids);
+  return PlyMesh::read_obj(is);  // It dies on another format.
 }
 
 // Append the mesh other to g_ply, giving its vertices and faces new labels.
@@ -509,7 +509,7 @@ void do_merge(Args& args) {
     {
       RFile fi(filename);
       if (fi().peek() == 'p') {
-        other = read_ply(fi());
+        other = PlyMesh::read_ply(fi());
       } else {
         for (string line; fi().peek() == '#';) assertx(my_getline(fi(), line, false));
         bool unused_has_wids;  // The wedges are regrouped after the merge.
@@ -1276,7 +1276,7 @@ int main(int argc, const char** argv) {
       for (const string& comment : ply_header_comments(header_lines)) showff("|%s\n", comment.c_str());
       showff("%s", args.header().c_str());
       HH_TIMER("_readply");
-      g_ply = read_ply_body(fi(), header_lines);
+      g_ply = PlyMesh::read_ply_body(fi(), header_lines);
       keep_wedges = g_ply._wedge_vertex.num() > 0;
     } else {
       for (string line; fi().peek() == '#' && my_getline(fi(), line, false);)
@@ -1313,7 +1313,7 @@ int main(int argc, const char** argv) {
       g_ply._comments.init(0);
       g_ply.add_comment_lines(diagnostics_transcript());
       HH_TIMER("_writeply");
-      write_ply(std::cout, g_ply);
+      g_ply.write_ply(std::cout);
     }
   }
   return 0;

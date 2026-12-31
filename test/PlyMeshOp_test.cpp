@@ -27,7 +27,7 @@ PlyMesh create_mesh(int nv, CArrayView<Array<int>> faces) {
 string to_text(const PlyMesh& ply) {
   std::ostringstream oss;
   my_setenv("PLY_BINARY", "0");
-  write_ply(oss, ply);
+  ply.write_ply(oss);
   return oss.str();
 }
 
@@ -211,7 +211,7 @@ void check_read_m(const string& name, const string& text) {
   PlyMesh expected = mesh.to_ply();
   expected._comments.init(0);  // The diagnostics.
   bool has_wids;
-  PlyMesh ply = read_m_as_ply(iss2, &has_wids);
+  PlyMesh ply = PlyMesh::read_m(iss2, &has_wids);
   const int num_wedges = ply._points.num();
   ply.check_wedges();
   remove_illegal_elements(ply);
@@ -265,7 +265,7 @@ void test_read_m() {
   }
   {  // All the wedge attributes are keys, with their full precision, unlike in the canonical mesh.
     std::istringstream iss("Vertex 1  0 0 0 {rgb=(.1 .2 .3)}\n");
-    const PlyMesh ply = read_m_as_ply(iss);
+    const PlyMesh ply = PlyMesh::read_m(iss);
     assertx(ply._colors.empty() && ply._wedge_keys.num() == 1 && ply._wedge_keys[0].name == "rgb");
     assertx(ply._wedge_keys[0].values == V(.1f, .2f, .3f).view());
   }
@@ -273,7 +273,7 @@ void test_read_m() {
     std::istringstream iss("Corner 3 1 {uv=(1 1)}\nEdge 1 2 {sharp}\n" + faces + vertices +
                            "Corner 9 1 {uv=(0 0)}\nCorner 1 9 {uv=(0 0)}\nEdge 1 9 {sharp}\n"
                            "Vertex 5  1 1 1 {s=\"a b\" t=1}\nVertex 6  1 1 1 {t=(1 2)}\nother line\n");
-    const PlyMesh ply = read_m_as_ply(iss);
+    const PlyMesh ply = PlyMesh::read_m(iss);
     showf("%s", to_text(ply).c_str());
   }
 }

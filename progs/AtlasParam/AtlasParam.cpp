@@ -228,7 +228,7 @@ int main(int argc, const char** argv) {
   // The signal, if it is shot from a detailed mesh or projected from an image (rather than per-wedge).
   SignalSampler sampler;
   if (signal_mesh != "") {
-    sampler = NormalShootingSampler(read_mesh_as_ply(signal_mesh), signal);
+    sampler = NormalShootingSampler(PlyMesh::read_mesh(signal_mesh), signal);
   } else if (signal_image != "") {
     if (signal_frame == "") assertnever("-signal_image requires -signal_frame");
     string frame_string;

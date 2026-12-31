@@ -385,7 +385,7 @@ bool more_values(const char*& s) {
 
 void GMesh::read(std::istream& is) {
   if (is.peek() == 'p') {  // A mesh file never starts with 'p', whereas a PLY file starts with the line "ply".
-    init_from_ply(read_ply(is));
+    init_from_ply(PlyMesh::read_ply(is));
   } else {
     bool seen_data = false;
     // DOS line endings are common in OBJ files, so they draw a warning only after the format is known to be mesh.
@@ -425,7 +425,7 @@ GMeshInput::GMeshInput(std::istream& is) : _is(is) {
 
 void GMeshInput::read(GMesh& mesh) {
   if (_ply_header_lines.num()) {
-    mesh.init_from_ply(read_ply_body(_is, _ply_header_lines));
+    mesh.init_from_ply(PlyMesh::read_ply_body(_is, _ply_header_lines));
   } else {
     mesh.read(_is);
   }
@@ -893,7 +893,7 @@ PlyMesh GMesh::to_ply() const {
     for_int(fi, nf) face_table.classify(face_cstring(fi), true);
     Array<string> unused_dropped_keys;
     const Array<string> face_record_keys = face_table.layout(
-        [](const string& key, int dim) { return dim >= 0 && key != "matid" && !is_reserved_face_key(key); },
+        [](const string& key, int dim) { return dim >= 0 && key != "matid" && !PlyMesh::is_reserved_face_key(key); },
         unused_dropped_keys);
     const int stride = face_table.record_size();
     std::vector<float> face_records(size_t(nf) * stride);

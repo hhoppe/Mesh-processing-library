@@ -181,7 +181,7 @@ void read_ply_mesh(RBuffer& buf) {
   {
     RBufferStreambuf streambuf(buf);
     std::istream is(&streambuf);
-    *ply = read_ply(is);
+    *ply = PlyMesh::read_ply(is);
   }
   if (ply->_points.empty()) Warning("ply: no vertices");  // (Without faces, it is shown as a point set.)
   assertx(!(ply->_uvs.num() && ply->_corner_uvs.num()));

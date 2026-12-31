@@ -48,7 +48,7 @@ string binary_ply() {
   ply._normals = {Vector(1.f, 0.f, 0.f), Vector(0.f, 1.f, 0.f), Vector(0.f, 0.f, 1.f)};
   ply._comments = {"Binary point set"};
   std::ostringstream oss;
-  write_ply(oss, ply);
+  ply.write_ply(oss);
   return oss.str();
 }
 

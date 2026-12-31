@@ -45,7 +45,7 @@ void PointsInput::echo_provenance() const {
 PointSet PointsInput::read() {
   PointSet point_set;
   if (_ply_header_lines.num()) {
-    PlyMesh ply = read_ply_body(_is, _ply_header_lines);
+    PlyMesh ply = PlyMesh::read_ply_body(_is, _ply_header_lines);
     if (ply.num_faces())
       assertnever(sform("points: the PLY file has %d faces, whereas a set of points is expected", ply.num_faces()));
     point_set.points = std::move(ply._points);

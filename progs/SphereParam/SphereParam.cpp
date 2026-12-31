@@ -662,7 +662,7 @@ void write_parameterized_ply_mesh(PlyMesh ply, Array<Point> sph, bool split_meri
     HH_TIMER("_writeply");
     ply._comments.init(0);
     ply.add_comment_lines(diagnostics_transcript());
-    write_ply(std::cout, ply);
+    ply.write_ply(std::cout);
   } else {
     GMesh gmesh = GMesh::from_ply(ply);
     for (Vertex v : gmesh.vertices()) gmesh.update_string(v, "wid", nullptr);
@@ -701,7 +701,7 @@ void write_original_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_mer
   PlyMesh ply;
   {
     HH_TIMER("_read_original_mesh");
-    ply = read_mesh_as_ply(original_mesh);
+    ply = PlyMesh::read_mesh(original_mesh);
   }
   const int nv = ply.num_mesh_vertices();
   if (nv != original_vertex_indices.num())

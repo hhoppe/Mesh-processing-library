@@ -62,6 +62,48 @@ struct PlyMesh {
   Array<Pixel> _face_colors;        // Per face (red, green, blue[, alpha]; float colors scaled by 255), or empty.
   Array<string> _comments;          // The header comments other than the materials (without the leading "comment ").
 
+  // ** Input and output.
+
+  // Read a PLY file (its header and body).
+  [[nodiscard]] static PlyMesh read_ply(std::istream& is);
+
+  // Read the body of a PLY file given its header lines.  The properties may have any order and type, a face list
+  // named "vertex_indices" (or "vertex_index") may have any count type, triangle strips (element "tristrips",
+  // whose list "vertex_indices" separates the strips by -1) are converted to faces, and other properties and
+  // elements are skipped (and reported in one line).  Dies with a descriptive message on malformed data.  The
+  // stream is read exactly up to the end of the PLY data, so other data may follow it.
+  [[nodiscard]] static PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines);
+
+  // Read a Wavefront OBJ file, much faster and with much less memory than GMesh::read(), but with the same result:
+  // the wedges get the attributes uv, normal, and rgb, the materials are the strings mat="<usemtl>" groups="<g>",
+  // and, if the file has no normals, the edges between different smoothing groups are "sharp".  Each wedge is a
+  // distinct tuple of indices (v, vt, vn), so some wedges of a vertex may have equal attributes; see
+  // order_wedges().  Dies if the file is empty or has another format.
+  [[nodiscard]] static PlyMesh read_obj(std::istream& is);
+
+  // Read a text mesh file (*.m) in parallel, much faster and with much less memory than GMesh::read().  The
+  // vertices and faces are ordered by id.  The wedge attributes are all in _wedge_keys (even "normal", "rgb", and
+  // "uv", so that the colors are not quantized), and the materials are the face strings.  If each face corner has
+  // a key "wid", which identifies a set of corners with the same vertex and attributes, these sets are the wedges,
+  // in increasing order, and *has_wids is set to true.  Otherwise, each distinct set of attributes at a vertex is
+  // a wedge.
+  // To obtain the same mesh as GMesh::read() and GMesh::to_ply(), call this function, then
+  // remove_illegal_elements(ply), and then canonicalize(ply, has_wids), as read_mesh() does.  (The only difference
+  // is that an illegal face without an id, given as 0, uses up an id.)
+  // Unlike in GMesh::read(), the lines may have any order.  Dies if the file has no vertices, or has lines that
+  // edit the mesh (e.g., "Ecol").
+  [[nodiscard]] static PlyMesh read_m(std::istream& is, bool* has_wids = nullptr);
+
+  // Read a mesh file in any of the supported formats: PLY, OBJ, or a text mesh file (*.m), possibly compressed
+  // (*.gz).  A PLY file is read as is.  For the others, the result is that of GMesh::read() and GMesh::to_ply(),
+  // but is obtained without a GMesh, which is much faster and needs much less memory.
+  [[nodiscard]] static PlyMesh read_mesh(const string& filename);
+
+  // Write a PLY file, in the format binary_big_endian (network order) or else, if the environment variable
+  // PLY_BINARY is 0 (read at each call), ascii, including the trailing elements above for the nonempty arrays.  A
+  // comment that would read as a material definition is indented by a space.
+  void write_ply(std::ostream& os) const;
+
   // Append each line of text (e.g., diagnostics_transcript(), to record the provenance) as a comment.
   void add_comment_lines(std::string_view text);
   [[nodiscard]] int num_faces() const { return max(_face_start.num() - 1, 0); }
@@ -94,6 +136,9 @@ struct PlyMesh {
   // strings): in its dedicated array if it has one, key.dim matches, and every instance has a value (a color being
   // quantized to 8 bits); else as a key, unless no instance has a value.
   void set_attribute(EElement element, Key key);
+  // Returns true if the key cannot be stored in _face_keys, because its element "face_<key>" would conflict
+  // with "face_material", "face_label", or the obsolete "face_id".
+  [[nodiscard]] static bool is_reserved_face_key(std::string_view name);
   // Remove the attribute from all the instances: from its dedicated array, its key, and the material strings (and,
   // for the wedge attribute "uv", also _corner_uvs).
   void remove_attribute(EElement element, std::string_view name);
@@ -156,52 +201,9 @@ struct PlyMesh {
 // and its "obj_info" lines (with that keyword), for a reader to echo with a '|' prefix.
 [[nodiscard]] Array<string> ply_header_comments(CArrayView<string> header_lines);
 
-// Read the body of a PLY file given its header lines.  The properties may have any order and type, a face list
-// named "vertex_indices" (or "vertex_index") may have any count type, triangle strips (element "tristrips", whose
-// list "vertex_indices" separates the strips by -1) are converted to faces, and other properties and elements are
-// skipped (and reported in one line).  Dies with a descriptive message on malformed data.  The stream is read
-// exactly up to the end of the PLY data, so other data may follow it.
-[[nodiscard]] PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines);
-
-// Read a PLY file (its header and body).
-[[nodiscard]] PlyMesh read_ply(std::istream& is);
-
-// Returns true if the key cannot be stored in PlyMesh::_face_keys, because its element "face_<key>" would conflict
-// with "face_material", "face_label", or the obsolete "face_id".
-[[nodiscard]] bool is_reserved_face_key(std::string_view name);
-
 // Returns true if the line (the first one that is neither blank nor a comment) belongs to a Wavefront OBJ file
 // rather than a mesh file.
 [[nodiscard]] bool is_obj_line(std::string_view line);
-
-// Read a Wavefront OBJ file, much faster and with much less memory than GMesh::read(), but with the same result: the
-// wedges get the attributes uv, normal, and rgb, the materials are the strings mat="<usemtl>" groups="<g>", and, if
-// the file has no normals, the edges between different smoothing groups are "sharp".  Each wedge is a distinct tuple
-// of indices (v, vt, vn), so some wedges of a vertex may have equal attributes; see order_wedges().  Dies if the file
-// is empty or has another format.
-[[nodiscard]] PlyMesh read_obj_as_ply(std::istream& is);
-
-// Read a text mesh file (*.m) in parallel, much faster and with much less memory than GMesh::read().  The vertices
-// and faces are ordered by id.  The wedge attributes are all in _wedge_keys (even "normal", "rgb", and "uv", so
-// that the colors are not quantized), and the materials are the face strings.  If each face corner has a key
-// "wid", which identifies a set of corners with the same vertex and attributes, these sets are the wedges, in
-// increasing order, and *has_wids is set to true.  Otherwise, each distinct set of attributes at a vertex is a
-// wedge.
-// To obtain the same mesh as GMesh::read() and GMesh::to_ply(), call this function, then
-// remove_illegal_elements(ply), and then canonicalize(ply, has_wids), as read_mesh_as_ply() does.  (The only
-// difference is that an illegal face without an id, given as 0, uses up an id.)  Unlike in GMesh::read(), the
-// lines may have any order.  Dies if the file has no vertices, or has lines that edit the mesh (e.g., "Ecol").
-[[nodiscard]] PlyMesh read_m_as_ply(std::istream& is, bool* has_wids = nullptr);
-
-// Read a mesh file in any of the supported formats: PLY, OBJ, or a text mesh file (*.m), possibly compressed
-// (*.gz).  A PLY file is read as is.  For the others, the result is that of GMesh::read() and GMesh::to_ply(), but
-// is obtained without a GMesh, which is much faster and needs much less memory.
-[[nodiscard]] PlyMesh read_mesh_as_ply(const string& filename);
-
-// Write a PLY file, in the format binary_big_endian (network order) or else, if the environment variable PLY_BINARY
-// is 0 (read at each call), ascii, including the trailing elements above for the nonempty arrays.  A comment that
-// would read as a material definition is indented by a space.
-void write_ply(std::ostream& os, const PlyMesh& ply);
 
 }  // namespace hh
 

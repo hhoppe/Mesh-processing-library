@@ -31,6 +31,10 @@ bool init(Array<string>& aargs,
 // Call after init(); the program name is appended to s (which may be "").
 void set_window_title(const string& s);
 
+// If the program was launched by the Windows shell (e.g., from the taskbar) and so has no usable standard input, let
+//  the user select the files to open, and return them (or none if canceled); otherwise return {}.  Call after init().
+[[nodiscard]] std::optional<Array<string>> query_files_if_no_stdin();
+
 // Call after init() and before open():
 void before_window(void (*pfbefore)());  // Call before open().
 void open();

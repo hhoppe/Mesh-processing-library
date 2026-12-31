@@ -99,6 +99,13 @@ class HwBase : noncopyable {
   [[nodiscard]] bool query(const Vec2<int>& yx, string prompt, int& i);
   [[nodiscard]] virtual Array<string> query_open_filenames(const string& hint_filename);
   [[nodiscard]] virtual string query_save_filename(const string& hint_filename, bool force = false);  // "" if canceled
+  // Set the main type of files shown by query_open_filenames(), e.g. ("Meshes", "*.ply;*.m").  The default is video
+  //  and images.
+  void set_open_file_type(string description, string patterns) {
+    _open_file_description = std::move(description), _open_file_patterns = std::move(patterns);
+  }
+  // Returns true if the program was launched by the Windows shell, so that its standard input is a console of its own.
+  [[nodiscard]] virtual bool lacks_stdin() const { return false; }
   [[nodiscard]] bool within_query() const { return _within_query; }
   [[nodiscard]] bool is_hidden() const { return _hidden; }              // -hidden (also implied by -offscreen)
   [[nodiscard]] bool is_offscreen() const { return _offscreen != ""; }  // -offscreen
@@ -150,6 +157,7 @@ class HwBase : noncopyable {
   bool _is_keyintr{false};
   string _hwkey;
   float _hwdelay{2.f};
+  string _open_file_description, _open_file_patterns;  // See set_open_file_type().
   bool _simulated_control{false};  // Modifiers set during simulate_key_press() of a name such as "<C-S-left>".
   bool _simulated_shift{false};
   bool _simulated_alt{false};

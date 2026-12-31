@@ -404,7 +404,14 @@ int main(int argc, const char** argv) {
   }
   if (yonder >= 0.f) HB::set_yonder(yonder);
   if (eyeob) g_obs.first = 0;
-  if (g_aargs1.empty() && !g_obs[1].defined()) input = true;  // Not UpdateOb1Bbox().
+  if (g_aargs1.empty() && !g_obs[1].defined() && !input) {  // Not UpdateOb1Bbox().
+    if (const auto filenames = HB::query_files_if_no_stdin()) {
+      if (filenames->empty()) return 0;  // The user canceled the dialog.
+      g_aargs1 = *filenames;
+    } else {
+      input = true;
+    }
+  }
   if (contains(g_aargs1, "-")) keep_stdin_open = true;
   if (input) {
 #if !defined(_WIN32)

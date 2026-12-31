@@ -903,6 +903,16 @@ void Hw::hard_flush() {
   L"*.jpg;*.jpeg;*.png;*.bmp;*.rgb;*.ppm;*.pgm;*.pbm;*.tif;*.tiff;" \
   L"*.jxr;*.hdp;*.wdp;*.wmp;*.webp;*.bpg;*.jp2;*.avif"
 
+bool Hw::lacks_stdin() const {
+  const HANDLE handle = GetStdHandle(STD_INPUT_HANDLE);
+  if (!handle || handle == INVALID_HANDLE_VALUE) return true;
+  DWORD mode;
+  if (!GetConsoleMode(handle, &mode)) return false;  // It is a file, a pipe (as in a Cygwin terminal), or NUL.
+  // A console that is not shared with a command shell was created just for this program.
+  Vec2<DWORD> process_ids;
+  return GetConsoleProcessList(process_ids.data(), process_ids.num()) == 1;
+}
+
 Array<string> Hw::query_open_filenames(const string& hint_filename) {
   // http://www.winprog.org/tutorial/app_two.html
   const std::wstring whint_directory = utf16_from_utf8(replace_all(get_path_head(hint_filename), "/", "\\"));
@@ -910,6 +920,9 @@ Array<string> Hw::query_open_filenames(const string& hint_filename) {
   Array<wchar_t> buffer(64000);
   assertx(whint_tail.size() < buffer.size());
   wcsncpy(buffer.data(), whint_tail.c_str(), buffer.size());
+  const string null_char(1, '\0');
+  const std::wstring wfilter = utf16_from_utf8(_open_file_description + null_char + _open_file_patterns + null_char +
+                                               "All Files (*.*)" + null_char + "*.*" + null_char);
   OPENFILENAMEW ofn = {};
   {
     ofn.lStructSize = sizeof(ofn);
@@ -918,6 +931,7 @@ Array<string> Hw::query_open_filenames(const string& hint_filename) {
                       L"Video Files\0" VIDEO_EXTS L"\0"
                       L"Image Files\0" IMAGE_EXTS L"\0"
                       L"All Files (*.*)\0*.*\0";
+    if (_open_file_patterns != "") ofn.lpstrFilter = wfilter.c_str();
     ofn.lpstrFile = buffer.data();
     ofn.nMaxFile = buffer.num();
     ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_ALLOWMULTISELECT;

@@ -2886,6 +2886,12 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
 
 void HB::set_window_title(const string& s) { hw.set_window_title(s == "" ? "G3dOGL" : s + " - G3dOGL"); }
 
+std::optional<Array<string>> HB::query_files_if_no_stdin() {
+  if (!hw.lacks_stdin() || hw.is_hidden()) return {};
+  hw.set_open_file_type("Meshes and geometry", "*.ply;*.m;*.pm;*.a3d;*.pts;*.gz");
+  return hw.query_open_filenames("");
+}
+
 void HB::before_window(void (*pfbefore)()) { hw._fbefore_window = pfbefore; }
 
 void HB::open() {

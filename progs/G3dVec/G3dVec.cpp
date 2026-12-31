@@ -1019,6 +1019,8 @@ bool HB::init(Array<string>& aargs, bool (*pfkeyp)(const string& s),
 
 void HB::set_window_title(const string& s) { hw.set_window_title(s == "" ? "G3dVec" : s + " - G3dVec"); }
 
+std::optional<Array<string>> HB::query_files_if_no_stdin() { return {}; }
+
 void HB::before_window(void (*pfbefore)()) { hw._fbefore_window = pfbefore; }
 
 void HB::open() {

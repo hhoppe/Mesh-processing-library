@@ -51,6 +51,7 @@ class Hw : public HwBase {
 
   // Call outside draw_window():
   Array<string> query_open_filenames(const string& hint_filename) override;
+  bool lacks_stdin() const override;
   string query_save_filename(const string& hint_filename, bool force) override;
   void begin_draw_visible() override;
   void end_draw_visible() override;

@@ -83,6 +83,12 @@ class PlyAdjacency : noncopyable {
   [[nodiscard]] bool all_triangles() const { return _corner_face.empty(); }
 };
 
+// Returns the label of the edge-connected component of each face, and sets num_components.
+[[nodiscard]] Array<int> face_components(const PlyAdjacency& adj, int& num_components);
+
+// Returns the same string as mesh_genus_string() of the corresponding GMesh.  The mesh must have no illegal elements.
+[[nodiscard]] string ply_genus_string(const PlyAdjacency& adj);
+
 // Order and merge the wedges as GMesh::to_ply() does.  If keep_wedges, it keeps the wedges used by faces in their
 // order, followed by one wedge for each isolated vertex.  Otherwise, each new wedge is a maximal run of corners around
 // a vertex that are contiguous across edges whose two endpoints each have the same attributes in the two adjacent

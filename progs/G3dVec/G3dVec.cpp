@@ -1294,6 +1294,8 @@ void HB::segment_add_ply(unique_ptr<PlyMesh> ply) {
 
 void HB::close_segment() { g_xobs.close(); }
 
+const PlyMesh* HB::segment_ply(int segn) { return dummy_use(segn), nullptr; }
+
 void HB::segment_attach_mesh(int segn, GMesh* pmesh) { g_xobs[segn]._mesh = pmesh; }
 
 void HB::make_segment_link(int oldsegn, int newsegn) { g_xobs.make_link(oldsegn, newsegn); }

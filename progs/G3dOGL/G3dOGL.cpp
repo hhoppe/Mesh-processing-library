@@ -3363,6 +3363,11 @@ void HB::segment_add_ply(unique_ptr<PlyMesh> ply) {
   invalidate_dls();
 }
 
+const PlyMesh* HB::segment_ply(int segn) {
+  if (!g_xobs.defined(segn) || !g_xobs[segn]._ply_state) return nullptr;
+  return g_xobs[segn]._ply_state->_ply.get();
+}
+
 void HB::close_segment() { g_xobs.close(); }
 
 void HB::segment_attach_mesh(int segn, GMesh* pmesh) {

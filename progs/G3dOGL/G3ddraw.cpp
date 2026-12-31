@@ -3,6 +3,7 @@
 #include "libHh/GeomOp.h"
 #include "libHh/Histogram.h"
 #include "libHh/MeshOp.h"  // edge_dihedral_angle_cos()
+#include "libHh/PlyMeshOp.h"
 #include "libHh/Quaternion.h"
 #include "libHh/Random.h"
 #include "libHh/StringOp.h"
@@ -640,7 +641,21 @@ static void update_segs() {
   for (int i = 0; i <= g_obs.last; i++) g_obs[i].update();
 }
 
+static string genus_string(const PlyMesh& ply) {
+  PlyMesh topology;  // A copy of just the members that matter, without the illegal elements.
+  topology._points = ply._points;
+  topology._face_vertices = ply._face_vertices;
+  topology._face_start = ply._face_start;
+  topology._wedge_vertex = ply._wedge_vertex;
+  topology._wedge_keys = ply._wedge_keys;
+  topology._edge_vertices = ply._edge_vertices;
+  topology._edge_keys = ply._edge_keys;
+  remove_illegal_elements(topology);
+  return ply_genus_string(PlyAdjacency(topology));
+}
+
 void ShowInfo() {
+  int num_rows = 0;  // Number of rows of the first text.
   if (info) {
     Vec3<float> ang = euler_angles_from_frame(g_obs[obview].t());
     const Point& p = g_obs[obview].t().p();
@@ -673,23 +688,37 @@ void ShowInfo() {
     // if (HB::get_font_dims()[1] > 9 ...)
     if (show_fps) s = sform("[fps%2d]", screenrate);
     HB::draw_row_col_text(V(0, 0), s);
+    // The text wraps in a narrow window.
+    const int num_columns = max((HB::get_extents()[1] - 2) / HB::get_font_dims()[1], 1);
+    num_rows = (narrow_cast<int>(s.size()) + num_columns - 1) / num_columns;
   }
   if (info == 2 && cob >= g_obs.first) {
-    static const GMesh* opmesh = nullptr;
+    static const void* omesh = nullptr;
     static int onfaces = 0;
     static string str;
     const GMesh* pmesh = g_obs[cob].get_mesh();
-    const int nfaces = pmesh->num_faces();
-    if (pmesh != opmesh || nfaces != onfaces) {
-      opmesh = pmesh;
+    const PlyMesh* ply = HB::segment_ply(cob);
+    const void* mesh = ply ? static_cast<const void*>(ply) : pmesh;
+    const int nfaces = ply ? ply->num_faces() : pmesh->num_faces();
+    if (mesh != omesh || nfaces != onfaces) {
+      omesh = mesh;
       onfaces = nfaces;
-      if (pmesh->num_vertices() <= 50'000) {  // For speed, only compute on smaller meshes.
+      if (nfaces == 0) {
+        str = "";  // It is not a mesh, or it is a progressive mesh, whose slider shows its number of faces.
+      } else if (ply) {
+        // For speed, omit the genus of a huge mesh.  (It takes about 0.7 s for 5M vertices.)
+        if (ply->_points.num() <= 10'000'000) {
+          str = genus_string(*ply);
+        } else {
+          str = sform("vertices=%d faces=%d", ply->num_mesh_vertices(), nfaces);
+        }
+      } else if (pmesh->num_vertices() <= 50'000) {  // For speed, only compute on smaller meshes.
         str = mesh_genus_string(*pmesh);
       } else {
         str = sform("vertices=%d faces=%d", pmesh->num_vertices(), pmesh->num_faces());
       }
     }
-    HB::draw_row_col_text(V(1, 0), str);
+    HB::draw_row_col_text(V(num_rows, 0), str);
   }
 }
 

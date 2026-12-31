@@ -146,6 +146,88 @@ PlyAdjacency::PlyAdjacency(const PlyMesh& ply) : _ply(ply) {
   });
 }
 
+// ** Topology
+
+namespace {
+
+// Returns the number of edges, as in Mesh: each half-edge pairs with its opposite one, if any.
+int num_edges(const PlyAdjacency& adj) {
+  const int nc = adj.num_corners();
+  const int num_boundary = narrow_cast<int>(ranges::count_if(range(nc), [&](int k) { return adj.opp(k) < 0; }));
+  return (nc + num_boundary) / 2;
+}
+
+// Returns the number of boundary loops, following each boundary within the fans of faces of its vertices.
+int num_boundaries(const PlyAdjacency& adj) {
+  Array<bool> visited(adj.num_corners(), false);
+  int num = 0;
+  for_int(k0, adj.num_corners()) {
+    if (adj.opp(k0) >= 0 || visited[k0]) continue;
+    num++;
+    for (int k = k0; !visited[k];) {
+      visited[k] = true;
+      int c = adj.next(k);  // The corner of the destination vertex, whose half-edges are tried in turn.
+      for (int i = 0; adj.opp(c) >= 0; i++) {
+        assertx(i <= adj.num_corners());
+        c = adj.next(adj.opp(c));
+      }
+      k = c;
+    }
+  }
+  return num;
+}
+
+}  // namespace
+
+Array<int> face_components(const PlyAdjacency& adj, int& num_components) {
+  const PlyMesh& ply = adj.ply();
+  const int nf = ply.num_faces();
+  Array<int> label(nf, -1);
+  num_components = 0;
+  Array<int> stack;
+  for_int(f0, nf) {
+    if (label[f0] >= 0) continue;
+    label[f0] = num_components;
+    stack.push(f0);
+    while (!stack.empty()) {
+      const int f = stack.pop();
+      for_intL(k, ply._face_start[f], ply._face_start[f + 1]) {
+        if (adj.opp(k) < 0) continue;
+        const int f2 = adj.face(adj.opp(k));
+        if (label[f2] < 0) label[f2] = num_components, stack.push(f2);
+      }
+    }
+    num_components++;
+  }
+  return label;
+}
+
+string ply_genus_string(const PlyAdjacency& adj) {
+  const PlyMesh& ply = adj.ply();
+  const int nv = ply.num_mesh_vertices(), nf = ply.num_faces(), ne = num_edges(adj);
+  int nc;
+  (void)face_components(adj, nc);
+  const int nb = num_boundaries(adj);
+  const int ec = nv - ne + nf;  // Euler characteristic.
+  const float genus = (nc * 2 - ec - nb) / 2.f;
+  int nse = 0;
+  if (const std::optional<PlyMesh::Key> sharp = ply.get_attribute(EElement::edge, "sharp")) {
+    Set<uint64_t> edges;
+    for_int(i, ply._edge_vertices.num()) {
+      if (!sharp->has_value(i)) continue;
+      const int v0 = ply.mesh_vertex(ply._edge_vertices[i][0]), v1 = ply.mesh_vertex(ply._edge_vertices[i][1]);
+      if (edges.add(pack_int_pair(min(v0, v1), max(v0, v1)))) nse++;
+    }
+  }
+  int ncv = 0;
+  if (const std::optional<PlyMesh::Key> cusp = ply.get_attribute(EElement::wedge, "cusp")) {
+    const VertexLists vertex_wedges = VertexLists::wedges(ply);
+    for_int(v, nv) if (ranges::all_of(vertex_wedges[v], [&](int w) { return cusp->has_value(w); })) ncv++;
+  }
+  return sform("Genus: c=%d b=%d  v=%d f=%d e=%d  genus=%g%s",  //
+               nc, nb, nv, nf, ne, genus, (nse + ncv) ? sform("  sharpe=%d cuspv=%d", nse, ncv).c_str() : "");
+}
+
 // ** Conversion to the form of GMesh::to_ply()
 
 void order_wedges(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency) {

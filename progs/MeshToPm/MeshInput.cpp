@@ -69,24 +69,24 @@ Array<Vector> mesh_from_ply(PlyMesh ply, bool has_wids, WorkMesh& mesh, RawMesh&
     }
   }
   mesh._vertices.init(nv);
-  mesh._vertex_original_id.init(nv);
+  mesh._vertex_original_label.init(nv);
   for_int(v, nv) {
     if (!num_wedges[v]) assertnever(sform("ply: vertex %d has no wedges", v));
     mesh._vertices[v].attrib.point = ply._points[first_wedge[v]];
-    mesh._vertex_original_id[v] = ply._vertex_ids.num() ? ply._vertex_ids[v] : v + 1;
+    mesh._vertex_original_label[v] = ply.vertex_label(v);
   }
   mesh._faces.init(nf);
-  mesh._face_original_id.init(nf);
+  mesh._face_original_label.init(nf);
   for_int(f, nf) {
     const CArrayView<int> wedges = ply.face(f);
-    const int face_id = ply._face_ids.num() ? ply._face_ids[f] : f + 1;
-    if (wedges.num() != 3) assertnever(sform("Face %d is not a triangle", face_id));
+    const int label = ply.face_label(f);
+    if (wedges.num() != 3) assertnever(sform("Face %d (id %d in a .m file) is not a triangle", label, label + 1));
     const Vec3<int> vertices = transformed(Vec3<int>(wedges[0], wedges[1], wedges[2]), vertex_of_wedge);
     if (vertices[0] == vertices[1] || vertices[1] == vertices[2] || vertices[2] == vertices[0])
-      assertnever(sform("Face %d has a repeated vertex", face_id));
+      assertnever(sform("Face %d (id %d in a .m file) has a repeated vertex", label, label + 1));
     mesh._faces[f].wedges = vertices;  // Temporarily, one wedge per vertex.
     mesh._faces[f].attrib.matid = 0;
-    mesh._face_original_id[f] = face_id;
+    mesh._face_original_label[f] = label;
   }
   const auto find_wedge_key = [&](std::string_view name, int dim) -> const PlyMesh::Key* {
     for (const PlyMesh::Key& wedge_key : ply._wedge_keys)
@@ -257,8 +257,8 @@ void create_general_wedges(WorkMesh& mesh, RawMesh& raw) {
     int j = 0;
     while (j < 3 && mesh.vertex(f, j) != v) j++;
     if (j == 3)
-      assertnever(sform("Corner %d %d: the face does not contain the vertex", mesh._vertex_original_id[v],
-                        mesh._face_original_id[f]));
+      assertnever(sform("Corner %d %d: the face does not contain the vertex", mesh._vertex_original_label[v],
+                        mesh._face_original_label[f]));
     corner_record[3 * f + j] = i;
   }
   // The edge opposite corner c is sharp.
@@ -514,7 +514,7 @@ void WorkMesh::finish_reading(RawMesh& raw, CArrayView<Vector> ply_normals) {
   _wedges.init(_vertices.num());
   for_int(v, _vertices.num()) _wedges[v].vertex = v;
   _vflags.init(_vertices.num(), uchar{0});
-  build_face_adjacency(_vertex_original_id, _face_original_id);
+  build_face_adjacency(_vertex_original_label, _face_original_label);
   build_vertex_adjacency();
   if (raw.any_strings)
     create_general_wedges(*this, raw);

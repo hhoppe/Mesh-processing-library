@@ -82,6 +82,10 @@ param() {  # Usage: param original_mesh [options...]
     -to original_mesh "$@"
 }
 param "$tmp/orig.ply" -toply >"$tmp/ply_ply.ply"
+# An obsolete file with 1-based indices is rejected.
+perl -ne 'BEGIN { binmode(STDOUT); } print $. == 1 ? $_ : $_ + 1 . "\n"' "$tmp/indices.txt" >"$tmp/indices1.txt"
+if SphereParam "$tmp/a.pm" -effort 0 -original_mesh "$tmp/orig.ply" -original_indices "$tmp/indices1.txt" \
+  -split_meridian -to original_mesh >&/dev/null; then echo "1-based indices accepted"; fi
 param "$tmp/orig.m" -toply >"$tmp/m_ply.ply"
 param "$tmp/orig.ply" >"$tmp/ply_m.m"
 run Filterply "$tmp/ply_m.m" >"$tmp/ply_m.ply"

@@ -37,8 +37,8 @@ bool bndmerge = false;
 // whose numbering is kept, as GMesh::to_ply() keeps it through the "wid" keys of GMesh::from_ply(); else the
 // wedges of each mesh vertex are regrouped by their attributes when writing.
 bool keep_wedges = false;
-int max_vertex_id = 0;  // The largest vertex id used so far (as in Mesh), above which new vertices get their ids.
-int max_face_id = 0;    // The largest face id used so far.
+int max_vertex_label = -1;  // The largest vertex label used so far, above which new vertices get their labels.
+int max_face_label = -1;    // The largest face label used so far.
 
 // Returns the number of instances of the element (wedges, faces, or edges).
 [[nodiscard]] int num_instances(const PlyMesh& ply, EElement element) {
@@ -236,10 +236,10 @@ void do_rmfaces(Args& args) {
 }
 
 void do_renumber() {
-  g_ply._vertex_ids.init(0);
-  g_ply._face_ids.init(0);
-  max_vertex_id = g_ply.num_mesh_vertices();
-  max_face_id = g_ply.num_faces();
+  g_ply._vertex_labels.init(0);
+  g_ply._face_labels.init(0);
+  max_vertex_label = g_ply.num_mesh_vertices() - 1;
+  max_face_label = g_ply.num_faces() - 1;
 }
 
 void print_bbox() {
@@ -262,13 +262,14 @@ void do_flip() {
 
 // Split each mesh vertex into one vertex per group of its corners, as Filtermesh does: a group is a maximal run of
 // corners around the vertex (across edges that are not sharp) that have the same wedge, or, if the wedges are not
-// kept, wedges with the same attributes.  Each group gets its own wedge (a copy if the wedge spans several groups),
-// which becomes its own vertex.  The first new vertex of each old vertex keeps its id, and the others get new ids.
-// The isolated vertices are removed, and the edge attributes are kept only between vertices that are not split.
+// kept, wedges with the same attributes.  Each group gets its own wedge (a copy if the wedge spans several
+// groups), which becomes its own vertex.  The first new vertex of each old vertex keeps its label, and the others
+// get new ones.  The isolated vertices are removed, and the edge attributes are kept only between vertices that
+// are not split.
 void do_splitcorners() {
   const PlyAdjacency& adj = adjacency();
   g_ply.ensure_wedge_vertex();
-  g_ply.ensure_vertex_ids();
+  g_ply.ensure_vertex_labels();
   const VertexLists vertex_corners = VertexLists::corners(g_ply);
   const int nv = vertex_corners.num();
   Set<uint64_t> sharp_edges;
@@ -342,13 +343,13 @@ void do_splitcorners() {
   // Each wedge becomes its own vertex.
   const int nw = g_ply._points.num();
   Array<bool> seen(nv, false);
-  Array<int> vertex_ids(nw);
+  Array<int> vertex_labels(nw);
   for_int(w, nw) {
     const int v = g_ply._wedge_vertex[w];
-    vertex_ids[w] = seen[v] ? ++max_vertex_id : g_ply._vertex_ids[v];
+    vertex_labels[w] = seen[v] ? ++max_vertex_label : g_ply._vertex_labels[v];
     seen[v] = true;
   }
-  g_ply._vertex_ids = std::move(vertex_ids);
+  g_ply._vertex_labels = std::move(vertex_labels);
   g_ply._wedge_vertex.init(0);
   keep_wedges = false;
   invalidate_adjacency();
@@ -439,12 +440,12 @@ void do_checkcorners(Args& args) {
   return read_obj_as_ply(is);  // It dies on another format.
 }
 
-// Append the mesh other to g_ply, giving its vertices and faces new ids.
+// Append the mesh other to g_ply, giving its vertices and faces new labels.
 void merge_mesh(PlyMesh& other) {
   g_ply.ensure_wedge_vertex();
   other.ensure_wedge_vertex();
-  g_ply.ensure_vertex_ids();
-  g_ply.ensure_face_ids();
+  g_ply.ensure_vertex_labels();
+  g_ply.ensure_face_labels();
   const int nw0 = g_ply._points.num(), nv0 = g_ply.num_mesh_vertices(), nf0 = g_ply.num_faces();
   const int nw1 = other._points.num(), nv1 = other.num_mesh_vertices(), nf1 = other.num_faces();
   // The attributes, concatenated with absent values where a mesh lacks them.
@@ -479,7 +480,7 @@ void merge_mesh(PlyMesh& other) {
     if (element == EElement::wedge) {
       g_ply._points.push_array(other._points);
       for (const int v : other._wedge_vertex) g_ply._wedge_vertex.push(nv0 + v);
-      for_int(v, nv1) g_ply._vertex_ids.push(++max_vertex_id);
+      for_int(v, nv1) g_ply._vertex_labels.push(++max_vertex_label);
     } else if (element == EElement::face) {
       for (const int w : other._face_vertices) g_ply._face_vertices.push(nw0 + w);
       for (const int k : other._face_start.slice(1, nf1 + 1)) g_ply._face_start.push(g_ply._face_start[nf0] + k);
@@ -489,7 +490,7 @@ void merge_mesh(PlyMesh& other) {
       for_int(f, nf1) g_ply._face_matids.push(nm0 + other.face_matid(f));
       g_ply._materials.push_array(other._materials);
       if (other._materials.empty() && nf1) g_ply._materials.push("");
-      for_int(f, nf1) g_ply._face_ids.push(++max_face_id);
+      for_int(f, nf1) g_ply._face_labels.push(++max_face_label);
     } else {
       for (const Vec2<int>& edge : other._edge_vertices) g_ply._edge_vertices.push(V(nw0 + edge[0], nw0 + edge[1]));
     }
@@ -535,7 +536,7 @@ void do_nice() {
 
 void do_fixvertices() {
   const PlyAdjacency& adj = adjacency();
-  g_ply.ensure_vertex_ids();
+  g_ply.ensure_vertex_labels();
   HH_STAT(Svnrings);
   const Array<int> vertex_num_fans = count_vertex_fans(adj);
   const bool all_nice = ranges::all_of(vertex_num_fans, [](int n) { return n <= 1; });
@@ -554,8 +555,8 @@ void do_fixvertices() {
       if (fan[i] == fan0) continue;
       int& vnew = new_vertex[fan[i]];
       if (vnew < 0) {
-        vnew = g_ply._vertex_ids.num();
-        g_ply._vertex_ids.push(++max_vertex_id);
+        vnew = g_ply._vertex_labels.num();
+        g_ply._vertex_labels.push(++max_vertex_label);
       }
       const int k = corners[i], w = g_ply._face_vertices[k];
       bool is_new;
@@ -652,7 +653,7 @@ void do_rmcompn(Args& args) {
 void do_gmerge() {
   HH_TIMER("_gmerge");
   g_ply.ensure_wedge_vertex();
-  g_ply.ensure_vertex_ids();
+  g_ply.ensure_vertex_labels();
   if (bndmerge) (void)adjacency();  // Built first, since it may remove illegal faces.
   const int nv = g_ply.num_mesh_vertices(), nf = g_ply.num_faces();
   Array<bool> boundary(nv, !bndmerge);
@@ -689,14 +690,14 @@ void do_gmerge() {
     g_ply._wedge_vertex[w] = vnew;
     g_ply._points[w] = g_ply._points[vertex_wedges[rep[vnew]][0]];
   }
-  g_ply._vertex_ids = transformed(rep, [&](int v) { return g_ply._vertex_ids[v]; });
+  g_ply._vertex_labels = transformed(rep, [&](int v) { return g_ply._vertex_labels[v]; });
   // The faces with the same cycle of new vertices as an earlier face, or the reverse cycle of any face, are removed.
   const auto cycle = [&](int f, bool reversed) {
     Array<int> vertices = transformed(g_ply.face(f), [&](int w) { return g_ply._wedge_vertex[w]; });
     if (reversed) std::reverse(vertices.begin(), vertices.end());
     const int n = vertices.num();
     int mini = 0;
-    for_int(i, n) if (g_ply._vertex_ids[vertices[i]] < g_ply._vertex_ids[vertices[mini]]) mini = i;
+    for_int(i, n) if (g_ply._vertex_labels[vertices[i]] < g_ply._vertex_labels[vertices[mini]]) mini = i;
     return Array<int>::create(n, [&](int i) { return vertices[(mini + i) % n]; });
   };
   struct hash_cycle {
@@ -742,22 +743,23 @@ void do_gmerge() {
     g_ply._face_start = std::move(face_start);
   }
   g_ply.remove_faces(remove);
-  // As in Filtermesh, the faces of the merged mesh get consecutive ids.
-  g_ply._face_ids.init(0);
-  max_face_id = g_ply.num_faces();
+  // As in Filtermesh, the faces of the merged mesh are renumbered.
+  g_ply._face_labels.init(0);
+  max_face_label = g_ply.num_faces() - 1;
   invalidate_adjacency();
 }
 
 float checkflat = 0.f;
 
-// Triangulate each face with more than 3 vertices, as Filtermesh does: if checkflat is positive and the face is flat
-// within checkflat (relative to the square root of its area), by splitting it along the diagonal from its first to
-// its third vertex (repeatedly); otherwise, by a center split, which adds a vertex at the centroid, with the normal
-// of the polygon and the mean rgb and uv if all the corners have them.  The new faces are appended, with new ids.
+// Triangulate each face with more than 3 vertices, as Filtermesh does: if checkflat is positive and the face is
+// flat within checkflat (relative to the square root of its area), by splitting it along the diagonal from its
+// first to its third vertex (repeatedly); otherwise, by a center split, which adds a vertex at the centroid, with
+// the normal of the polygon and the mean rgb and uv if all the corners have them.  The new faces are appended,
+// with new labels.
 void do_triangulate() {
   g_ply.ensure_wedge_vertex();
-  g_ply.ensure_vertex_ids();
-  g_ply.ensure_face_ids();
+  g_ply.ensure_vertex_labels();
+  g_ply.ensure_face_labels();
   const int nf = g_ply.num_faces();
   HH_STAT(Sfverts);
   for_int(f, nf) if (g_ply.face(f).num() > 3) Sfverts.enter(g_ply.face(f).num());
@@ -796,8 +798,8 @@ void do_triangulate() {
     keep_wedges = false;
     Polygon poly;
     for (const int w : wedges) poly.push(g_ply._points[w]);
-    const int vnew = g_ply._vertex_ids.num();
-    g_ply._vertex_ids.push(++max_vertex_id);
+    const int vnew = g_ply._vertex_labels.num();
+    g_ply._vertex_labels.push(++max_vertex_label);
     const int wnew = g_ply.append_wedge_copy(wedges[0], vnew);
     g_ply._points[wnew] = mean(poly);
     for_int(i, 3) {
@@ -871,7 +873,7 @@ void do_triangulate() {
       const int matid = g_ply._face_matids[f];  // (A copy, since push() may reallocate the array.)
       g_ply._face_matids.push(matid);
     }
-    g_ply._face_ids.push(++max_face_id);
+    g_ply._face_labels.push(++max_face_label);
     if (g_ply._face_colors.num()) g_ply._face_colors.push(Pixel(g_ply._face_colors[f]));
     for (PlyMesh::Key& key : g_ply._face_keys) {
       const int stride = max(key.dim, 1);
@@ -1291,8 +1293,8 @@ int main(int argc, const char** argv) {
       keep_wedges = false;
       order_wedges(g_ply, keep_wedges);
     }
-    max_vertex_id = g_ply.max_vertex_id();
-    max_face_id = g_ply.max_face_id();
+    max_vertex_label = g_ply.max_vertex_label();
+    max_face_label = g_ply.max_face_label();
     HH_TIMER("Filterply_postread");
     args.parse();
   }

@@ -220,6 +220,10 @@ compare t_genus "$t" "-genus" "-genus"
 compare t_merge "$t" "-merge $s" "-merge $s"
 compare t_merge_other "$s" "-merge $t" "-merge $t"
 
+# An obsolete element with 1-based ids is rejected.
+sed 's/^element wedge_vertex 14$/element vertex_id 14/; s/^property int vertex$/property int id/' "$s" >"$tmp/obsolete.ply"
+if Filterply "$tmp/obsolete.ply" >&/dev/null; then echo "DIFFERENT: obsolete_ids"; else echo "same: obsolete_ids"; fi
+
 # A larger mesh: the part of the cessna with z > 8, to limit the time of the debug configurations.  It has 1916 faces
 # with several colors, vertex and corner normals, 6 components (of 8 to 1335 faces), and boundaries.
 perl -ne 'BEGIN { binmode(STDOUT); }

@@ -69,10 +69,10 @@ ply._face_vertices=Array<int>(10) {
   6
   10
 }
- ply._face_ids=Array<int>(3) {
-  1
-  4
-  7
+ ply._face_labels=Array<int>(3) {
+  0
+  3
+  6
 }
  ply._edge_vertices=Array<hh::Vec<int,2>>(2) {
   [1, 0]

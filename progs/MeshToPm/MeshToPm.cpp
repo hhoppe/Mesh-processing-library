@@ -19,7 +19,7 @@ bool simplified = false;        // Whether a '-simplify' or '-presimplify' has b
 bool simplify_applied = false;  // Whether a '-simplify' has been applied (whose collapses '-toply' does not record).
 int fit = -1;                   // Fit positions, colors, normals (0: no, 1: yes, -1: whenever the collapses allow).
 bool roundtrip_check = false;   // Verify that the progressive mesh reproduces its full mesh.
-string original_indices;        // File to which to write the original vertex ids of the progressive mesh.
+string original_indices;        // File to which to write the original 0-based vertex indices.
 
 MeshSimplifier::Options options;             // Simplification parameters; the targets apply to the next '-simplify'.
 std::optional<MeshSimplifier> g_simplifier;  // Created once the mesh is read.
@@ -33,14 +33,14 @@ void do_count_legal() {
   showf("legal edges: %d of %d\n", num_legal, costs.num());
 }
 
-// Write the cost of each edge collapse (for testing): the original ids of its vertices, then the cost.
+// Write the cost of each edge collapse (for testing): the original labels of its vertices, then the cost.
 void do_print_costs(Args& args) {
   WFile fi(args.get_filename());
   const WorkMesh& mesh = g_simplifier->mesh();
   string str;
   for (const MeshSimplifier::CollapseCost& cost : g_simplifier->collapse_costs(options)) {
-    const int id1 = mesh._vertex_original_id[cost.vertices[0]], id2 = mesh._vertex_original_id[cost.vertices[1]];
-    fi() << csform(str, "%d %d %.9g\n", min(id1, id2), max(id1, id2), cost.cost);
+    const Vec2<int> labels = transformed(cost.vertices, [&](int v) { return mesh._vertex_original_label[v]; });
+    fi() << csform(str, "%d %d %.9g\n", min(labels), max(labels), cost.cost);
   }
 }
 
@@ -180,7 +180,7 @@ int main(int argc, const char** argv) {
   HH_ARGSF_O(minaps, ": use appearance-preserving simplification (needs uv)");
   HH_ARGSP_O(aps_bnd_fac, "factor : boost perceptual importance of bnd vertices");
   HH_ARGSC("", ":");
-  HH_ARGSP(original_indices, "file.txt : output original vertex indices in creation order");
+  HH_ARGSP(original_indices, "file.txt : write the 0-based original vertex indices");
   HH_ARGSD(outmesh, "file.m : write the current mesh");
   HH_ARGSD(outply, "file.ply : write the current mesh (one ply vertex per wedge)");
   HH_ARGSF(nooutput, ": do not write the progressive mesh on stdout");
@@ -213,17 +213,17 @@ int main(int argc, const char** argv) {
   const bool target_pending = options.nfaces || options.nvertices || options.maxqemdist;
   if (!last_arg_is_simplify && !nooutput && !(toply && simplified && !target_pending)) do_simplify();
   if (records_pm()) perhaps_start_recording();  // E.g., with '-nooutput' and only '-outmesh' snapshots.
-  const Array<int> pm_ids = g_simplifier->pm_original_ids();
+  const Array<int> pm_labels = g_simplifier->pm_original_labels();
   if (original_indices != "") {
     WFile fi_indices(original_indices);
-    fi_indices() << pm_ids.num() << '\n';
-    for (const int id : pm_ids) fi_indices() << id << '\n';
+    fi_indices() << pm_labels.num() << '\n';
+    for (const int label : pm_labels) fi_indices() << label << '\n';
   }
   if ((!nooutput && !toply) || roundtrip_reference) g_simplifier->finalize_pm();
   if (roundtrip_reference) {
     PMesh pmesh;
     g_simplifier->make_pmesh(pmesh);
-    check_round_trip(pmesh, *roundtrip_reference, pm_ids);
+    check_round_trip(pmesh, *roundtrip_reference, pm_labels);
   }
   timer.terminate();
   hh_clean_up();  // Write the diagnostics before the progressive mesh, so that nothing follows it on stdout.

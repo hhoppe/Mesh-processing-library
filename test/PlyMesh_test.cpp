@@ -37,8 +37,8 @@ bool same_meshes(const PlyMesh& m1, const PlyMesh& m2) {
          m1._normals == m2._normals && m1._colors == m2._colors && m1._uvs == m2._uvs &&
          m1._face_vertices == m2._face_vertices && m1._face_start == m2._face_start &&
          m1._corner_uvs == m2._corner_uvs && m1._wedge_vertex == m2._wedge_vertex &&
-         m1._face_matids == m2._face_matids && m1._vertex_ids == m2._vertex_ids && m1._face_ids == m2._face_ids &&
-         m1._materials == m2._materials && m1._comments == m2._comments;
+         m1._face_matids == m2._face_matids && m1._vertex_labels == m2._vertex_labels &&
+         m1._face_labels == m2._face_labels && m1._materials == m2._materials && m1._comments == m2._comments;
 }
 
 void show_summary(const PlyMesh& ply) {
@@ -73,8 +73,8 @@ void test_round_trip() {
   ply._face_start = {0, 3, 6, 10};
   ply._wedge_vertex = {0, 1, 1, 2, 3};
   ply._face_matids = {0, 2, 1};
-  ply._vertex_ids = {1, 3, 4, 7};
-  ply._face_ids = {2, 5, 9};
+  ply._vertex_labels = {0, 2, 3, 6};
+  ply._face_labels = {1, 4, 8};
   ply._materials = {"matid=0", "matid=1 rgb=(0.5 0.25 0.125)", ""};
   ply._wedge_keys.push(PlyMesh::Key{"Ouv", 2, {0.f, 0.f, 0.5f, 0.125f, NAN, NAN, 1.f, 1.f, 0.25f, 0.75f}});
   ply._wedge_keys.push(PlyMesh::Key{"global", 0, {1.f, 0.f, 0.f, 1.f, 0.f}});

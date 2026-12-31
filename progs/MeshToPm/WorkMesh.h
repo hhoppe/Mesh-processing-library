@@ -27,13 +27,12 @@ using MCorner = PmCorner;
 class WorkMesh : public AWMesh {
  public:
   WorkMesh() = default;
-  // Take a complete AWMesh (_opp.num() == 3 * _faces.num()), keeping its _opp; a mesh built from scratch is passed as
-  // AWMesh(std::move(wmesh)), and a PMeshIter, which stays in use, is copied as AWMesh(pmi).  The vertex and face ids
-  // become the indices plus one.  The wedge normals are normalized, as when reading a file; die if one is zero, since
-  // such a mesh could not be simplified.
+  // Take a complete AWMesh (_opp.num() == 3 * _faces.num()), keeping its _opp; a mesh built from scratch is passed
+  // as AWMesh(std::move(wmesh)), and a PMeshIter, which stays in use, is copied as AWMesh(pmi).  The vertex and
+  // face labels are the indices.  The wedge normals are normalized, as when reading a file; die if one is zero,
+  // since such a mesh could not be simplified.
   explicit WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo);
-  // As if gmesh.to_ply() were written to a PLY file and read (so rgb is quantized to 8 bits, and the vertex and face
-  // ids become their ordinals plus one).
+  // As if gmesh.to_ply() were written to a PLY file and read (so rgb is quantized to 8 bits).
   explicit WorkMesh(const GMesh& gmesh);
   // Read the rest of a mesh file, after GMeshInput has read its header (the leading '#' lines of a .m file, or the
   // given lines through "end_header" of a PLY file), including adjacency, normals, wedges, and materials.  The mesh
@@ -45,10 +44,10 @@ class WorkMesh : public AWMesh {
   static constexpr uchar k_vflag_boundary = 4;  // Set by build_vertex_adjacency(); kept by collapses.
   static constexpr int k_face_removed = -2;     // Value of _faces[f].wedges[0] for a removed face.
 
-  Array<int> _someface;            // For each vertex, some live adjacent face; -1 if the vertex is removed.
-  Array<uchar> _vflags;            // For each vertex, a combination of k_vflag_*.
-  Array<int> _vertex_original_id;  // For each vertex, its 1-based id in the .m file (or ordinal + 1 in a .ply file).
-  Array<int> _face_original_id;    // For each face, its 1-based id in the .m file (or ordinal + 1 in a .ply file).
+  Array<int> _someface;               // For each vertex, some live adjacent face; -1 if the vertex is removed.
+  Array<uchar> _vflags;               // For each vertex, a combination of k_vflag_*.
+  Array<int> _vertex_original_label;  // For each vertex, its label in the input PlyMesh (its .m id minus one).
+  Array<int> _face_original_label;    // For each face, its label in the input PlyMesh (its .m id minus one).
   bool _has_rgb{false};
   bool _has_uv{false};
 

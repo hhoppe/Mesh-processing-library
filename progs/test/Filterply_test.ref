@@ -36,6 +36,7 @@ same: t_removekey
 same: t_genus
 same: t_merge
 same: t_merge_other
+same: obsolete_ids
 same: c_noop
 same: c_removekey
 same: c_merge_wedges

@@ -906,8 +906,7 @@ void PlyMesh::split_materials() {
   for (const KeyColumns::Column& column : key_columns.release()) {
     const string& name = column.name;
     if (column.dim == KeyColumns::k_invalid) continue;
-    // The last two names would conflict with those of the elements "face_material" and "face_id".
-    if (name == "matid" || name == "material" || name == "id") continue;
+    if (name == "matid" || is_reserved_face_key(name)) continue;
     if (name == "rgb" && _face_colors.num()) continue;
     if (ranges::any_of(_face_keys, [&](const Key& key) { return key.name == name; })) continue;
     moved_names.push(name);
@@ -1064,14 +1063,15 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
       read_scalar_element(reader, element, [&](int f, int, double value) {
         ply._face_matids[f] = checked_index(value, 65536, "face matid");
       });
-    } else if ((element.name == "vertex_id" || element.name == "face_id") && element.properties.num() == 1 &&
-               element.properties[0].name == "id") {
-      Array<int>& ids = element.name == "vertex_id" ? ply._vertex_ids : ply._face_ids;
-      ids.init(element.count);
+    } else if ((element.name == "vertex_label" || element.name == "face_label") && element.properties.num() == 1 &&
+               element.properties[0].name == "label") {
+      Array<int>& labels = element.name == "vertex_label" ? ply._vertex_labels : ply._face_labels;
+      labels.init(element.count);
       read_scalar_element(reader, element, [&](int k, int, double value) {
-        ids[k] = checked_index(value, std::numeric_limits<int>::max(), "id");
-        if (ids[k] == 0) assertnever("ply: an id is zero");
+        labels[k] = checked_index(value, std::numeric_limits<int>::max(), "label");
       });
+    } else if (element.name == "vertex_id" || element.name == "face_id") {
+      assertnever("ply: the element '" + element.name + "' (with 1-based ids) is obsolete; recreate the file");
     } else if (const int dim = key_dim(element); dim >= 0 && key_family(element.name) != EKeyFamily::none) {
       const EKeyFamily family = key_family(element.name);
       const string family_name = family == EKeyFamily::wedge ? "wedge" : family == EKeyFamily::edge ? "edge" : "face";
@@ -1098,10 +1098,10 @@ PlyMesh read_ply_body(std::istream& is, CArrayView<string> header_lines) {
     assertnever("ply: element face_material together with tristrips");
   if ((ply._face_keys.num() || ply._face_colors.num()) && elements[iface].count != ply.num_faces())
     assertnever("ply: face colors or face keys together with tristrips");
-  if (ply._face_ids.num() && ply._face_ids.num() != ply.num_faces())
-    assertnever("ply: element face_id has the wrong number of instances");
-  if (ply._vertex_ids.num() && ply._vertex_ids.num() != ply.num_mesh_vertices())
-    assertnever("ply: element vertex_id has the wrong number of instances");
+  if (ply._face_labels.num() && ply._face_labels.num() != ply.num_faces())
+    assertnever("ply: element face_label has the wrong number of instances");
+  if (ply._vertex_labels.num() && ply._vertex_labels.num() != ply.num_mesh_vertices())
+    assertnever("ply: element vertex_label has the wrong number of instances");
   if (ply._face_matids.num()) {
     const int max_matid = max(ply._face_matids);
     if (max_matid >= ply._materials.num()) ply._materials.resize(max_matid + 1);
@@ -1118,6 +1118,8 @@ PlyMesh read_ply(std::istream& is) {
   const Array<string> header_lines = read_ply_header(is);
   return read_ply_body(is, header_lines);
 }
+
+bool is_reserved_face_key(std::string_view name) { return name == "material" || name == "label" || name == "id"; }
 
 bool is_obj_line(std::string_view line) {
   if (line.starts_with("#MRGB ")) return true;  // ZBrush vertex colors, which precede the vertices.
@@ -1309,14 +1311,14 @@ PlyMesh read_obj_as_ply(std::istream& is) {
                       [&](const Wedge& wedge) { return vertex_infos[wedge.vertex].has_color ? wedge.vertex : -1; });
   // Without normals, the edges between faces of different smoothing groups (or with smoothing off) are sharp.
   if (normals.empty() && ranges::any_of(face_smoothing, [](int sg) { return sg != k_default_smoothing; })) {
-    ply.ensure_face_ids();
+    ply.ensure_face_labels();
     remove_illegal_elements(ply);  // (The remaining faces keep their ids.)
     const PlyAdjacency adj(ply);
     for_int(k, adj.num_corners()) {
       const int k2 = adj.opp(k);
       if (k2 < k) continue;  // Consider each interior edge once.
-      const int sg1 = face_smoothing[ply._face_ids[adj.face(k)] - 1];
-      const int sg2 = face_smoothing[ply._face_ids[adj.face(k2)] - 1];
+      const int sg1 = face_smoothing[ply._face_labels[adj.face(k)]];
+      const int sg2 = face_smoothing[ply._face_labels[adj.face(k2)]];
       if (sg1 == k_no_smoothing || sg1 != sg2)
         ply._edge_vertices.push(V(ply._face_vertices[k], ply._face_vertices[adj.next(k)]));
     }
@@ -1818,8 +1820,11 @@ PlyMesh read_m_as_ply(std::istream& is, bool* has_wids) {
     report_dropped_keys(dropped_names);
     ply.remove_edges(is_undefined);
   }
-  if (!IdMap::are_consecutive(text.vertex_ids)) ply._vertex_ids = std::move(text.vertex_ids);
-  if (!IdMap::are_consecutive(text.face_ids)) ply._face_ids = std::move(text.face_ids);
+  const auto labels_from_ids = [](CArrayView<int> ids) {
+    return IdMap::are_consecutive(ids) ? Array<int>{} : transformed(ids, [](int id) { return id - 1; });
+  };
+  ply._vertex_labels = labels_from_ids(text.vertex_ids);
+  ply._face_labels = labels_from_ids(text.face_ids);
   return ply;
 }
 
@@ -1913,23 +1918,23 @@ void PlyMesh::ensure_wedge_vertex() {
   if (_wedge_vertex.empty()) _wedge_vertex = Array<int>(range(_points.num()));
 }
 
-void PlyMesh::ensure_vertex_ids() {
-  if (_vertex_ids.empty()) _vertex_ids = Array<int>(range(1, num_mesh_vertices() + 1));
+void PlyMesh::ensure_vertex_labels() {
+  if (_vertex_labels.empty()) _vertex_labels = Array<int>(range(num_mesh_vertices()));
 }
 
-void PlyMesh::ensure_face_ids() {
-  if (_face_ids.empty()) _face_ids = Array<int>(range(1, num_faces() + 1));
+void PlyMesh::ensure_face_labels() {
+  if (_face_labels.empty()) _face_labels = Array<int>(range(num_faces()));
 }
 
-int PlyMesh::max_vertex_id() const { return _vertex_ids.num() ? max(_vertex_ids) : num_mesh_vertices(); }
+int PlyMesh::max_vertex_label() const { return _vertex_labels.num() ? max(_vertex_labels) : num_mesh_vertices() - 1; }
 
-int PlyMesh::max_face_id() const { return _face_ids.num() ? max(_face_ids) : num_faces(); }
+int PlyMesh::max_face_label() const { return _face_labels.num() ? max(_face_labels) : num_faces() - 1; }
 
 void PlyMesh::remove_faces(CArrayView<bool> remove) {
   const int nf = num_faces();
   assertx(remove.num() == nf);
   if (!contains(remove, true)) return;
-  ensure_face_ids();
+  ensure_face_labels();
   Array<int> new_face_vertices, new_face_start{0};
   Array<int> kept;
   for_int(f, nf) {
@@ -1944,7 +1949,7 @@ void PlyMesh::remove_faces(CArrayView<bool> remove) {
     if (array.num()) array = transformed(kept, [&](int f) { return array[f]; });
   };
   gather(_face_matids);
-  gather(_face_ids);
+  gather(_face_labels);
   gather(_face_colors);
   for (Key& key : _face_keys) {
     const int stride = max(key.dim, 1);
@@ -2012,19 +2017,19 @@ void PlyMesh::select_wedges(CArrayView<int> kept) {
 void PlyMesh::remove_vertices(CArrayView<bool> remove) {
   if (!contains(remove, true)) return;
   ensure_wedge_vertex();
-  ensure_vertex_ids();
+  ensure_vertex_labels();
   const int nv = num_mesh_vertices();
   Array<int> kept;
   for_int(w, _points.num()) if (!remove[_wedge_vertex[w]]) kept.push(w);
   select_wedges(kept);
-  Array<int> new_vertex(nv, -1), new_vertex_ids;
+  Array<int> new_vertex(nv, -1), new_vertex_labels;
   for_int(v, nv) {
     if (remove[v]) continue;
-    new_vertex[v] = new_vertex_ids.num();
-    new_vertex_ids.push(_vertex_ids[v]);
+    new_vertex[v] = new_vertex_labels.num();
+    new_vertex_labels.push(_vertex_labels[v]);
   }
   for (int& v : _wedge_vertex) v = new_vertex[v];
-  _vertex_ids = std::move(new_vertex_ids);
+  _vertex_labels = std::move(new_vertex_labels);
 }
 
 int PlyMesh::append_wedge_copy(int w, int v) {
@@ -2130,8 +2135,8 @@ void write_ply(std::ostream& os, const PlyMesh& ply) {
   assertx(ply._corner_uvs.empty() || ply._corner_uvs.num() == ply._face_vertices.num());
   assertx(ply._wedge_vertex.empty() || ply._wedge_vertex.num() == nv);
   assertx(ply._face_matids.empty() || ply._face_matids.num() == nf);
-  assertx(ply._vertex_ids.empty() || ply._vertex_ids.num() == ply.num_mesh_vertices());
-  assertx(ply._face_ids.empty() || ply._face_ids.num() == nf);
+  assertx(ply._vertex_labels.empty() || ply._vertex_labels.num() == ply.num_mesh_vertices());
+  assertx(ply._face_labels.empty() || ply._face_labels.num() == nf);
   assertx(ply._face_colors.empty() || ply._face_colors.num() == nf);
   const bool has_alpha = ranges::any_of(ply._colors, [](const Pixel& pixel) { return pixel[3] != 255; });
   int max_face_size = 0;
@@ -2166,8 +2171,8 @@ void write_ply(std::ostream& os, const PlyMesh& ply) {
   if (ne) os << "element edge " << ne << "\nproperty int vertex1\nproperty int vertex2\n";
   if (ply._wedge_vertex.num()) os << "element wedge_vertex " << nv << "\nproperty int vertex\n";
   if (ply._face_matids.num()) os << "element face_material " << nf << "\nproperty ushort matid\n";
-  if (ply._vertex_ids.num()) os << "element vertex_id " << ply._vertex_ids.num() << "\nproperty int id\n";
-  if (ply._face_ids.num()) os << "element face_id " << nf << "\nproperty int id\n";
+  if (ply._vertex_labels.num()) os << "element vertex_label " << ply._vertex_labels.num() << "\nproperty int label\n";
+  if (ply._face_labels.num()) os << "element face_label " << nf << "\nproperty int label\n";
   const auto write_key_headers = [&](CArrayView<PlyMesh::Key> keys, const char* family, int count) {
     for (const PlyMesh::Key& key : keys) {
       assertx(key.name != "" && key.name.find_first_of(" \t\n") == string::npos);
@@ -2178,7 +2183,7 @@ void write_ply(std::ostream& os, const PlyMesh& ply) {
     }
   };
   for (const PlyMesh::Key& key : ply._wedge_keys) assertx(key.name != "vertex");
-  for (const PlyMesh::Key& key : ply._face_keys) assertx(key.name != "material" && key.name != "id");
+  for (const PlyMesh::Key& key : ply._face_keys) assertx(!is_reserved_face_key(key.name));
   write_key_headers(ply._wedge_keys, "wedge", nv);
   write_key_headers(ply._edge_keys, "edge", ne);
   write_key_headers(ply._face_keys, "face", nf);
@@ -2227,12 +2232,12 @@ void write_ply(std::ostream& os, const PlyMesh& ply) {
     writer.put_int(assert_narrow_cast<uint16_t>(matid));
     writer.end_instance();
   }
-  for (const int id : ply._vertex_ids) {
-    writer.put_int(int32_t{id});
+  for (const int label : ply._vertex_labels) {
+    writer.put_int(int32_t{label});
     writer.end_instance();
   }
-  for (const int id : ply._face_ids) {
-    writer.put_int(int32_t{id});
+  for (const int label : ply._face_labels) {
+    writer.put_int(int32_t{label});
     writer.end_instance();
   }
   const auto write_key_values = [&](CArrayView<PlyMesh::Key> keys, int count) {

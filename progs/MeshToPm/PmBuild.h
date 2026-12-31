@@ -30,7 +30,7 @@ struct PmRecorder {
   // info._has_rgb, then duv if info._has_uv.  (It is a std::vector because it may exceed the int size of an Array.)
   std::vector<float> wad_values;
   [[nodiscard]] int wad_stride() const { return 3 + (info._has_rgb ? 3 : 0) + (info._has_uv ? 2 : 0); }
-  Array<int> removed_original_ids;  // For each recorded collapse, the original id of vt.
+  Array<int> removed_original_labels;  // For each recorded collapse, the original label of vt.
   // Returns the full form of vsplits[i], whose wedge attribute deltas end at the given delta index.
   [[nodiscard]] Vsplit vsplit(int i, int wad_end) const;
   // Call func(Vsplit&&) on the full form of each vsplit, in progressive mesh order (the reverse of collapse order).
@@ -62,9 +62,9 @@ void write_pm(std::ostream& os, const AWMesh& base_mesh, const PMeshInfo& info, 
 // Fill the (empty) progressive mesh from the (finalized) recorder.
 void make_pmesh(const AWMesh& base_mesh, const PMeshInfo& info, const PmRecorder& recorder, PMesh& pmesh);
 
-// Returns the original ids of the vertices of the progressive mesh, in its vertex order: those of the base mesh,
-// then those created by the vsplits (none if recorder is null).
-[[nodiscard]] Array<int> pm_original_ids(const WorkMesh& mesh, const PmRecorder* recorder);
+// Returns the original labels of the vertices of the progressive mesh, in its vertex order: those of the base
+// mesh, then those created by the vsplits (none if recorder is null).
+[[nodiscard]] Array<int> pm_original_labels(const WorkMesh& mesh, const PmRecorder* recorder);
 
 }  // namespace hh
 

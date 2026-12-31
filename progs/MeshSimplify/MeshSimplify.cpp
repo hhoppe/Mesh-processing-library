@@ -454,7 +454,7 @@ bool poszfacenormal = false;  // Prevent edge collapses that would create face n
 bool dihallow = false;        // Penalize but allow bad dihedral angles.
 int invertexorder = 0;        // Remove vertices in reverse order (2=fix_edges).
 bool wedge_materials = true;  // Material boundaries imply wedge boundaries; introduced for DirectX 1996-07-25.
-string original_indices;      // Write the PM's original vertex indices in order to a file.
+string original_indices;      // Write the PM's original 0-based vertex indices in order to a file.
 // With strict_sharp 2, the minimum number of boundary vertices of each chart (material id), e.g., 4 to keep the charts
 // from becoming single triangles.
 int min_chart_bnd_vertices = 0;
@@ -4903,7 +4903,8 @@ void do_count_legal() {
   showf("legal edges: %d of %d\n", nlegal, mesh.num_edges());
 }
 
-// Write the cost of each edge collapse (for testing): the ids of its vertices, then the cost (BIGFLOAT if illegal).
+// Write the cost of each edge collapse (for testing): the 0-based labels of its vertices, then the cost (BIGFLOAT
+// if illegal).
 void do_print_costs(Args& args) {
   perhaps_initialize();
   WFile fi(args.get_filename());
@@ -4911,7 +4912,8 @@ void do_print_costs(Args& args) {
   for (Edge e : mesh.edges()) {
     const int id1 = mesh.vertex_id(mesh.vertex1(e)), id2 = mesh.vertex_id(mesh.vertex2(e));
     const EcolResult r = try_ecol(e, false);
-    fi() << csform(str, "%d %d %.9g\n", min(id1, id2), max(id1, id2), r.result == R_success ? r.cost : BIGFLOAT);
+    fi() << csform(str, "%d %d %.9g\n", min(id1, id2) - 1, max(id1, id2) - 1,
+                   r.result == R_success ? r.cost : BIGFLOAT);
   }
 }
 
@@ -4920,7 +4922,7 @@ void write_original_indices() {
                                      views::transform([&](Vertex v) { return mesh.vertex_id(v); })};
   WFile fi(original_indices);
   fi() << sform("%d\n", base_mesh_indices.num() + ar_vt_indices.num());
-  for (const int vi : concatenate(base_mesh_indices, reverse(ar_vt_indices))) fi() << sform("%d\n", vi);
+  for (const int vi : concatenate(base_mesh_indices, reverse(ar_vt_indices))) fi() << sform("%d\n", vi - 1);
 }
 
 }  // namespace
@@ -5015,7 +5017,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(mresid, "maxresidual : then stop simplification");
   HH_ARGSP(maxvalence, "val : prevent ecols creating verts > valence");
   HH_ARGSF(poszfacenormal, ": prevent facenormal from having nor_z < 0");
-  HH_ARGSP(original_indices, "file.txt : output original vertex indices in creation order");
+  HH_ARGSP(original_indices, "file.txt : write the 0-based original vertex indices");
   HH_ARGSD(count_legal, ": print the number of legal edge collapses (<unlisted>)");
   HH_ARGSD(print_costs, "file : write the cost of each edge collapse (<unlisted>)");
   {

@@ -241,7 +241,7 @@ Array<MeshSimplifier::CollapseCost> MeshSimplifier::collapse_costs(const Options
   return costs;
 }
 
-Array<int> MeshSimplifier::pm_original_ids() const { return hh::pm_original_ids(_mesh, _recorder.get()); }
+Array<int> MeshSimplifier::pm_original_labels() const { return hh::pm_original_labels(_mesh, _recorder.get()); }
 
 void MeshSimplifier::finalize_pm() {
   assertx(_recorder && !_finalized);

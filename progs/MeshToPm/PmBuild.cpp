@@ -48,7 +48,7 @@ void start_recording(const WorkMesh& mesh, PmRecorder& recorder) {
   // vertex has a single wedge), but it can exceed it slightly (by 0.14% in one test mesh).
   const int nw = recorder.info._full_nwedges;
   recorder.wad_values.reserve(size_t(nw + nw / 64) * recorder.wad_stride());
-  recorder.removed_original_ids.reserve(nv);
+  recorder.removed_original_labels.reserve(nv);
   recorder.num_faces_at_start = recorder.info._full_nfaces;
 }
 
@@ -196,7 +196,7 @@ void collapse(WorkMesh& mesh, const EcolConfig& config, PmRecorder* recorder) {
   assertx(vspl.ar_wad.num() == vspl.expected_wad_num(recorder->info));  // The count need not be stored.
   recorder->vsplits.push(
       CompactVsplit{vspl.flclw, vspl.vad_large.dpoint, vspl.vlr_offset1, vspl.code, vspl.fl_matid, vspl.fr_matid});
-  recorder->removed_original_ids.push(mesh._vertex_original_id[vt]);
+  recorder->removed_original_labels.push(mesh._vertex_original_label[vt]);
 }
 
 Vsplit PmRecorder::vsplit(int i, int wad_end) const {
@@ -264,14 +264,14 @@ void make_pmesh(const AWMesh& base_mesh, const PMeshInfo& info, const PmRecorder
   recorder.for_each_vsplit_in_pm_order([&](Vsplit&& vspl) { pmesh._vsplits.push(std::move(vspl)); });
 }
 
-Array<int> pm_original_ids(const WorkMesh& mesh, const PmRecorder* recorder) {
-  Array<int> ids;
-  for_int(v, mesh._vertices.num()) if (mesh.vertex_alive(v)) ids.push(mesh._vertex_original_id[v]);
-  sort(ids);
+Array<int> pm_original_labels(const WorkMesh& mesh, const PmRecorder* recorder) {
+  Array<int> labels;
+  for_int(v, mesh._vertices.num()) if (mesh.vertex_alive(v)) labels.push(mesh._vertex_original_label[v]);
+  sort(labels);
   if (recorder)
-    for_int(i, recorder->removed_original_ids.num())
-        ids.push(recorder->removed_original_ids[recorder->removed_original_ids.num() - 1 - i]);
-  return ids;
+    for_int(i, recorder->removed_original_labels.num())
+        labels.push(recorder->removed_original_labels[recorder->removed_original_labels.num() - 1 - i]);
+  return labels;
 }
 
 }  // namespace hh

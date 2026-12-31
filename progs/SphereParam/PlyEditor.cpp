@@ -11,10 +11,10 @@ PlyEditor::PlyEditor(PlyMesh ply) : _ply(std::move(ply)) {
   _ply.fold_corner_uvs();
   _ply.check_wedges();
   _ply.ensure_wedge_vertex();
-  _ply.ensure_vertex_ids();
-  _ply.ensure_face_ids();
-  _max_vertex_id = _ply.max_vertex_id();
-  _max_face_id = _ply.max_face_id();
+  _ply.ensure_vertex_labels();
+  _ply.ensure_face_labels();
+  _max_vertex_label = _ply.max_vertex_label();
+  _max_face_label = _ply.max_face_label();
   remove_illegal_elements(_ply);
   _opp = PlyAdjacency(_ply).release_opp();
   const int nf = _ply.num_faces(), nv = _ply.num_mesh_vertices();
@@ -91,7 +91,7 @@ int PlyEditor::add_face(int source_face, const Vec3<int>& wedges) {
   _face_removed.push(false);
   _ply._face_vertices.push_array(wedges);
   _ply._face_start.push(_ply._face_vertices.num());
-  _ply._face_ids.push(++_max_face_id);
+  _ply._face_labels.push(++_max_face_label);
   if (_ply._face_matids.num()) _ply._face_matids.push(int(_ply._face_matids[source_face]));
   if (_ply._face_colors.num()) _ply._face_colors.push(Pixel(_ply._face_colors[source_face]));
   for (PlyMesh::Key& key : _ply._face_keys) {
@@ -111,7 +111,7 @@ int PlyEditor::split_edge(int k, float frac1) {
   const int v1 = vertex(k), v2 = vertex(m), vs1 = vertex(k2), vs2 = vertex(m2);
   const int wv1f1 = wedge(k), wv2f1 = wedge(k1), wv2f2 = wedge(m), wv1f2 = wedge(m1);
   const int vn = num_vertices();
-  _ply._vertex_ids.push(++_max_vertex_id);
+  _ply._vertex_labels.push(++_max_vertex_label);
   const int wn1 = add_interpolated_wedge(wv1f1, wv2f1, frac1, vn);
   const int wn2 = wv1f1 == wv1f2 && wv2f1 == wv2f2 ? wn1 : add_interpolated_wedge(wv1f2, wv2f2, frac1, vn);
   const int f1 = face(k), f2 = face(m);

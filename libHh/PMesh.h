@@ -302,9 +302,9 @@ class AWMesh : public WMesh {
 
   // Fill _opp from _faces (whose wedges must refer to vertices), by matching each half-edge (a, b) with (b, a).
   // Die if any edge is non-manifold or inconsistently oriented, after reporting the first few in face order.  The
-  // messages show vertex_ids[v] and face_ids[f] if these are given, and otherwise the indices v and f.
-  void build_face_adjacency(CArrayView<int> vertex_ids = CArrayView<int>(nullptr, 0),
-                            CArrayView<int> face_ids = CArrayView<int>(nullptr, 0));
+  // messages show vertex_labels[v] and face_labels[f] if these are given, and otherwise the indices v and f.
+  void build_face_adjacency(CArrayView<int> vertex_labels = CArrayView<int>(nullptr, 0),
+                            CArrayView<int> face_labels = CArrayView<int>(nullptr, 0));
 
  private:
   void apply_vsplit_ancestry(Ancestry* ancestry, int vs, bool isr, int onumwedges, int code, int wvlfl, int wvrfr,

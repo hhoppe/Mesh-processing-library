@@ -783,7 +783,7 @@ and `FilterPM`, the option `-toply` makes the final output on stdout a PLY file 
 `MeshToPm` and `FilterPM` also write the current mesh at any point with `-outply file.ply`, and
 `SphereParam -to ply` writes the mesh with its spherical parameterization as lat-lon uv coordinates.
 Such a file has one PLY vertex per wedge, followed by trailing elements (which other PLY readers can ignore) that
-record the mesh vertices, materials, ids, and other numeric or flag attributes of the wedges, edges, and faces, so
+record the mesh vertices, materials, labels, and other numeric or flag attributes of the wedges, edges, and faces, so
 that reading it reproduces the mesh (other vertex, corner, and edge keys are dropped with a warning).
 Its `comment` header lines record its provenance, like the `#` header lines of a `*.m` mesh file.
 See [PLY files](../libHh/PLY.md) for the details.

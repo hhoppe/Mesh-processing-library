@@ -54,10 +54,10 @@ WorkMesh::WorkMesh(AWMesh&& awmesh, const PMeshInfo& pminfo) : AWMesh(std::move(
   const int nv = _vertices.num(), nf = _faces.num();
   if (!nf) assertnever("The mesh has no faces");
   assertx(nf <= std::numeric_limits<int>::max() / 3);  // So that any corner index 3 * f + j fits in an int.
-  _vertex_original_id.init(nv);
-  for_int(v, nv) _vertex_original_id[v] = v + 1;
-  _face_original_id.init(nf);
-  for_int(f, nf) _face_original_id[f] = f + 1;
+  _vertex_original_label.init(nv);
+  for_int(v, nv) _vertex_original_label[v] = v;
+  _face_original_label.init(nf);
+  for_int(f, nf) _face_original_label[f] = f;
   _vflags.init(nv, uchar{0});
   _has_rgb = pminfo._has_rgb;
   _has_uv = pminfo._has_uv;
@@ -111,7 +111,8 @@ void WorkMesh::build_vertex_adjacency() {
   for_int(v, nv) {
     if (!not_nice[v]) continue;
     if (num_not_nice++ < k_max_reports)
-      showdf("Vertex %d: its %d faces do not form a single fan\n", mesh._vertex_original_id[v], nfaces_of_vertex[v]);
+      showdf("Vertex %d (0-based): its %d faces do not form a single fan\n", mesh._vertex_original_label[v],
+             nfaces_of_vertex[v]);
   }
   if (num_not_nice)
     assertnever(
@@ -131,11 +132,13 @@ void write_wedge_attributes(LineWriter& w, const WorkMesh& mesh, int wedge) {
 
 void WorkMesh::write(std::ostream& os) const {
   const WorkMesh& mesh = *this;
+  const auto vertex_id = [&](int v) { return mesh._vertex_original_label[v] + 1; };  // The ids are 1-based.
+  const auto face_id = [&](int f) { return mesh._face_original_label[f] + 1; };
   LineWriter w;
   for_int(v, mesh._vertices.num()) {
     if (!mesh.vertex_alive(v)) continue;
     const Point& p = mesh._vertices[v].attrib.point;
-    w << "Vertex " << mesh._vertex_original_id[v] << ' ';
+    w << "Vertex " << vertex_id(v) << ' ';
     for_int(c, 3) w << ' ' << p[c];
     const bool unique_wedge = !mesh.vertex_has_multiple_wedges(v);
     const bool global = mesh._vflags[v] & WorkMesh::k_vflag_global;
@@ -149,8 +152,8 @@ void WorkMesh::write(std::ostream& os) const {
   }
   for_int(f, mesh._faces.num()) {
     if (!mesh.face_alive(f)) continue;
-    w << "Face " << mesh._face_original_id[f] << ' ';
-    for_int(j, 3) w << ' ' << mesh._vertex_original_id[mesh.vertex(f, j)];
+    w << "Face " << face_id(f) << ' ';
+    for_int(j, 3) w << ' ' << vertex_id(mesh.vertex(f, j));
     const string& material = mesh._materials.get(mesh._faces[f].attrib.matid);
     if (material != "") w << " {" << material << '}';
     w.write_line(os);
@@ -158,7 +161,7 @@ void WorkMesh::write(std::ostream& os) const {
   for_int(v, mesh._vertices.num()) {
     if (!mesh.vertex_alive(v) || !mesh.vertex_has_multiple_wedges(v)) continue;
     for (const int f : mesh.ccw_faces(v, mesh._someface[v])) {
-      w << "Corner " << mesh._vertex_original_id[v] << ' ' << mesh._face_original_id[f] << " {";
+      w << "Corner " << vertex_id(v) << ' ' << face_id(f) << " {";
       write_wedge_attributes(w, mesh, mesh.get_wvf(v, f));
       w << '}';
       w.write_line(os);
@@ -177,7 +180,8 @@ AWMesh WorkMesh::compact_awmesh() const {
   awmesh._materials = mesh._materials;
   Array<int> live_vertices;
   for_int(v, mesh._vertices.num()) if (mesh.vertex_alive(v)) live_vertices.push(v);
-  sort(live_vertices, [&](int v1, int v2) { return mesh._vertex_original_id[v1] < mesh._vertex_original_id[v2]; });
+  sort(live_vertices,
+       [&](int v1, int v2) { return mesh._vertex_original_label[v1] < mesh._vertex_original_label[v2]; });
   const int nv = live_vertices.num();
   Array<int> new_vertex(mesh._vertices.num(), -1);
   awmesh._vertices.init(nv);
@@ -237,7 +241,7 @@ PMeshInfo WorkMesh::full_mesh_info() const {
 void WorkMesh::ok() const {
   const int nv = _vertices.num(), nf = _faces.num();
   assertx(_opp.num() == 3 * nf && _someface.num() == nv && _vflags.num() == nv);
-  assertx(_vertex_original_id.num() == nv && _face_original_id.num() == nf);
+  assertx(_vertex_original_label.num() == nv && _face_original_label.num() == nf);
   for_int(f, nf) {
     if (!face_alive(f)) continue;
     assertx(_materials.ok(_faces[f].attrib.matid));

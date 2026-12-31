@@ -858,11 +858,11 @@ PlyMesh GMesh::to_ply() const {
     ply._wedge_vertex.init(nw);
     for_int(i, nw) ply._wedge_vertex[i] = wedges[order[i]].vertex;
   }
-  // The ids of the vertices and faces, unless they are consecutive.
+  // The labels of the vertices and faces, i.e., their ids minus one, unless they are consecutive.
   if (!ranges::all_of(range(nv), [&](int i) { return vertex_id(va[i]) == i + 1; }))
-    ply._vertex_ids = transformed(va, [&](Vertex v) { return vertex_id(v); });
+    ply._vertex_labels = transformed(va, [&](Vertex v) { return vertex_id(v) - 1; });
   if (!ranges::all_of(range(fa.num()), [&](int i) { return face_id(fa[i]) == i + 1; }))
-    ply._face_ids = transformed(fa, [&](Face f) { return face_id(f); });
+    ply._face_labels = transformed(fa, [&](Face f) { return face_id(f) - 1; });
   // The faces.
   ply._face_vertices.init(corner_wedges.num());
   for_int(j, corner_wedges.num()) ply._face_vertices[j] = new_index[corner_wedges[j]];
@@ -893,7 +893,7 @@ PlyMesh GMesh::to_ply() const {
     for_int(fi, nf) face_table.classify(face_cstring(fi), true);
     Array<string> unused_dropped_keys;
     const Array<string> face_record_keys = face_table.layout(
-        [](const string& key, int dim) { return dim >= 0 && key != "matid" && key != "material" && key != "id"; },
+        [](const string& key, int dim) { return dim >= 0 && key != "matid" && !is_reserved_face_key(key); },
         unused_dropped_keys);
     const int stride = face_table.record_size();
     std::vector<float> face_records(size_t(nf) * stride);
@@ -1274,7 +1274,7 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
     }
     return str;
   };
-  const auto mesh_vertex_id = [&](int v) { return ply._vertex_ids.num() ? ply._vertex_ids[v] : v + 1; };
+  const auto mesh_vertex_id = [&](int v) { return ply.vertex_label(v) + 1; };
   for_int(v, nv) {
     Vertex gv = create_vertex_private(mesh_vertex_id(v));
     set_point(gv, ply._points[first_wedge[v]]);
@@ -1294,7 +1294,7 @@ void GMesh::init_from_ply(const PlyMesh& ply) {
       num_illegal++;
       continue;
     }
-    Face gf = create_face_private(ply._face_ids.num() ? ply._face_ids[f] : f + 1, va);
+    Face gf = create_face_private(ply.face_label(f) + 1, va);
     if (const string s = ply.face_string(f); s != "") set_string(gf, s.c_str());
     for_int(j, wedges.num()) {
       const int w = wedges[j];

@@ -65,7 +65,7 @@ void load_mesh() {
     for (const PlyMesh::Key& key : ply._face_keys) omit = omit || (is_omitted_key(key.name) && key.has_value(f));
     if (omit) continue;
     if (ply.face(f).num() != 3)
-      assertnever(sform("Face %d is not a triangle", ply._face_ids.num() ? ply._face_ids[f] : f + 1));
+      assertnever(sform("Face %d (id %d in a .m file) is not a triangle", ply.face_label(f), ply.face_label(f) + 1));
     kept_faces.push(f);
   }
   const int num_kept = kept_faces.num();

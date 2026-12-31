@@ -19,8 +19,9 @@ namespace hh {
 // - "wedge_vertex" (property int "vertex"): the 0-based mesh vertex of each PLY vertex;
 // - "face_material" (property ushort "matid"): the material of each face, whose string is given by a header line
 //   "comment material <matid> <string>";
-// - "vertex_id" (property int "id", one per mesh vertex) and "face_id" (property int "id"): the 1-based ids of the
-//   mesh vertices and faces (as in a .m file), if these are not consecutive;
+// - "vertex_label" (one per mesh vertex) and "face_label" (each with property int "label"): the labels of the mesh
+//   vertices and faces, if these are not 0, 1, ....  They are distinct nonnegative integers that remain attached
+//   to the vertices and faces when others are removed; each is the (1-based) id in a .m file minus one;
 // - "wedge_<key>", "edge_<key>", and "face_<key>", with one instance per PLY vertex, edge, or face: either
 //   (properties float "c0", "c1", ...) the numeric vector value of attribute <key>, with NaN in all components for
 //   an absent value, or (property uchar "flag") whether the instance has the valueless attribute <key>.
@@ -51,8 +52,8 @@ struct PlyMesh {
   Array<Uv> _corner_uvs;      // Parallel to _face_vertices (face list "texcoord"), or empty.
   Array<int> _wedge_vertex;   // Per vertex, its 0-based mesh vertex; empty if each PLY vertex is a mesh vertex.
   Array<int> _face_matids;    // Per face, its material; empty if all faces have material 0.
-  Array<int> _vertex_ids;     // Per mesh vertex, its 1-based id; empty if the ids are 1, 2, ....
-  Array<int> _face_ids;       // Per face, its 1-based id; empty if the ids are 1, 2, ....
+  Array<int> _vertex_labels;  // Per mesh vertex, its label; empty if the labels are 0, 1, ....
+  Array<int> _face_labels;    // Per face, its label; empty if the labels are 0, 1, ....
   Array<string> _materials;   // Material strings, indexed by matid (possibly empty).
   Array<Key> _wedge_keys;
   Array<Vec2<int>> _edge_vertices;  // Per edge (element "edge"), its two PLY vertices.
@@ -65,6 +66,8 @@ struct PlyMesh {
   void add_comment_lines(std::string_view text);
   [[nodiscard]] int num_faces() const { return max(_face_start.num() - 1, 0); }
   [[nodiscard]] CArrayView<int> face(int f) const { return _face_vertices.slice(_face_start[f], _face_start[f + 1]); }
+  [[nodiscard]] int vertex_label(int v) const { return _vertex_labels.num() ? _vertex_labels[v] : v; }
+  [[nodiscard]] int face_label(int f) const { return _face_labels.num() ? _face_labels[f] : f; }
   [[nodiscard]] int face_matid(int f) const { return _face_matids.num() ? _face_matids[f] : 0; }
   // Returns the number of mesh vertices, given _wedge_vertex.
   [[nodiscard]] int num_mesh_vertices() const;
@@ -108,18 +111,19 @@ struct PlyMesh {
 
   // Returns the mesh vertex of wedge w.
   [[nodiscard]] int mesh_vertex(int w) const { return _wedge_vertex.num() ? _wedge_vertex[w] : w; }
-  // Make the optional array _wedge_vertex, _vertex_ids, or _face_ids explicit.
+  // Make the optional array _wedge_vertex, _vertex_labels, or _face_labels explicit.
   void ensure_wedge_vertex();
-  void ensure_vertex_ids();
-  void ensure_face_ids();
-  [[nodiscard]] int max_vertex_id() const;
-  [[nodiscard]] int max_face_id() const;
-  // Remove the faces f for which remove[f] is true; the other faces keep their order and ids.
+  void ensure_vertex_labels();
+  void ensure_face_labels();
+  // Return the largest label, or -1 if there are no elements.
+  [[nodiscard]] int max_vertex_label() const;
+  [[nodiscard]] int max_face_label() const;
+  // Remove the faces f for which remove[f] is true; the other faces keep their order and labels.
   void remove_faces(CArrayView<bool> remove);
   // Remove the edges i (of the element "edge") for which remove[i] is true.
   void remove_edges(CArrayView<bool> remove);
   // Remove the vertices v for which remove[v] is true, with all their wedges (which no face may use); the other
-  // vertices keep their order and ids.
+  // vertices keep their order and labels.
   void remove_vertices(CArrayView<bool> remove);
   // Keep only the wedges kept[0], kept[1], ..., which become the wedges 0, 1, ..., and update the faces and edges
   // accordingly.  Every wedge used by a face must be kept.  An edge is removed if one of its vertices has no more
@@ -161,6 +165,10 @@ struct PlyMesh {
 
 // Read a PLY file (its header and body).
 [[nodiscard]] PlyMesh read_ply(std::istream& is);
+
+// Returns true if the key cannot be stored in PlyMesh::_face_keys, because its element "face_<key>" would conflict
+// with "face_material", "face_label", or the obsolete "face_id".
+[[nodiscard]] bool is_reserved_face_key(std::string_view name);
 
 // Returns true if the line (the first one that is neither blank nor a comment) belongs to a Wavefront OBJ file
 // rather than a mesh file.

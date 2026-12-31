@@ -1406,7 +1406,7 @@ void AWMesh::split_edge(int f, int j, float frac1) {
   link_corners(3 * fnew1 + 2, 3 * fnew2 + 2);
 }
 
-void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> face_ids) {
+void AWMesh::build_face_adjacency(CArrayView<int> vertex_labels, CArrayView<int> face_labels) {
   const int nv = _vertices.num(), nf = _faces.num();
   const int nc = assert_narrow_cast<int>(int64_t{nf} * 3);  // Number of corners; die if it overflows.
   const auto vertex = [&](int f, int j) { return _wedges[_faces[f].wedges[j]].vertex; };
@@ -1439,11 +1439,11 @@ void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> fa
     }
   });
   // Report the bad edges deterministically, in the order of the faces.
-  const auto vertex_id = [&](int v) { return vertex_ids.num() ? vertex_ids[v] : v; };
-  const auto face_id = [&](int f) { return face_ids.num() ? face_ids[f] : f; };
+  const auto vertex_label = [&](int v) { return vertex_labels.num() ? vertex_labels[v] : v; };
+  const auto face_label = [&](int f) { return face_labels.num() ? face_labels[f] : f; };
   const auto faces_with_hedge = [&](int a, int b) {  // The faces with the half-edge (a, b).
     string s;
-    for_intL(i, hstart[a], hstart[a + 1]) if (hedge_end(hlist[i]) == b) s += sform(" %d", face_id(hlist[i] / 3));
+    for_intL(i, hstart[a], hstart[a + 1]) if (hedge_end(hlist[i]) == b) s += sform(" %d", face_label(hlist[i] / 3));
     return s;
   };
   constexpr int k_max_reports = 5;
@@ -1452,8 +1452,8 @@ void AWMesh::build_face_adjacency(CArrayView<int> vertex_ids, CArrayView<int> fa
     if (_opp[c] != k_bad_edge) continue;
     const int a = hedge_start(c), b = hedge_end(c);
     if (num_bad_edges++ < k_max_reports)
-      showdf("Edge (%d, %d) is in faces%s, and (%d, %d) in faces%s\n", vertex_id(a), vertex_id(b),
-             faces_with_hedge(a, b).c_str(), vertex_id(b), vertex_id(a), faces_with_hedge(b, a).c_str());
+      showdf("Edge (%d, %d) (0-based) is in faces%s, and (%d, %d) in faces%s\n", vertex_label(a), vertex_label(b),
+             faces_with_hedge(a, b).c_str(), vertex_label(b), vertex_label(a), faces_with_hedge(b, a).c_str());
   }
   if (num_bad_edges)
     assertnever(

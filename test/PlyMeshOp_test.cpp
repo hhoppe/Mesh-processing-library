@@ -99,11 +99,11 @@ void test_remove_illegal_elements() {
       {4, 1, 3, 5},  // Legal.
   };
   PlyMesh ply = create_mesh(6, faces);
-  ply._face_ids = {1, 2, 3, 4, 5, 6, 7};
+  ply._face_labels = {0, 1, 2, 3, 4, 5, 6};
   ply._edge_vertices = {V(1, 0), V(2, 3), V(5, 3), V(0, 5)};
   ply._edge_keys.push(PlyMesh::Key{"sharp", 0, {1.f, 1.f, 1.f, 0.f}});
   remove_illegal_elements(ply);
-  SHOW(ply._face_vertices, ply._face_start, ply._face_ids, ply._edge_vertices, ply._edge_keys[0].values);
+  SHOW(ply._face_vertices, ply._face_start, ply._face_labels, ply._edge_vertices, ply._edge_keys[0].values);
   const string text = to_text(ply);
   remove_illegal_elements(ply);
   assertx(to_text(ply) == text);
@@ -173,8 +173,8 @@ void test_canonicalize() {
     // These are unordered, V(1, 2) has no attribute, and V(0, 1) replaces the earlier V(1, 0).
     ply._edge_vertices = {V(5, 3), V(4, 3), V(1, 0), V(1, 2), V(0, 1)};
     ply._edge_keys.push(PlyMesh::Key{"width", 1, {1.f, 2.f, 3.f, NAN, 4.f}});
-    ply._vertex_ids = {1, 2, 3, 4, 5};  // Consecutive, so omitted.
-    ply._face_ids = {3, 8};
+    ply._vertex_labels = {0, 1, 2, 3, 4};  // Consecutive, so omitted.
+    ply._face_labels = {2, 7};
     return ply;
   });
   check_canonicalize("matids", [] {

@@ -706,14 +706,16 @@ void write_original_mesh(PMeshIter pmi, CArrayView<Point> sphmap, bool split_mer
   const int nv = ply.num_mesh_vertices();
   if (nv != original_vertex_indices.num())
     assertnever("The original mesh and the progressive mesh differ in vertices");
-  Array<int> vertex_of_id(ply.max_vertex_id() + 1, -1);
-  for_int(v, nv) vertex_of_id[ply._vertex_ids.num() ? ply._vertex_ids[v] : v + 1] = v;
+  Array<int> vertex_of_label(ply.max_vertex_label() + 1, -1);
+  for_int(v, nv) vertex_of_label[ply.vertex_label(v)] = v;
   Array<Point> sph(nv);
   for_int(vi, nv) {
-    int& v = vertex_of_id[original_vertex_indices[vi]];  // (Index starting at 1.)
-    assertx(v >= 0);
-    sph[v] = sphmap[vi];
-    v = -1;  // Each vertex must appear only once.
+    const int label = original_vertex_indices[vi];
+    // Each vertex must appear once.  (This also detects an old file with 1-based indices.)
+    if (!(label >= 0 && label < vertex_of_label.num() && vertex_of_label[label] >= 0))
+      assertnever(sform("The original vertex index %d (0-based) is invalid or repeated", label));
+    sph[vertex_of_label[label]] = sphmap[vi];
+    vertex_of_label[label] = -1;
   }
   write_parameterized_ply_mesh(std::move(ply), std::move(sph), split_meridian);
 }
@@ -869,7 +871,7 @@ int main(int argc, const char** argv) {
   HH_ARGSF(no_rot_align, ": do not rotationally align map with face normals");
   HH_ARGSF(split_meridian, ": split mesh faces at prime meridian (zero lon)");
   HH_ARGSP(original_mesh, "file.m : file containing the original mesh");
-  HH_ARGSP(original_indices, "file.txt : file containing the original vertex indices");
+  HH_ARGSP(original_indices, "file.txt : the 0-based original vertex indices");
   HH_ARGSP(uv_map, "file.uv.sphparam.m : define uv from sph using inverse of a spherical map");
   HH_ARGSP(keep_uv, "bool : do not overwrite mesh uv with lonlat coordinates");
   args.p("-to[", to, "format : set mesh output (mesh, pm, ply, original_mesh)");

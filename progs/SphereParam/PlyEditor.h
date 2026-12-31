@@ -72,12 +72,12 @@ class PlyEditor : noncopyable {
   [[nodiscard]] PlyMesh& ply() { return _ply; }
 
  private:
-  PlyMesh _ply;               // Its arrays _wedge_vertex, _vertex_ids, and _face_ids are present.
+  PlyMesh _ply;               // Its arrays _wedge_vertex, _vertex_labels, and _face_labels are present.
   Array<int> _opp;            // For each corner.
   Array<int> _vertex_corner;  // For each vertex, one of its corners, or -1 if it is removed.
   Array<bool> _face_removed;
-  int _max_vertex_id;
-  int _max_face_id;
+  int _max_vertex_label;
+  int _max_face_label;
 
   int add_interpolated_wedge(int w1, int w2, float frac1, int v);
   int add_face(int source_face, const Vec3<int>& wedges);

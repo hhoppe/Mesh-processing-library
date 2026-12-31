@@ -447,11 +447,11 @@ void canonicalize(PlyMesh& ply, bool keep_wedges, const PlyAdjacency* adjacency)
     for_int(w, ply._points.num()) identity = identity && ply._wedge_vertex[w] == w;
     if (identity) ply._wedge_vertex.init(0);
   }
-  const auto consecutive = [](CArrayView<int> ids) {
-    return ranges::all_of(range(ids.num()), [&](int i) { return ids[i] == i + 1; });
+  const auto consecutive = [](CArrayView<int> labels) {
+    return ranges::all_of(range(labels.num()), [&](int i) { return labels[i] == i; });
   };
-  if (consecutive(ply._vertex_ids)) ply._vertex_ids.init(0);
-  if (consecutive(ply._face_ids)) ply._face_ids.init(0);
+  if (consecutive(ply._vertex_labels)) ply._vertex_labels.init(0);
+  if (consecutive(ply._face_labels)) ply._face_labels.init(0);
   normalize_faces(ply);
   normalize_keys(ply, EElement::face);
   normalize_edges(ply);

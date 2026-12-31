@@ -64,9 +64,9 @@ class MeshSimplifier {
   // Returns the cost of the collapse of each canonical edge of the current mesh (each interior edge once, from its
   // lower-indexed face), with the attribute weights of the current mesh (for testing).
   [[nodiscard]] Array<CollapseCost> collapse_costs(const Options& options) const;
-  // Returns the original ids of the vertices of the progressive mesh, in its vertex order: those of the current
-  // (base) mesh, then those created by the vsplits (none if not recording).
-  [[nodiscard]] Array<int> pm_original_ids() const;
+  // Returns the original labels of the vertices of the progressive mesh, in its vertex order: those of the
+  // current (base) mesh, then those created by the vsplits (none if not recording).
+  [[nodiscard]] Array<int> pm_original_labels() const;
   void finalize_pm();                     // End the recording; no simplify() may follow.
   void write_pm(std::ostream& os) const;  // Write the progressive mesh, after finalize_pm().
   void make_pmesh(PMesh& pmesh) const;    // Fill the (empty) progressive mesh, after finalize_pm().

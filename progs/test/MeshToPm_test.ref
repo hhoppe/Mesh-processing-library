@@ -1,6 +1,6 @@
 bad_nonmanifold: The mesh has 3 half-edges that are non-manifold or inconsistently oriented (reading the mesh with 'Filtermesh -fixvertices -fixfaces' drops such faces and repairs the rest)
 bad_bowtie: The mesh has 1 vertices that are not nice ('Filtermesh -fixvertices' can repair this)
-bad_quad: Face 1 is not a triangle
+bad_quad: Face 0 (id 1 in a .m file) is not a triangle
 bad_orientation: The mesh has 2 half-edges that are non-manifold or inconsistently oriented (reading the mesh with 'Filtermesh -fixvertices -fixfaces' drops such faces and repairs the rest)
 bad_ids warning: Corner vertex does not exist
 bad_ids warning: Edge vertex does not exist

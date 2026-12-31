@@ -33,8 +33,9 @@ has in some of its adjacent faces), followed by trailing elements, which other P
 - `wedge_vertex` (property `int vertex`): the mesh vertex of each PLY vertex, if some mesh vertex has several wedges;
 - `face_material` (property `ushort matid`): the material of each face, whose string is given by a header line
   `comment material <matid> <string>`;
-- `vertex_id` and `face_id` (property `int id`): the 1-based ids of the mesh vertices and faces (as in a `*.m`
-  file), if these are not consecutive;
+- `vertex_label` and `face_label` (property `int label`): the labels of the mesh vertices and faces, if these are
+  not 0, 1, 2, ....  They are distinct nonnegative integers, which a vertex or face keeps when others are removed.
+  Each is the 1-based id of a `*.m` file minus one;
 - `wedge_<key>`, `edge_<key>`, and `face_<key>`, with one instance per PLY vertex, edge (of the element `edge`, with
   properties `int vertex1, vertex2`), or face: either a numeric vector (properties `float c0`, `c1`, ..., with NaN
   in all components for an absent value) or a flag (property `uchar flag`).
@@ -108,9 +109,9 @@ Its PLY output is that of `Filtermesh ... -toply`, apart from the header comment
 - The elements `v` and `c` of `-renamekey`, `-copykey`, and `-assignkey` both refer to the wedges.
 - The faces that `Filtermesh` skips when reading (e.g., one that repeats a directed edge of an earlier face) are
   removed, with a similar warning, only by the first operation that needs the face adjacency (e.g., `-genus`).
-- `-flip` keeps the face attributes and ids, and the edge attributes;
-  `-splitcorners` keeps the face ids, and gives the id of each split vertex to its first new vertex (rather than new
-  ids, or those of its `Ovi` keys), which can also change the order of the vertices;
+- `-flip` keeps the face attributes and labels, and the edge attributes;
+  `-splitcorners` keeps the face labels, and gives the label of each split vertex to its first new vertex (rather than
+  new ones, or those of its `Ovi` keys), which can also change the order of the vertices;
   `-fixvertices` keeps each split vertex on the fan of faces of its first corner, and keeps the edge attributes;
   `-gmerge` keeps the attributes of the merged vertices in their wedges, and does not mark the former boundary edges
   as `sharp`; and `-triangulate` appends the new faces in the order of the faces that it splits.

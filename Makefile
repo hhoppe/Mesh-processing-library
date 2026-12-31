@@ -88,6 +88,8 @@ AtlasParam: AtlasSample         # Compile the shared files in AtlasSample first.
 
 Meshfit: MeshToPm               # Compile the shared files in MeshToPm first.
 
+Filterply: Filtermesh           # Compile the shared file in Filtermesh first.
+
 Filtervideo: VideoViewer        # Compile the shared files in VideoViewer first.
 
 mostlyclean_dirs = $(foreach n,$(dirs+test),mostlyclean_$(n))  # Pseudo-dep. for "make -j mostlyclean" parallelism.

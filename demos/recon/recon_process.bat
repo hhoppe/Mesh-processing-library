@@ -80,7 +80,7 @@ echo.
 :: A PLY mesh is drawn using the normals of its vertices, so give it normals that are discontinuous across the sharp
 :: edges (as corner normals, which become distinct PLY vertices).
 if "%ext%"=="ply" (
-  Subdivfit -mfile "%out%.sub0.%ext%" -nsub 2 -outn | Filtermesh -assign_normals -toply ^
+  Subdivfit -mfile "%out%.sub0.%ext%" -nsub 2 -outn | Filterply -assign_normals ^
     >"%out%.sub2limit.%ext%" || exit /b 1
 ) else (
   Subdivfit -mfile "%out%.sub0.%ext%" -nsub 2 -outn >"%out%.sub2limit.%ext%" || exit /b 1

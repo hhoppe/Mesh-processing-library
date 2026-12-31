@@ -148,6 +148,12 @@ compare_genus s_octa_tmp2_genus "$s" \
 compare_lines s_genus Genus "$s" "-genus" "-genus"
 compare_genus s_fixvertices_genus "$s" "-fixvertices -genus" "-fixvertices -genus"
 compare_lines s_splitcorners_genus Genus "$s" "-splitcorners -genus" "-splitcorners -genus"
+compare s_assign_normals "$s" "-assign_normals" "-assign_normals" | grep -v 'undefined normal'
+compare s_assign_tangents "$s" "-triangulate -removekey wid -assign_normals -renumber -assign_tangents" \
+  "-triangulate -removekey wid -assign_normals -renumber -assign_tangents" | grep -v 'undefined normal'
+TANGENT_4D=1 compare s_assign_tangents_4d "$s" \
+  "-triangulate -removekey wid -assign_normals -renumber -assign_tangents" \
+  "-triangulate -removekey wid -assign_normals -renumber -assign_tangents" | grep -v 'undefined normal'
 compare s_triangulate "$s" "-triangulate" "-triangulate"
 compare s_triangulate_checkflat "$s" "-checkflat 1e-5 -triangulate" "-checkflat 1e-5 -triangulate"
 compare_genus s_flip_genus "$s" "-flip -genus" "-flip -genus"
@@ -228,6 +234,8 @@ compare c_merge_wedges "$c" "-removekey normal -removekey wid" "-removekey norma
 compare c_removekey_rgb "$c" "-removekey rgb" "-removekey rgb"
 compare c_renamekey "$c" "-renamekey f rgb color" "-renamekey f rgb color"
 compare c_assignkey "$c" "-assignkey v foo 3 -assignkey f bar 2.5" "-assignkey v foo 3 -assignkey f bar 2.5"
+compare c_colormatid "$c" "-colormatid" "-colormatid"
+compare c_assign_normals "$c" "-removekey normal -assign_normals" "-removekey normal -assign_normals"
 compare c_renumber "$c" "-renumber" "-renumber"
 compare c_transf "$c" "-transf 'F 0 1 0 0 0 1 0 0 0 1 1 2 3 0'" "-transf 'F 0 1 0 0 0 1 0 0 0 1 1 2 3 0'"
 compare c_rmcomp "$c" "-rmcomp 100" "-rmcomp 100"
@@ -343,10 +351,13 @@ for name in a s; do
     grep -v legal_create_face
   compare "m_${name}_renamekey" "$o" "-genus -renamekey vc rgb color" "-genus -renamekey vc rgb color" |
     grep -v legal_create_face
+  compare "m_${name}_normals" "$o" "-genus -removekey normal -assign_normals" "-genus -removekey normal -assign_normals" |
+    grep -v -E 'legal_create_face|undefined normal'
   compare "m_${name}_merge_wedges" "$o" "-genus -removekey uv -removekey wid" "-genus -removekey uv -removekey wid" |
     grep -v legal_create_face
 done
 compare m_cessna ../../demos/data/cessna.orig.m "" ""
+compare m_merge "$tmp/s.m" "-merge $tmp/a.m $tmp/a.obj $s" "-merge $tmp/a.m $tmp/a.obj $s" | grep -v legal_create_face
 if echo 'Ecol 1 2' | cat data/cathead.m - | Filterply - >&/dev/null; then
   echo "DIFFERENT: m_edits_rejected"
 else

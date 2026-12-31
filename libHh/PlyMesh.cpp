@@ -2069,40 +2069,47 @@ void PlyMesh::check_wedges() const {
   for_int(v, first_wedge.num()) if (first_wedge[v] < 0) assertnever(sform("ply: vertex %d has no wedges", v));
 }
 
-void PlyMesh::fold_corner_uvs() {
-  if (_corner_uvs.empty()) return;
+bool PlyMesh::set_corner_attribute(Key key) {
+  const int stride = max(key.dim, 1), nw = _points.num();
+  assertx(key.values.num() == _face_vertices.num() * stride);
   ensure_wedge_vertex();
-  const int nw = _points.num();
-  Key uv{"uv", 2, Array<float>(2 * nw, NAN)};
-  if (_uvs.num()) for_int(w, nw) uv.values.segment<2>(w * 2) = _uvs[w];
-  const auto same_uv = [&](int w, const Uv& corner_uv) {  // Comparing the bits, as in same_wedge_attributes().
-    for_int(c, 2) {
-      if (std::bit_cast<uint32_t>(uv.values[w * 2 + c]) != std::bit_cast<uint32_t>(corner_uv[c])) return false;
-    }
-    return true;
+  Key wedge_key{key.name, key.dim, Array<float>(nw * stride, key.dim ? NAN : 0.f)};
+  if (std::optional<Key> previous = get_attribute(EElement::wedge, key.name); previous && previous->dim == key.dim)
+    wedge_key.values = std::move(previous->values);
+  remove_attribute(EElement::wedge, key.name);
+  const auto same_value = [&](int w, int k) {  // Comparing the bits, as in same_wedge_attributes().
+    return std::memcmp(&wedge_key.values[w * stride], &key.values[k * stride], stride * sizeof(float)) == 0;
   };
   // The copies of a wedge form a linked list, starting from the wedge itself.
-  constexpr int k_last = -1, k_no_corner = -2;  // The latter if no corner has yet assigned the uv of the wedge.
+  constexpr int k_last = -1, k_no_corner = -2;  // The latter if no corner has yet assigned the value of the wedge.
   Array<int> next_copy(nw, k_no_corner);
   for_int(k, _face_vertices.num()) {
-    const Uv& corner_uv = _corner_uvs[k];
     int w = _face_vertices[k];
     if (next_copy[w] == k_no_corner) {
       next_copy[w] = k_last;
-      uv.values.segment<2>(w * 2) = corner_uv;
+      wedge_key.values.segment(w * stride, stride).assign(key.values.segment(k * stride, stride));
       continue;
     }
-    while (!same_uv(w, corner_uv) && next_copy[w] != k_last) w = next_copy[w];
-    if (!same_uv(w, corner_uv)) {
+    while (!same_value(w, k) && next_copy[w] != k_last) w = next_copy[w];
+    if (!same_value(w, k)) {
       const int neww = append_wedge_copy(w, _wedge_vertex[w]);
-      uv.values.push_array(corner_uv);
+      wedge_key.values.push_array(key.values.segment(k * stride, stride));
       next_copy[w] = neww;
       next_copy.push(k_last);
       w = neww;
     }
     _face_vertices[k] = w;
   }
-  set_attribute(EElement::wedge, std::move(uv));  // It also clears _uvs and _corner_uvs.
+  set_attribute(EElement::wedge, std::move(wedge_key));
+  return _points.num() > nw;
+}
+
+void PlyMesh::fold_corner_uvs() {
+  if (_corner_uvs.empty()) return;
+  Key key{"uv", 2, Array<float>(_corner_uvs.num() * 2)};
+  for_int(k, _corner_uvs.num()) key.values.segment<2>(k * 2) = _corner_uvs[k];
+  _corner_uvs.clear();
+  (void)set_corner_attribute(std::move(key));
 }
 
 void PlyMesh::add_comment_lines(std::string_view text) {

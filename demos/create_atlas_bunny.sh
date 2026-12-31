@@ -21,7 +21,7 @@ echo
 echo 'Coloring the faces of the simplified mesh by chart.'
 echo
 r=bunny_postfit
-Filtermesh results/$r.atlas.ply -colormatid -removekey uv -toply >results/$r.charts.ply
+Filterply results/$r.atlas.ply -colormatid -removekey uv >results/$r.charts.ply
 
 echo
 echo 'Use view_atlas_bunny.sh to view the results.'

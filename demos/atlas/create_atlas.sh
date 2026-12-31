@@ -94,8 +94,8 @@ MeshToPm - -norfac 0 "${limit[@]}" -simplify -toply <"$tmp/repaired.ply" |
 sample=(AtlasSample "$out/$MODEL.atlas.ply" -texture_size "${TEXTURE_SIZE:-4096}" -sae)
 if [[ -n $TEXTURE_NORMAL ]]; then
   # Convert the normal map from tangent space to object space, using the tangent frames of the original mesh.
-  Filtermesh "$original" -slowcornermerge -triangulate -assign_normals -renumber -assign_tangents -slowcornermerge \
-    -splitcorners -renamekey v uv P -toply >"$tmp/tangents.ply"
+  Filterply "$original" -genus -triangulate -assign_normals -renumber -assign_tangents -splitcorners \
+    -renamekey v uv P >"$tmp/tangents.ply"
   Filterimage "$original_dir/$TEXTURE_NORMAL" -tangent_to_object_normals "$tmp/tangents.ply" -color 0 0 0 0 \
     -voronoidilate >"$tmp/object_normals.png"
   sample+=(-signal texture -unit_normals 1 -signal_mesh "$original" -texture_file "$tmp/object_normals.png")

@@ -135,9 +135,13 @@ struct PlyMesh {
   [[nodiscard]] bool same_wedge_attributes(int w1, int w2) const;
   // Die unless each vertex has wedges, all at the same position, as GMesh::from_ply() requires.
   void check_wedges() const;
-  // Convert the uv values of the face corners (_corner_uvs, the only attribute that is stored per corner), if any, to
-  // those of wedges: the first corner of each wedge assigns its uv to the wedge, and each other uv among the corners of
-  // the wedge gets a copy of the wedge.
+  // Set a wedge attribute given its values per face corner (parallel to _face_vertices), replacing any previous
+  // one: the first corner of each wedge assigns its value to the wedge, and each other value among the corners of
+  // the wedge gets a copy of the wedge.  A wedge used by no face keeps its previous value.  Returns true if some
+  // wedge was copied.
+  bool set_corner_attribute(Key key);
+  // Convert the uv values of the face corners (_corner_uvs, the only attribute that is stored per corner), if any,
+  // to those of wedges, using set_corner_attribute().
   void fold_corner_uvs();
 };
 

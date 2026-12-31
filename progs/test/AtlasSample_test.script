@@ -51,7 +51,7 @@ AtlasSample $t.m -texture_size 128 -signal voxel -voxel_grid_resolution 8 \
   $sae -write_texture $t.6.png 2>&1 | check voxel .5
 AtlasSample $t.m -texture_size 128 -signal normal -signal_mesh $t.full.m \
   $sae -write_texture $t.7.png 2>&1 | check shoot .06
-Filtermesh $t.full.m -toply 2>&1 >$t.full.ply | warnings
+Filterply $t.full.m 2>&1 >$t.full.ply | warnings
 AtlasSample $t.m -texture_size 128 -signal normal -signal_mesh $t.full.ply -write_texture $t.4.png 2>&1 | warnings
 printf "shoot ply: %s\n" "$(cmp -s $t.4.png $t.7.png && echo same || echo DIFFERENT)"
 AtlasSample $t.m -texture_size 128 -signal rgb -signal_image data/lake.png \
@@ -67,7 +67,7 @@ AtlasSample $t.m -signal normal $sae -evaluate_texture $t.2.png 2>&1 | check eva
 # A PLY mesh gives the same texture as the equivalent .m mesh, here with some faces marked "filled", which are omitted.
 perl -pe 'BEGIN { binmode(STDOUT); } s/ *\{(.*)\}/ {$1 filled}/ if /^Face \d*7 /;' $t.m \
   >$t.filled.m
-Filtermesh $t.filled.m -toply 2>&1 >$t.filled.ply | warnings
+Filterply $t.filled.m 2>&1 >$t.filled.ply | warnings
 AtlasSample $t.filled.m -texture_size 128 -signal normal -write_texture $t.4.png 2>&1 |
   perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/;
     print "filled: some faces omitted\n" if /faces \([1-9]\d* omitted/;'

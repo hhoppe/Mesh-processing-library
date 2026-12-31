@@ -9,6 +9,9 @@ same: s_octa_tmp2_genus
 same: s_genus
 same: s_fixvertices_genus
 same: s_splitcorners_genus
+same: s_assign_normals
+same: s_assign_tangents
+same: s_assign_tangents_4d
 same: s_triangulate
 assertion warning: face flat enough, so triangulated without centersplit in line N of file ...
 assertion warning: face flat enough, so triangulated without centersplit in line N of file ...
@@ -39,6 +42,8 @@ same: c_merge_wedges
 same: c_removekey_rgb
 same: c_renamekey
 same: c_assignkey
+same: c_colormatid
+same: c_assign_normals
 same: c_renumber
 same: c_transf
 same: c_rmcomp
@@ -65,10 +70,16 @@ same: m_a_removekeys
 assertion warning: ply: skipping illegal faces in line N of file ...
 same: m_a_renamekey
 assertion warning: ply: skipping illegal faces in line N of file ...
+same: m_a_normals
+assertion warning: ply: skipping illegal faces in line N of file ...
 same: m_a_merge_wedges
 same: m_s_genus
 same: m_s_removekeys
 same: m_s_renamekey
+same: m_s_normals
 same: m_s_merge_wedges
 same: m_cessna
+assertion warning: obj: skipping illegal faces in line N of file ...
+assertion warning: ply: skipping illegal faces in line N of file ...
+same: m_merge
 same: m_edits_rejected

@@ -451,7 +451,7 @@ the other two models.
 
 - The points must have normals, consistently oriented (e.g., outward), as PoissonRecon requires anyway.
 - `postfit_tools.py`, which `run_postfit.sh` uses for the evaluation, reads only binary PLY files, whereas
-  Meshfit also reads ASCII PLY files; `Filtermesh file.ply -toply >binary.ply` converts an ASCII PLY file (points
+  Meshfit also reads ASCII PLY files; `Filterply file.ply >binary.ply` converts an ASCII PLY file (points
   or mesh) to binary.
 - The mesh must consist of triangles; it may have boundaries, as a trimmed PoissonRecon mesh does (e.g., the
   eagle).

@@ -71,7 +71,7 @@ run() {  # Run a command, showing its diagnostics only if it fails.
 }
 body() { grep -avE '^comment ([^m]|$)' "$1"; }
 
-run Filtermesh "$tmp/cube.ply" -removekey wid -assign_normals -renumber -toply >"$tmp/orig.ply"
+run Filterply "$tmp/cube.ply" -removekey wid -assign_normals -renumber >"$tmp/orig.ply"
 run Filtermesh "$tmp/orig.ply" >"$tmp/orig.m"
 run Filterply "$tmp/orig.ply" -removekey normal -removekey uv -removekey filled -removekey sharp >"$tmp/geom.ply"
 run MeshToPm "$tmp/geom.ply" -norfac 0 -original_indices "$tmp/indices.txt" -simplify -dihallow >"$tmp/a.pm"
@@ -84,7 +84,7 @@ param() {  # Usage: param original_mesh [options...]
 param "$tmp/orig.ply" -toply >"$tmp/ply_ply.ply"
 param "$tmp/orig.m" -toply >"$tmp/m_ply.ply"
 param "$tmp/orig.ply" >"$tmp/ply_m.m"
-run Filtermesh "$tmp/ply_m.m" -toply >"$tmp/ply_m.ply"
+run Filterply "$tmp/ply_m.m" >"$tmp/ply_m.ply"
 for name in m_ply ply_m; do
   if cmp <(body "$tmp/ply_ply.ply") <(body "$tmp/$name.ply"); then echo "same: ply_ply $name"; fi
 done

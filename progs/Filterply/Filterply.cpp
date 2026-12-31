@@ -10,12 +10,15 @@
 #include "libHh/GeomOp.h"  // inscribed_radius()
 #include "libHh/HashPoint.h"
 #include "libHh/Homogeneous.h"
+#include "libHh/MeshOp.h"  // matid_color()
+#include "libHh/Parallel.h"
 #include "libHh/PlyMesh.h"
 #include "libHh/PlyMeshOp.h"
 #include "libHh/Polygon.h"
 #include "libHh/Set.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
+#include "progs/Filtermesh/mikktspace.h"
 using namespace hh;
 
 // Filterply applies some operations of Filtermesh directly to a PLY, OBJ, or .m file, without building a GMesh.
@@ -427,6 +430,15 @@ void do_checkcorners(Args& args) {
   assertw(!nv_some_c);
 }
 
+// Read the rest of a mesh in the format OBJ or .m, after any initial lines starting with '#'.  Sets has_wids as
+// read_m_as_ply() does.
+[[nodiscard]] PlyMesh read_obj_or_m(std::istream& is, bool& has_wids) {
+  has_wids = false;
+  // The lines of a .m file start with an uppercase letter, unlike those of an OBJ file.
+  if (std::isupper(is.peek())) return read_m_as_ply(is, &has_wids);
+  return read_obj_as_ply(is);  // It dies on another format.
+}
+
 // Append the mesh other to g_ply, giving its vertices and faces new ids.
 void merge_mesh(PlyMesh& other) {
   g_ply.ensure_wedge_vertex();
@@ -495,8 +507,13 @@ void do_merge(Args& args) {
     PlyMesh other;
     {
       RFile fi(filename);
-      if (fi().peek() != 'p') assertnever("Filterply: the file '" + filename + "' is not a PLY file");
-      other = read_ply(fi());
+      if (fi().peek() == 'p') {
+        other = read_ply(fi());
+      } else {
+        for (string line; fi().peek() == '#';) assertx(my_getline(fi(), line, false));
+        bool unused_has_wids;  // The wedges are regrouped after the merge.
+        other = read_obj_or_m(fi(), unused_has_wids);
+      }
     }
     other.fold_corner_uvs();
     remove_illegal_elements(other);
@@ -866,6 +883,192 @@ void do_triangulate() {
   invalidate_adjacency();
 }
 
+// Assign to each face an rgb color based on the key "matid" of its material string.
+void do_colormatid() {
+  const int nf = g_ply.num_faces(), nm = g_ply._materials.num();
+  string str;
+  const Array<std::optional<Vec3<float>>> colors = transformed(g_ply._materials, [&](const string& material) {
+    const char* s = GMesh::string_key(str, material.c_str(), "matid");
+    return s ? std::optional(matid_color(to_int(s))) : std::nullopt;
+  });
+  const auto has_color = [&](int f) { return g_ply.face_matid(f) < nm && colors[g_ply.face_matid(f)]; };
+  if (const int num_missing = narrow_cast<int>(ranges::count_if(range(nf), [&](int f) { return !has_color(f); })))
+    showdf("Found %d faces without any matid\n", num_missing);
+  if (std::optional<PlyMesh::Key> key = g_ply.get_attribute(EElement::face, "rgb"); key && key->dim == 3) {
+    for_int(f, nf) if (has_color(f)) key->values.segment<3>(f * 3) = *colors[g_ply.face_matid(f)];
+    g_ply.set_attribute(EElement::face, std::move(*key));
+  } else {
+    for_int(matid, nm) {
+      if (!colors[matid]) continue;
+      g_ply._materials[matid] = GMesh::string_update(g_ply._materials[matid], "rgb", csform_vec(str, *colors[matid]));
+    }
+  }
+}
+
+// Set a wedge attribute from its values per corner.
+void set_corner_attribute(PlyMesh::Key key) {
+  // In Filtermesh, if some wedge is split, the "wid" keys become inconsistent, so GMesh::to_ply() regroups the wedges.
+  if (g_ply.set_corner_attribute(std::move(key))) keep_wedges = false;
+}
+
+// Assign a normal to each wedge that lacks one, as Filtermesh does (see Vnors): the faces around a vertex are
+// divided into fans at the sharp edges and, if the wedges are kept, at the boundaries of the wedges; the normal of
+// a fan is the average of its face normals, weighted by their angles at the vertex.  (If only some corners of a
+// vertex have normals, Filtermesh assigns a zero normal to the others if there are several fans.)
+void do_assign_normals() {
+  HH_TIMER("_assign_normals");
+  const PlyAdjacency& adj = adjacency();
+  g_ply.ensure_wedge_vertex();
+  const int nw = g_ply._points.num(), nc = adj.num_corners();
+  const VertexLists vertex_corners = VertexLists::corners(g_ply);
+  Set<uint64_t> sharp_edges;
+  if (const std::optional<PlyMesh::Key> sharp = g_ply.get_attribute(EElement::edge, "sharp")) {
+    for_int(i, g_ply._edge_vertices.num()) {
+      if (!sharp->has_value(i)) continue;
+      const Vec2<int> vertices = transformed(g_ply._edge_vertices[i], [&](int w) { return g_ply._wedge_vertex[w]; });
+      sharp_edges.add(pack_int_pair(min(vertices), max(vertices)));
+    }
+  }
+  const std::optional<PlyMesh::Key> cusp = g_ply.get_attribute(EElement::wedge, "cusp");
+  std::optional<PlyMesh::Key> previous = g_ply.get_attribute(EElement::wedge, "normal");
+  if (previous && previous->dim != 3) assertnever("Filterply: the attribute 'normal' does not have 3 components");
+  if (!previous) previous = PlyMesh::Key{"normal", 3, Array<float>(nw * 3, NAN)};
+  const auto wedge = [&](int k) { return g_ply._face_vertices[k]; };
+  const auto point = [&](int k) -> const Point& { return g_ply._points[wedge(k)]; };
+  // The edge from the vertex of corner k to that of the previous corner is that to the next face counterclockwise.
+  const auto is_sharp = [&](int k) {
+    const int k2 = adj.ccw_corner(k);
+    if (k2 < 0) return true;
+    if (keep_wedges && wedge(k) != wedge(k2)) return true;
+    if (sharp_edges.empty()) return false;
+    const int v = adj.vertex(k), v2 = adj.vertex(adj.prev(k));
+    return sharp_edges.contains(pack_int_pair(min(v, v2), max(v, v2)));
+  };
+  Array<Vector> face_normals(g_ply.num_faces());
+  parallel_for({.cycles_per_elem = 200}, range(face_normals.num()), [&](const int f) {
+    Polygon poly;
+    for (const int w : g_ply.face(f)) poly.push(g_ply._points[w]);
+    face_normals[f] = poly.get_normal();
+  });
+  PlyMesh::Key key{"normal", 3, Array<float>(nc * 3)};
+  const auto process_vertex = [&](int v) {
+    const CArrayView<int> corners = vertex_corners[v];
+    if (corners.empty()) return;
+    bool all_present = true, any_present = false;
+    for (const int k : corners) {
+      const bool present = previous->has_value(wedge(k));
+      all_present = all_present && present, any_present = any_present || present;
+      if (present) key.values.segment<3>(k * 3) = previous->values.segment<3>(wedge(k) * 3);
+    }
+    if (all_present) return;
+    if (any_present) Warning("Missing corner normal, using estimated normal");
+    bool is_cusp = false;  // At a cusp, every edge is sharp, unless there are several sharp edges.
+    if (cusp && cusp->has_value(wedge(corners[0]))) {
+      int num_sharp = 0;
+      for (const int k : corners) num_sharp += (is_sharp(k) ? 1 : 0) + (adj.clw_corner(k) < 0 ? 1 : 0);
+      is_cusp = num_sharp < 2;
+    }
+    InlinedArray<int, 16> visited, fan;
+    for (const int k0 : corners) {
+      if (contains(visited, k0)) continue;
+      // Find the most clockwise corner of the fan, or k0 if the fan is closed.
+      int first = k0;
+      while (!is_cusp) {
+        const int k = adj.clw_corner(first);
+        if (k < 0 || is_sharp(k)) break;
+        first = k;
+        if (first == k0) break;
+      }
+      fan.init(0);
+      Vector normal{};
+      for (int k = first;;) {
+        fan.push(k);
+        const Vector& face_normal = face_normals[adj.face(k)];
+        if (!is_zero(face_normal)) {  // A degenerate face contributes nothing.
+          normal += face_normal * angle_between_unit_vectors(ok_normalized(point(adj.next(k)) - point(k)),
+                                                             ok_normalized(point(adj.prev(k)) - point(k)));
+        }
+        if (is_cusp || is_sharp(k)) break;
+        k = adj.ccw_corner(k);
+        if (k == first) break;
+      }
+      assertw(normal.normalize());
+      for (const int k : fan) {
+        visited.push(k);
+        if (!previous->has_value(wedge(k))) key.values.segment<3>(k * 3) = normal;
+      }
+    }
+  };
+  parallel_for({.cycles_per_elem = 2000}, range(vertex_corners.num()), process_vertex);
+  Array<bool> is_used(nw, false);
+  for (const int w : g_ply._face_vertices) is_used[w] = true;
+  for_int(w, nw) {
+    if (is_used[w] || previous->has_value(w)) continue;
+    Warning("Isolated vertex has undefined normal");
+    fill(previous->values.segment(w * 3, 3), 0.f);
+  }
+  g_ply.set_attribute(EElement::wedge, std::move(*previous));
+  set_corner_attribute(std::move(key));
+}
+
+// The data accessed by the MikkTSpace library.
+struct TangentSpaceData {
+  const PlyMesh::Key& normal;  // Per wedge.
+  const PlyMesh::Key& uv;      // Per wedge.
+  PlyMesh::Key tangent;        // Per face corner.
+  Array<float> signs;          // Per face corner.
+};
+
+TangentSpaceData& tangent_space_data(const SMikkTSpaceContext* context) {
+  return *static_cast<TangentSpaceData*>(context->m_pUserData);
+}
+
+// Compute the attribute "tangent" of the wedges, and the attribute "bitangent_sign=-1" of the faces for which it
+// is negative (or, if TANGENT_4D, the sign as the fourth component of the tangent), as Filtermesh does.
+void do_assign_tangents() {  // See http://mikktspace.com/.
+  HH_TIMER("_assign_tangents");
+  const int nf = g_ply.num_faces();
+  if (!ranges::all_of(range(nf), [&](int f) { return g_ply.face(f).num() == 3; }))
+    assertnever("Filterply: -assign_tangents requires a triangle mesh (see -triangulate)");
+  const std::optional<PlyMesh::Key> normal = g_ply.get_attribute(EElement::wedge, "normal");
+  const std::optional<PlyMesh::Key> uv = g_ply.get_attribute(EElement::wedge, "uv");
+  const auto is_complete = [&](const std::optional<PlyMesh::Key>& key, int dim) {
+    return key && key->dim == dim && ranges::all_of(g_ply._face_vertices, [&](int w) { return key->has_value(w); });
+  };
+  if (!is_complete(normal, 3) || !is_complete(uv, 2))
+    assertnever("Filterply: -assign_tangents requires 'normal' (see -assign_normals) and 'uv' at all corners");
+  const int dim = getenv_bool("TANGENT_4D") ? 4 : 3;
+  TangentSpaceData data{*normal, *uv, PlyMesh::Key{"tangent", dim, Array<float>(nf * 3 * dim)}, Array<float>(nf * 3)};
+  SMikkTSpaceInterface interface{};
+  interface.m_getNumFaces = [](const SMikkTSpaceContext*) { return g_ply.num_faces(); };
+  interface.m_getNumVerticesOfFace = [](const SMikkTSpaceContext*, int) { return 3; };
+  interface.m_getPosition = [](const SMikkTSpaceContext*, float position[], int f, int j) {
+    ArrayView(position, 3).assign(g_ply._points[g_ply.face(f)[j]]);
+  };
+  interface.m_getNormal = [](const SMikkTSpaceContext* context, float result[], int f, int j) {
+    ArrayView(result, 3).assign(tangent_space_data(context).normal.values.segment(g_ply.face(f)[j] * 3, 3));
+  };
+  interface.m_getTexCoord = [](const SMikkTSpaceContext* context, float result[], int f, int j) {
+    ArrayView(result, 2).assign(tangent_space_data(context).uv.values.segment(g_ply.face(f)[j] * 2, 2));
+  };
+  interface.m_setTSpaceBasic = [](const SMikkTSpaceContext* context, const float tangent[], float sign, int f, int j) {
+    TangentSpaceData& result = tangent_space_data(context);
+    const int k = f * 3 + j;
+    for_int(c, 3) result.tangent.values[k * result.tangent.dim + c] = tangent[c];
+    if (result.tangent.dim == 4) result.tangent.values[k * 4 + 3] = sign;
+    result.signs[k] = sign;
+  };
+  const SMikkTSpaceContext context{&interface, &data};
+  assertx(genTangSpaceDefault(&context));
+  if (dim == 3) {
+    // The signs differ within a face only if it has zero area (on the surface or in the uv domain).
+    PlyMesh::Key key{"bitangent_sign", 1, Array<float>(nf, NAN)};
+    for_int(f, nf) if (data.signs[f * 3] < 0.f) key.values[f] = -1.f;
+    g_ply.set_attribute(EElement::face, std::move(key));
+  }
+  set_corner_attribute(std::move(data.tangent));
+}
+
 void do_info() {
   const PlyAdjacency& adj = adjacency();
   const int nf = g_ply.num_faces();
@@ -1028,6 +1231,9 @@ int main(int argc, const char** argv) {
   HH_ARGSD(removeinfo, ": remove all attributes");
   HH_ARGSD(rmfaces, "key : remove the faces having the key");
   HH_ARGSD(renumber, ": renumber vertices and faces");
+  HH_ARGSD(colormatid, ": assign face rgb based on matid");
+  HH_ARGSD(assign_normals, ": assign the missing normals of the wedges");
+  HH_ARGSD(assign_tangents, ": compute tangent vectors, given normal and uv");
   HH_ARGSD(checkcorners, "key : count key values at vertices and wedges");
   HH_ARGSC("", ":");
   HH_ARGSD(bbox, ": print bounding box (and do not write the mesh)");
@@ -1044,7 +1250,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(checkflat, "tol : if > 0, triang faces dif. (rec. 1e-5)");
   HH_ARGSD(triangulate, ": triangulate large faces (centersplit)");
   HH_ARGSD(splitcorners, ": make each wedge its own vertex");
-  HH_ARGSD(merge, "mesh1.ply ... : merge other meshes");
+  HH_ARGSD(merge, "mesh1 mesh2 ... : merge other meshes (PLY, OBJ, or .m)");
   HH_ARGSD(fixvertices, ": disconnect non-nice vertices");
   HH_ARGSD(fixfaces, ": remove contradictory faces");
   HH_ARGSD(rmcomp, "nfaces : remove components with < nfaces faces");
@@ -1075,12 +1281,7 @@ int main(int argc, const char** argv) {
         if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
       showff("%s", args.header().c_str());
       HH_TIMER("_readmesh");
-      // The lines of a .m file start with an uppercase letter, unlike those of an OBJ file.
-      if (std::isupper(fi().peek())) {
-        g_ply = read_m_as_ply(fi(), &keep_wedges);
-      } else {
-        g_ply = read_obj_as_ply(fi());  // It dies on another format.
-      }
+      g_ply = read_obj_or_m(fi(), keep_wedges);
     }
     g_ply._comments.init(0);
     g_ply.check_wedges();

@@ -329,7 +329,7 @@ The directory `bin` also contains scripts:
 `pm_simplify` further simplifies the base mesh of a progressive mesh.
 
 The programs read Stanford `*.ply` files directly (and, except `MeshToPm`, Wavefront `*.obj` files), and
-`Filtermesh` writes them (`Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj`, `Filtermesh mesh.m -toply >mesh.ply`);
+can write them (`Filtermesh mesh.m -to_obj mesh.mtl >mesh.obj`, `Filterply mesh.m >mesh.ply`);
 see the [file formats](progs/README.md#file-formats).
 `Filtermesh points.ply -orderedvertexpts >points.pts` converts the vertices of a `*.ply` file (e.g., a point set)
 into a stream of points (`*.pts`, in the [A3d geometry-stream format](progs/README.md#geometry-stream-a3d-pts)),

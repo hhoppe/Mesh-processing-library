@@ -5,7 +5,7 @@ Usage: g3d_cmp [-g3d G3dOGL_command] [-ncol #cols] [per_win_opts...] filename(s)
 
 Compare geometric objects side-by-side in a 2D grid of G3dOGL windows, linked by a sequence of directional pipes
 in raster order to synchronize viewpoint changes. A window is created for each object using
-`G3dOGL_command filename win_opts... global_opts...`, where:
+`G3dOGL_command filename global_opts... win_opts...`, so that the options of a window take precedence, where:
   -g3d G3dOGL_command  viewer command (default "G3dOGL").
   -ncol #cols          number of grid columns (default: the one maximizing the window size).
   -winf "opts"         extra options for the first window; similarly -winm (middle windows), -winl (last window),
@@ -142,7 +142,7 @@ launch() {
   if ((k == 0)); then opts=("${winf[@]}"); elif ((k == n - 1)); then opts=("${winl[@]}"); fi
   if ((n == 1)); then set -- "$@" -key O; fi
   local x=$((x0 + k % nc * (ws + dx + sep))) y=$((y0 + k / nc * (ws + dy + sep)))
-  local cmd=("${g3d[@]}" "${ob[k]}" -geom ${ws}x${ws}+${x}+${y} "${opts[@]}" ${winx[k + 1]} "$@")
+  local cmd=("${g3d[@]}" "${ob[k]}" -geom ${ws}x${ws}+${x}+${y} "$@" "${opts[@]}" ${winx[k + 1]})
   if ((k == n - 1)); then
     "${cmd[@]}"
   else

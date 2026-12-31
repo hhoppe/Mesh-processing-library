@@ -23,6 +23,5 @@ echo.
 call g3d_cmp -win2 "-key De" -win4 "-key DU" -win5 "-key Dt -hwdelay .2 -hwkey O" ^
              -win6 "-texturemap results/%r%.normals.png -texturenormal 0 -texturelit 0 -key Dt" ^
              -win6 "-st data/imagesquare.s3d -hwdelay .4 -hwkey ," ^
-             -win1 "-st atlas/views/%r%.s3d" -wino "-st atlas/views/%r%.s3d" ^
              results/bunny.postfit.ply results/%r%.simplified.ply results/%r%.charts.ply results/%r%.atlas.ply ^
-             results/%r%.atlas.ply data/imagesquare.pm %G3D_ARGS%
+             results/%r%.atlas.ply data/imagesquare.pm -st atlas/views/%r%.s3d %G3D_ARGS%

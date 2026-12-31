@@ -25,22 +25,22 @@ echo.
 echo Here is a progressive mesh with an octaflat-parameterized normal map.
 echo.
 set normalmap=results/bunny.octaflat.unrotated.normalmap.png
-call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25 -lights .8 -st data/bunny.s3d" ^
-             -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0 -st data/bunny.s3d" ^
-             -win3 "-key DU -edgecolor #00b000 -hwdelay .2 -hwkey O -st data/bunny.s3d" ^
+call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25 -lights .8" ^
+             -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0" ^
+             -win3 "-key DU -edgecolor #00b000 -hwdelay .2 -hwkey O" ^
              -win4 "-texturemap %normalmap% -texturenormal 0 -texturelit 0 -key Dt -st data/imagesquare.s3d" ^
              -win4 "-hwdelay .4 -hwkey ," ^
              results/bunny.octaflat.pm results/bunny.octaflat.pm results/bunny.octaflat.pm data/imagesquare.pm ^
-             %G3D_ARGS%
+             -st data/bunny.s3d %G3D_ARGS%
 
 echo.
 echo Here is a progressive mesh with a longitude-latitude-parameterized normal map.
 echo.
 set normalmap=results/bunny.lonlat.unrotated.normalmap.png
-call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25 -lights .8 -st data/bunny.s3d" ^
-             -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0 -st data/bunny.s3d" ^
-             -win3 "-key DU -edgecolor #00b000 -hwdelay .2 -hwkey O -st data/bunny.s3d" ^
+call g3d_cmp -win1 "-texturemap %normalmap% -texturenormal 1 -key Dt -lighta .25 -lights .8" ^
+             -win2 "-texturemap data/gradchecker256.png -key DeDt -lighta 1 -lights 0" ^
+             -win3 "-key DU -edgecolor #00b000 -hwdelay .2 -hwkey O" ^
              -win4 "-texturemap %normalmap% -texturenormal 0 -texturelit 0 -key Dt -st data/imagesquare.s3d" ^
              -win4 "-hwdelay .4 -hwkey ," ^
              results/bunny.lonlat.pm results/bunny.lonlat.pm results/bunny.lonlat.pm data/imagesquare.pm ^
-             %G3D_ARGS%
+             -st data/bunny.s3d %G3D_ARGS%

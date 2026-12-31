@@ -5,7 +5,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 :::
 ::: Compare geometric objects side-by-side in a 2D grid of G3dOGL windows, linked by a sequence of directional pipes
 ::: in raster order to synchronize viewpoint changes. A window is created for each object using
-::: `G3dOGL_command filename win_opts... global_opts...`, where:
+::: `G3dOGL_command filename global_opts... win_opts...`, so that the options of a window take precedence, where:
 :::   -g3d G3dOGL_command  viewer command (default "G3dOGL").
 :::   -ncol #cols          number of grid columns (default: the one maximizing the window size).
 :::   -winf "opts"         extra options for the first window; similarly -winm (middle windows), -winl (last window),
@@ -152,7 +152,7 @@ for /l %%k in (0,1,%last%) do (
   if %%k==0 (set "opts=!winf!") else if %%k==%last% set "opts=!winl!"
   set /a "kk=%%k, x=x0+kk%%nc*(ws+dx+sep), y=y0+kk/nc*(ws+dy+sep), kp=kk+1"
   for %%p in (!kp!) do set "extra=!winx%%p!"
-  set "stage=!g3d! "!ob%%k!" -geom !ws!x!ws!+!x!+!y! !opts! !extra! !gopts!"
+  set "stage=!g3d! "!ob%%k!" -geom !ws!x!ws!+!x!+!y! !gopts! !opts! !extra!"
   if %%k==0 (
     if %n%==1 (set "pipeline=!stage! <nul") else (set "pipeline=(set "HW_GL_FINISH=!finish!"&& !stage! <nul)")
   ) else (set "pipeline=!pipeline! | !stage!")

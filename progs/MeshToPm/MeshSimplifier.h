@@ -31,6 +31,7 @@ class MeshSimplifier {
     float colfac{.05f};             // Weight of color in the quadric (fraction of the bounding box side).
     float bndfac{0.f};              // Encourage boundary edge removal.
     float neptfac{1.f};             // Weight of the planes through sharp and boundary edges.
+    float nbptfac{10.f};            // Factor on neptfac for the boundary edges; see (3).
     float trishapeafac{0.f};        // Penalize the aspect ratio of triangles times area.
     int maxvalence{32};             // Maximum vertex valence resulting from a collapse.
     int strict_sharp{0};            // Disallow changes in the topology of discontinuity curves (0, 1, 2).
@@ -44,6 +45,9 @@ class MeshSimplifier {
     //     resolutions: as a mesh is refined, its distance error decreases as h^2 but its normal error only as h.
     //     With 1.5, renderings of meshes of 100k to 1M faces are as similar to the original as with norfac = .02,
     //     and the distance error is 3 dB smaller.
+    // (3) With fit, the normals and colors influence the position of a vertex within the surface.  At a boundary,
+    //     this influence is opposed only by the planes that neptfac weighs, which contain the boundary edges and
+    //     are orthogonal to the surface, so with a factor of 1, holes grow and small fragments vanish.
   };
 
   struct CollapseCost {

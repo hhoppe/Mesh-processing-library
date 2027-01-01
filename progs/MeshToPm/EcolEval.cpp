@@ -725,7 +725,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       if (nwid >= 0) add_face_quadric(f, nwid);  // Else the wedge is lost.
     }
     // The planes through the sharp edges adjacent to v1 or v2, weighted by neptfac, as in get_sharp_edge_qem().
-    const float sqrt_neptfac = sqrt(options.neptfac);
+    const float sqrt_neptfac = sqrt(options.neptfac), sqrt_nbptfac = sqrt(options.nbptfac);
     const auto add_sharp_plane = [&](EdgeHandle ee) {
       if (!edge_sharp(mesh, ee)) return;
       const Point& pa = point(mesh.vertex(ee.f, mod3(ee.j + 1)));
@@ -741,6 +741,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
       assertw(nor.normalize());
       nor *= dist(pa, pb) / (k_frac_diam * context.diam);
       nor *= sqrt_neptfac;
+      if (mesh.opp_face(ee.f, ee.j) < 0) nor *= sqrt_nbptfac;
       const float d = -dot(pa, nor);
       sharp_planes.push(std::pair{convert<double>(nor), double(d)});
     };
@@ -973,7 +974,7 @@ EcolResult evaluate_ecol(const WorkMesh& mesh, EdgeHandle e, const MeshSimplifie
   }
   if (min_ii < 0) return {};
   EcolResult result;
-  result.cost = max(float(min_rssa) + 1e-10f, 1e-20f);  // As offset_cost and smallcost in MeshSimplify.
+  result.cost = max(float(min_rssa) + k_offset_cost, 1e-20f);  // The latter is smallcost in MeshSimplify.
   for (const auto& [q, nwid] : face_quadrics) {
     const auto& [quadric, weight] = q;
     result.distance_sum += weight * square(dot(quadric.nor, convert<double>(min_new_point) - quadric.p0));

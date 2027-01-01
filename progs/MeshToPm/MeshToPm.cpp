@@ -171,6 +171,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP_O(facenorfac, "f : weight of face normals, for flat shading (.005)");
   HH_ARGSP_O(bndfac, "f : weight to encourage boundary simpl. (1e10)");
   HH_ARGSP_O(neptfac, "f : weight of sharp and boundary edges");
+  HH_ARGSP_O(nbptfac, "f : factor on neptfac for the boundary edges");
   HH_ARGSP_O(trishapeafac, "f : weight on tri aspect ratio times area (10)");
   HH_ARGSP_O(maxvalence, "val : prevent ecols creating verts > valence");
   HH_ARGSF_O(dihallow, ": allow bad dihedral as last resort");

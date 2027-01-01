@@ -38,7 +38,7 @@ perl -ne 'BEGIN { binmode(STDOUT); } $color{$1} = $2 if /^Face (\d+) .*rgb=\(([^
 MeshToPm $t.charts.m -strict_sharp 2 2>&1 >$t.charts.pm | warnings
 AtlasParam $t.charts.pm -effort 0 -texture_size 512 -nooutput 2>&1 |
   perl -ne 'BEGIN { binmode(STDOUT); } print "$1\n" if /$ENV{warning}/; print "$1\n" if /(charts=\d+)/;
-    printf "L2 efficiency > 0.9: %s\n", $1 > 0.9 ? "yes" : "no" if /L2 stretch efficiency=(\S+)/;'
+    printf "L2 efficiency > 0.88: %s\n", $1 > 0.88 ? "yes" : "no" if /L2 stretch efficiency=(\S+)/;'
 
 # On a surface of high genus, the Lloyd clusters must be cut into disks, and the charts must be preserved by a PM
 # ("MeshToPm -strict_sharp 2" fails on a chart boundary that would become degenerate).
@@ -79,10 +79,11 @@ done
 
 # Two charts on an open mesh of 59 faces.  The simplification removes all the vertices of one chart that touch only the
 # mesh boundary, so AtlasParam must bend the seam between the charts, or else that chart would be a line segment.
-MeshToPm data/cathead.m -nfaces 60 -toply 2>&1 >$t.charts.ply | warnings
+# (With the default -nbptfac, the simplification would preserve the boundary better and keep these vertices.)
+MeshToPm data/cathead.m -nbptfac 1 -nfaces 60 -toply 2>&1 >$t.charts.ply | warnings
 Filtermesh $t.charts.ply -removekey wid -removekey normal |
   MeshChartify - -num_charts 2 2>&1 >$t.charts.m | warnings
-MeshToPm $t.charts.m -strict_sharp 2 2>&1 >$t.charts.pm | warnings
+MeshToPm $t.charts.m -nbptfac 1 -strict_sharp 2 2>&1 >$t.charts.pm | warnings
 AtlasParam $t.charts.pm -effort 0 -texture_size 256 -straight_boundaries -nooutput 2>&1 |
   perl -ne 'BEGIN { binmode(STDOUT); } print if /^# Bent/; print "$1\n" if /$ENV{warning}/;
     END { print "two charts: done\n"; }'

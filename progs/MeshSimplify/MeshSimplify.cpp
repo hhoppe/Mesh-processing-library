@@ -417,6 +417,7 @@ bool tvcpqa = false;          // Use tvcfac*priority_queue_average_cost.
 float tvcfac = 0.f;           // Encourage transparent vertex caching.
 bool tvcowid = false;         // Compare tvc wedges in original mesh.
 float neptfac = -1.f;         // Scale number of sharp edge samples.
+float nbptfac = 10.f;         // Factor on neptfac for the boundary edges (only with minqem).
 float gspring = 0.f;          // Force spring constant to this setting.
 float gmindih = -1.f / 3.f;   // Minimum dihedral angle (== tetrahedron angle).
 bool rnor001 = false;         // Compute residuals wrt Vector(0.f, 0.f, 1.f).
@@ -769,6 +770,10 @@ void get_sharp_edge_qem(Edge e, AnyQem& qem) {
   if (qemweight) nor *= (mesh.length(e) / (frac_diam * gdiam));
   // Weight qem on sharp edges by a factor of neptfac.
   nor *= sqrt_neptfac;
+  // The normals and colors influence the fitted position of a vertex within the surface.  At a boundary, this
+  // influence is opposed only by the quadrics computed here, i.e., by the planes that contain the boundary edges
+  // and are orthogonal to the surface, so with a factor of 1, holes grow and small fragments vanish.
+  if (mesh.is_boundary(e)) nor *= sqrt(nbptfac);
   const float d = -dot(mesh.point(mesh.vertex1(e)), nor);
   Vec<float, k_qemsmax> enor;
   enor.head<3>() = nor;
@@ -4508,10 +4513,14 @@ int parallel_optimize() {
         edge_cost.min_ii = ecol_result.min_ii;
       });
     }
-    // Sort only the prefix of edges that the commit loop below can reach once it has collapsed an edge.  (The rest
-    // is sorted only if needed.)
+    // We prepare a sorted prefix of num_prefix edges with lowest costs to be considered by the commit loop below.
+    // The remaining edges are sorted only if the loop fails to collapse an edge in this prefix.
+    // The value num_prefix is typically a fraction of the number of edges.  If we have a target mesh complexity,
+    // the value is capped to the number of edge collapses still needed to reach that target, so that the last
+    // sweeps become shorter and we behave more like a (high-quality) greedy sequential algorithm.
     const float k_fraction_edges = 0.15f;
-    const int num_prefix = min(int(k_fraction_edges * ar_edgecost.num()) + 1, ar_edgecost.num());
+    const int num_needed = min((mesh.num_faces() - nfaces + 1) / 2, mesh.num_vertices() - nvertices);
+    const int num_prefix = min({int(k_fraction_edges * ar_edgecost.num()), num_needed, ar_edgecost.num() - 1}) + 1;
     {
       HH_STIMER("__opt_sort");
       ranges::nth_element(ar_edgecost, ar_edgecost.begin() + num_prefix, by_increasing_cost);
@@ -4541,6 +4550,14 @@ int parallel_optimize() {
     const bool vs_never_changes = minqem && minii2 && no_fit_geom;
     int num_edges_considered = 0, num_edges_collapsed = 0;
     fill(vertex_changed, false);
+    // All the edges skipped so far are cheaper than the current one.  If a small fraction of the edges are skipped
+    // and cheaper by orders of magnitude (as in a planar region, where the costs are nearly zero), end the sweep,
+    // so that the next sweep first collapses what remains of these edges.
+    const float k_fraction_skipped = 0.001f;
+    const float k_max_cost_ratio = 1000.f;  // (The costs are compared without their offset.)
+    const int skip_index = int(k_fraction_skipped * ar_edgecost.num());
+    int num_skipped = 0;
+    float max_cost = BIGFLOAT;
     for_int(index, ar_edgecost.num()) {
       if (num_edges_collapsed > 0 && index >= num_prefix) break;
       if (index == num_prefix) ranges::sort(ar_edgecost.slice(num_prefix), by_increasing_cost);
@@ -4548,8 +4565,13 @@ int parallel_optimize() {
       if (cost == k_bad_cost) break;
       if (mesh.num_faces() <= nfaces || mesh.num_vertices() <= nvertices) break;
       num_edges_considered++;
+      if (num_edges_collapsed > 0 && cost > max_cost) break;
       // The edge may since have been destroyed by a collapse, so we must not access it.
-      if (is_changed(vids)) continue;
+      if (is_changed(vids)) {
+        if (num_skipped++ == skip_index)
+          max_cost = offset_cost + max(k_max_cost_ratio * (cost - offset_cost), offset_cost);
+        continue;
+      }
       if (k_debug) mesh.valid(e);
       if (index < num_prefix && index >= chunk_start + chunk_results.num()) evaluate_chunk(index);
       const EcolResult* prior = index < num_prefix ? &chunk_results[index - chunk_start] : nullptr;
@@ -4974,6 +4996,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(rebuildpq, ": reevaluate all edges (sequential simplify only)");
   HH_ARGSD(verb, "i : verbosity level (1=avg, 2=more, 3=lots)");
   HH_ARGSP(neptfac, "f : fac # samples on sharp edges (def 1or4)");
+  HH_ARGSP(nbptfac, "f : factor on neptfac for boundary (-minqem)");
   HH_ARGSP(affectpq, "i : (2=avg, 3=all; sequential simplify only)");
   HH_ARGSD(vsgeom, ": for SR, '-minii2 -no_fit_geom'");
   HH_ARGSF(miniiall, ": search 3 new vertex pos");

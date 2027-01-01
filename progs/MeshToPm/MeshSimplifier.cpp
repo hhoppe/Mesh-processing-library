@@ -163,9 +163,15 @@ void MeshSimplifier::simplify(const Options& options) {
     parallel_for(edge_costs.slice(num_reused), [&](EdgeCost& edge_cost) {
       edge_cost.cost = evaluate_ecol(mesh, edge_cost.e, options, context).cost;
     });
-    // Sort only the prefix of edges that the commit loop can reach once it has collapsed an edge (the rest is
-    // sorted only if needed); the ordering is a strict total order, so the result equals that of a full sort.
-    const int num_prefix = min(int(0.15f * edge_costs.num()) + 1, edge_costs.num());
+    // We prepare a sorted prefix of num_prefix edges with lowest costs to be considered by the commit loop below.
+    // The remaining edges are sorted only if the loop fails to collapse an edge in this prefix.
+    // (The ordering is a strict total order, so the result equals that of a full sort.)
+    // The value num_prefix is typically a fraction of the number of edges.  If we have a target mesh complexity,
+    // the value is capped to the number of edge collapses still needed to reach that target, so that the last
+    // sweeps become shorter and we behave more like a (high-quality) greedy sequential algorithm.
+    const float k_fraction_edges = 0.15f;
+    const int num_needed = min((num_live_faces - nfaces + 1) / 2, num_live_vertices - nvertices);
+    const int num_prefix = min({int(k_fraction_edges * edge_costs.num()), num_needed, edge_costs.num() - 1}) + 1;
     ranges::nth_element(edge_costs, edge_costs.begin() + num_prefix, edge_less);
     ranges::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
     // Re-evaluate the prefix, retaining the best configurations.  The prefix is evaluated in chunks, each just
@@ -184,6 +190,14 @@ void MeshSimplifier::simplify(const Options& options) {
           chunk_results[k] = evaluate_ecol(mesh, edge_cost.e, options, context);
       });
     };
+    // All the edges skipped so far are cheaper than the current one.  If a small fraction of the edges are skipped
+    // and cheaper by orders of magnitude (as in a planar region, where the costs are nearly zero), end the sweep,
+    // so that the next sweep first collapses what remains of these edges.
+    const float k_fraction_skipped = 0.001f;
+    const float k_max_cost_ratio = 1000.f;  // (The costs are compared without their offset.)
+    const int skip_index = int(k_fraction_skipped * edge_costs.num());
+    int num_skipped = 0;
+    float max_cost = BIGFLOAT;
     int num_collapsed = 0;
     for_int(i, edge_costs.num()) {
       if (num_collapsed > 0 && i >= num_prefix) break;
@@ -192,7 +206,12 @@ void MeshSimplifier::simplify(const Options& options) {
       EdgeCost& edge_cost = edge_costs[i];
       if (edge_cost.cost == BIGFLOAT) break;
       if (num_live_faces <= nfaces || num_live_vertices <= nvertices) break;
-      if (is_changed(edge_cost.vertices)) continue;
+      if (num_collapsed > 0 && edge_cost.cost > max_cost) break;
+      if (is_changed(edge_cost.vertices)) {
+        if (num_skipped++ == skip_index)
+          max_cost = k_offset_cost + max(k_max_cost_ratio * (edge_cost.cost - k_offset_cost), k_offset_cost);
+        continue;
+      }
       if (i < num_prefix && i >= chunk_start + chunk_results.num()) evaluate_chunk(i);
       const EcolResult result = i < num_prefix ? std::move(chunk_results[i - chunk_start])
                                                : evaluate_ecol(mesh, edge_cost.e, options, context);

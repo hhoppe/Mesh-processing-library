@@ -8,6 +8,8 @@
 
 namespace hh {
 
+constexpr float k_offset_cost = 1e-10f;  // Added to the cost of each edge collapse, as in MeshSimplify.
+
 // What evaluate_ecol() derives from the mesh rather than from the options; MeshSimplifier sets it at each sweep.
 struct EcolContext {
   float diam{0.f};  // The largest side of the bounding box of the mesh given to MeshSimplifier.

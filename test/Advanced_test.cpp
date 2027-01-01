@@ -40,7 +40,7 @@ int main() {
     // Different short sequences give distinct hashes.
     Array<size_t> hashes;
     for_int(i, 30) for_int(j, 30) hashes.push(hash_combine(hash_combine(size_t{7}, i), j));
-    std::sort(hashes.begin(), hashes.end());
-    assertx(std::adjacent_find(hashes.begin(), hashes.end()) == hashes.end());
+    ranges::sort(hashes);
+    assertx(ranges::adjacent_find(hashes) == hashes.end());
   }
 }

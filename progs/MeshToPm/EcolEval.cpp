@@ -400,18 +400,19 @@ double evaluate_aps(const WorkMesh& mesh, const EdgeContext& ec, int ii, float a
 constexpr float k_frac_diam = 1e-3f;     // As frac_diam in MeshSimplify.
 constexpr float k_bad_dih = 1e28f;       // Cost penalty of a bad dihedral angle under "-dihallow".
 constexpr float k_gmindih = -1.f / 3.f;  // Minimum acceptable dihedral angle cosine (tetrahedron angle).
+constexpr int k_max_nattrib = 6;         // Maximum number of scalar attributes in a quadric (color and normal).
 
 // The hh99 quadric of a face (unweighted), in a form that is evaluated directly rather than as a matrix.
 struct FaceQuadric {
   int nattrib{0};
   Vec3<double> nor;  // Unit normal, or zero if the face is degenerate.
   Vec3<double> p0;
-  Vec<double, 6> s0;               // The attributes at p0.
-  Vec<Vec3<double>, 6> gradients;  // The gradient of each attribute over the face plane.
+  Vec<double, k_max_nattrib> s0;               // The attributes at p0.
+  Vec<Vec3<double>, k_max_nattrib> gradients;  // The gradient of each attribute over the face plane.
 
   void set(CArrayView<float> c0, CArrayView<float> c1, CArrayView<float> c2) {
     nattrib = c0.num() - 3;
-    assertx(nattrib >= 0 && nattrib <= 6 && c1.num() == c0.num() && c2.num() == c0.num());
+    assertx(nattrib >= 0 && nattrib <= k_max_nattrib && c1.num() == c0.num() && c2.num() == c0.num());
     p0 = convert<double>(c0.head<3>());
     const Vec3<double> e1 = convert<double>(c1.head<3>()) - p0, e2 = convert<double>(c2.head<3>()) - p0;
     const Vec3<double> n = cross(e1, e2);
@@ -440,7 +441,7 @@ struct FaceQuadric {
 
 // The vector of a wedge in the space of the quadric: the position, then the scaled color and normal if used.
 struct QemVector {
-  Vec<float, 9> values;
+  Vec<float, 3 + k_max_nattrib> values;
   int num{0};
   // NOLINTNEXTLINE(google-explicit-constructor)
   operator CArrayView<float>() const { return CArrayView<float>(values.data(), num); }
@@ -534,8 +535,8 @@ class FitSystem {
   struct Wedge {
     int nattrib{0};
     double weight{0.};
-    Vec<Vec3<double>, 6> gradients{ntimes<6>(Vec3<double>(0., 0., 0.))};  // Sums, then means.
-    Vec<double, 6> values{ntimes<6>(0.)};
+    Vec<Vec3<double>, k_max_nattrib> gradients{ntimes<k_max_nattrib>(Vec3<double>(0., 0., 0.))};  // Sums, then means.
+    Vec<double, k_max_nattrib> values{ntimes<k_max_nattrib>(0.)};
   };
   Vec3<double> _origin;
   Vec3<double> _diag{0., 0., 0.};     // The diagonal of the symmetric 3x3 matrix.

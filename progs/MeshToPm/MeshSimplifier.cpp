@@ -176,7 +176,7 @@ void MeshSimplifier::simplify(const Options& options) {
     const int num_needed = min((num_live_faces - nfaces + 1) / 2, num_live_vertices - nvertices);
     int num_prefix = min({int(k_fraction_edges * edge_costs.num()), num_needed, edge_costs.num() - 1}) + 1;
     ranges::nth_element(edge_costs, edge_costs.begin() + num_prefix, edge_less);
-    ranges::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
+    ranges::sort(edge_costs.head(num_prefix), edge_less);
     if (maxqemdist) {
       // The number of edge collapses needed to reach this target is unknown.  We estimate it as the number of
       // edges, in order of increasing cost, whose collapses would together reach the maximum distance, and
@@ -215,7 +215,7 @@ void MeshSimplifier::simplify(const Options& options) {
     for_int(i, edge_costs.num()) {
       if (num_collapsed > 0 && i >= num_prefix) break;
       if (i == num_prefix && num_prefix < edge_costs.num())  // The rest of the edges is needed after all.
-        std::sort(edge_costs.begin() + num_prefix, edge_costs.end(), edge_less);
+        ranges::sort(edge_costs.slice(num_prefix), edge_less);
       EdgeCost& edge_cost = edge_costs[i];
       if (edge_cost.cost == BIGFLOAT) break;
       if (num_live_faces <= nfaces || num_live_vertices <= nvertices) break;

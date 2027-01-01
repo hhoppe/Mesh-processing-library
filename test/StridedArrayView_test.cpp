@@ -120,11 +120,11 @@ int main() {
     // Algorithms that modify the elements through the view touch only the strided elements.
     Array<int> ar{50, 0, 40, 0, 30, 0, 20, 0, 10, 0};
     StridedArrayView<int> v(ar.data(), 5, 2);
-    ranges::sort(v);
+    sort(v);
     SHOW(ar);
-    ranges::reverse(v);
+    reverse(v);
     assertx(ar == V(50, 0, 40, 0, 30, 0, 20, 0, 10, 0).view());
-    ranges::fill(StridedArrayView<int>(ar.data() + 1, 5, 2), 7);
+    fill(StridedArrayView<int>(ar.data() + 1, 5, 2), 7);
     assertx(ar == V(50, 7, 40, 7, 30, 7, 20, 7, 10, 7).view());
   }
 }

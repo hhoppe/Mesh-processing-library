@@ -2819,8 +2819,8 @@ void do_reduce() {
       }
     }
     add_candidates(edges_to_update);
-    std::sort(candidates.begin() + num_clean, candidates.end(), candidate_less);
-    std::inplace_merge(candidates.begin(), candidates.begin() + num_clean, candidates.end(), candidate_less);
+    ranges::sort(candidates.slice(num_clean), candidate_less);
+    ranges::inplace_merge(candidates, candidates.begin() + num_clean, candidate_less);
   }
   cprogress.clear();
   showdf("Reduced the mesh in %d sweeps\n", num_sweeps);

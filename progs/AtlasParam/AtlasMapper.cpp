@@ -288,7 +288,7 @@ void clip_line_interval_to_left_halfplane(const Uvd& origin, const Uvd& directio
   }
   Array<bool> on_hull(n, false);
   for (const int i : hull) on_hull[i] = true;
-  const int first_hull = narrow_cast<int>(ranges::find(on_hull, true) - on_hull.begin());
+  const int first_hull = index(on_hull, true);
   const double min_turn = rad_from_deg(5.);
   for (const double bulge : {.3, .2, .1, .05, .02}) {
     Array<Uvd> result(points);

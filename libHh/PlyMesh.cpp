@@ -7,6 +7,7 @@
 #include <cstring>   // memcmp(), memcpy(), memmove()
 #include <sstream>
 
+#include "libHh/ArrayOp.h"  // sort_unique()
 #include "libHh/FileIO.h"
 #include "libHh/GMesh.h"  // GMesh::string_update(), for_cstring_key_value_ptr()
 #include "libHh/LineWriter.h"
@@ -768,9 +769,7 @@ Array<string> PlyMesh::attribute_names(EElement element) const {
       });
     }
   }
-  sort(names);
-  names.resize(narrow_cast<int>(std::unique(names.begin(), names.end()) - names.begin()));
-  return names;
+  return sort_unique(names);
 }
 
 std::optional<PlyMesh::Key> PlyMesh::get_attribute(EElement element, std::string_view name) const {

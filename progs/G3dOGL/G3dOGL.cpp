@@ -5411,10 +5411,9 @@ void PlyState::compute_edges() {
   // Sort and deduplicate each bucket, and gather the unique edges.
   Array<int> count(nv);
   parallel_for({.cycles_per_elem = 100}, range(nv), [&](int vi) {
-    int* const begin = others.data() + start[vi];
-    int* const end = others.data() + start[vi + 1];
-    std::sort(begin, end);
-    count[vi] = int(std::unique(begin, end) - begin);
+    ArrayView<int> bucket = others.slice(start[vi], start[vi + 1]);
+    ranges::sort(bucket);
+    count[vi] = narrow_cast<int>(ranges::unique(bucket).begin() - bucket.begin());
   });
   Array<int> edge_start(nv + 1, 0);
   for_int(vi, nv) edge_start[vi + 1] = edge_start[vi] + count[vi];
@@ -5455,10 +5454,8 @@ void PlyState::compute_boundary_edges() {
     Array<int> next(start);
     for_face_edges([&](int mmin, const FaceEdge& face_edge) { face_edges[next[mmin]++] = face_edge; });
   }
-  parallel_for({.cycles_per_elem = 100}, range(nmv), [&](int i) {
-    std::sort(face_edges.data() + start[i], face_edges.data() + start[i + 1],
-              [](const FaceEdge& e1, const FaceEdge& e2) { return e1.other < e2.other; });
-  });
+  parallel_for({.cycles_per_elem = 100}, range(nmv),
+               [&](int i) { ranges::sort(face_edges.slice(start[i], start[i + 1]), {}, &FaceEdge::other); });
   // An edge whose larger mesh vertex occurs once in its bucket has a single adjacent face.
   for_int(i, nmv) {
     for (int k = start[i]; k < start[i + 1];) {

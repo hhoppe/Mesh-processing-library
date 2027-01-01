@@ -144,9 +144,9 @@ int main() {
     for_int(i, n) {
       elems[i] = static_cast<uint8_t*>(g_pool.alloc_size(16, size));
       assertx(is_aligned(elems[i], 16));
-      std::fill_n(elems[i], size, uint8_t(i));
+      ranges::fill_n(elems[i], size, uint8_t(i));
     }
-    for_int(i, n) assertx(std::all_of(elems[i], elems[i] + size, [&](uint8_t v) { return v == uint8_t(i); }));
+    for_int(i, n) assertx(ranges::all_of(elems[i], elems[i] + size, [&](uint8_t v) { return v == uint8_t(i); }));
     for (uint8_t* elem : elems) g_pool.free_size(elem, size);
     g_pool.free_size(nullptr, size);  // Freeing a null pointer is a no-op.
     g_pool.destroy();                 // It prints nothing because no elements are outstanding.

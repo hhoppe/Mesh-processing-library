@@ -128,7 +128,7 @@ string binary_ply() {
   const auto put = [&](auto value) {
     char bytes[sizeof(value)];
     std::memcpy(bytes, &value, sizeof(value));
-    if constexpr (std::endian::native == std::endian::big) std::reverse(bytes, bytes + sizeof(value));
+    if constexpr (std::endian::native == std::endian::big) ranges::reverse(bytes);
     s.append(bytes, sizeof(value));
   };
   for_int(v, 4) for_int(c, 3) put((v == c ? 1.f : 0.f) + float(v));

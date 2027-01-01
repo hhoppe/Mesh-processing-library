@@ -1,5 +1,5 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
-#include <algorithm>  // std::stable_sort()
+#include <algorithm>  // ranges::stable_sort()
 #include <cctype>     // std::isupper()
 
 #include "libHh/Args.h"
@@ -15,6 +15,7 @@
 #include "libHh/PlyMesh.h"
 #include "libHh/PlyMeshOp.h"
 #include "libHh/Polygon.h"
+#include "libHh/RangeOp.h"  // index(), reverse()
 #include "libHh/Set.h"
 #include "libHh/Stat.h"
 #include "libHh/Timer.h"
@@ -254,8 +255,7 @@ void do_bbox() {
 
 void do_flip() {
   for_int(f, g_ply.num_faces()) {
-    const int k0 = g_ply._face_start[f], k1 = g_ply._face_start[f + 1];
-    std::reverse(g_ply._face_vertices.data() + k0, g_ply._face_vertices.data() + k1);
+    reverse(g_ply._face_vertices.slice(g_ply._face_start[f], g_ply._face_start[f + 1]));
   }
   invalidate_adjacency();
 }
@@ -294,9 +294,7 @@ void do_splitcorners() {
       while (parent[i] != i) i = parent[i] = parent[parent[i]];
       return i;
     };
-    const auto position = [&](int k) {
-      return narrow_cast<int>(std::find(corners.begin(), corners.end(), k) - corners.begin());
-    };
+    const auto position = [&](int k) { return index(corners, k); };
     for_int(i, corners.num()) {
       const int k = corners[i], k2 = adj.clw_corner(k);
       if (k2 < 0 || !same_wedge(g_ply._face_vertices[k], g_ply._face_vertices[k2])) continue;
@@ -639,7 +637,7 @@ void do_rmcompn(Args& args) {
   for (const int c : label) size[c]++;
   // The components by increasing size, and then by first face (their labels are in order of first face).
   Array<int> order(range(num_components));
-  std::stable_sort(order.begin(), order.end(), [&](int c1, int c2) { return size[c1] < size[c2]; });
+  ranges::stable_sort(order, {}, [&](int c) { return size[c]; });
   Array<bool> remove(num_components, false);
   HH_STAT(Sfacesrem);
   for_int(i, max(num_components - ncomp, 0)) {
@@ -694,7 +692,7 @@ void do_gmerge() {
   // The faces with the same cycle of new vertices as an earlier face, or the reverse cycle of any face, are removed.
   const auto cycle = [&](int f, bool reversed) {
     Array<int> vertices = transformed(g_ply.face(f), [&](int w) { return g_ply._wedge_vertex[w]; });
-    if (reversed) std::reverse(vertices.begin(), vertices.end());
+    if (reversed) reverse(vertices);
     const int n = vertices.num();
     int mini = 0;
     for_int(i, n) if (g_ply._vertex_labels[vertices[i]] < g_ply._vertex_labels[vertices[mini]]) mini = i;

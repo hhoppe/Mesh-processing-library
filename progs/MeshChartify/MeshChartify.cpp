@@ -1112,10 +1112,8 @@ void relocate_seeds() {
     if (faces.empty()) continue;
     if (seed_rule == "fit") {
       const int count = min(10, faces.num());
-      std::partial_sort(faces.begin(), faces.begin() + count, faces.end(), [&](int t1, int t2) {
-        return fit_error(clusters[k].proxy, face_infos[t1].smooth_normal) <
-               fit_error(clusters[k].proxy, face_infos[t2].smooth_normal);
-      });
+      ranges::partial_sort(faces, faces.begin() + count, {},
+                           [&](int t) { return fit_error(clusters[k].proxy, face_infos[t].smooth_normal); });
       faces.resize(count);
     } else if (seed_rule != "interior") {
       assertnever("Unknown seed_rule '" + seed_rule + "'");

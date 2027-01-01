@@ -1,7 +1,7 @@
 // -*- C++ -*-  Copyright (c) Hugues Hoppe; see LICENSE.
 #include "libHh/PlyMeshOp.h"
 
-#include <algorithm>  // std::stable_sort()
+#include <algorithm>  // ranges::stable_sort()
 
 #include "libHh/GMesh.h"
 #include "libHh/Map.h"
@@ -299,7 +299,7 @@ void normalize_keys(PlyMesh& ply, EElement element) {
   Array<PlyMesh::Key> old_keys;
   swap(old_keys, keys);
   for (PlyMesh::Key& key : old_keys) ply.set_attribute(element, std::move(key));
-  std::stable_sort(keys.begin(), keys.end(), [](const auto& k1, const auto& k2) { return k1.name < k2.name; });
+  ranges::stable_sort(keys, {}, &PlyMesh::Key::name);
 }
 
 // Returns true if there are more than n distinct face strings.
@@ -420,7 +420,7 @@ void normalize_edges(PlyMesh& ply) {
     const int v0 = ply.mesh_vertex(ply._edge_vertices[i][0]), v1 = ply.mesh_vertex(ply._edge_vertices[i][1]);
     return std::pair{min(v0, v1), max(v0, v1)};
   };
-  std::stable_sort(order.begin(), order.end(), [&](int i1, int i2) { return pair(i1) < pair(i2); });
+  ranges::stable_sort(order, {}, pair);
   const Array<Vec2<int>> edge_vertices = transformed(order, [&](int i) {
     const auto [v0, v1] = pair(i);
     return V(first_wedge[v0], first_wedge[v1]);

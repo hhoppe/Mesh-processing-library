@@ -2718,7 +2718,7 @@ float reduce_criterion(Edge e) {
 // collapsed in sweeps, as in MeshToPm: each sweep sorts the candidate edges by their criterion (with ties broken
 // by vertex ids, so that the result is deterministic) and collapses, up to a limit on their criterion, each one
 // whose endpoints are not adjacent to a collapse of the same sweep; the edges near those collapses are then
-// re-evaluated (in parallel) for the next sweep.
+// re-evaluated (in parallel) for the next sweep.  The limit is reached when 1% of the candidates are skipped.
 void do_reduce() {
   HH_TIMER("_reduce");
   assertx(reducecrit != EReduceCriterion::undefined);  // Also use: nfaces, maxcrit.
@@ -2769,21 +2769,18 @@ void do_reduce() {
       dirty_vertex_ids.push(vid);
     };
     int num_collapsed = 0;
-    // The criterion of the first candidate skipped in this sweep because it is near a collapse of the sweep.
-    float skipped_cost = -1.f;
+    const int max_skipped = candidates.num() / 100 + 1;
+    int num_skipped = 0;
     for (const Candidate& candidate : candidates) {
       Vertex v1 = mesh.id_retrieve_vertex(candidate.vid1), v2 = mesh.id_retrieve_vertex(candidate.vid2);
       if (!v1 || !v2) continue;  // (Removed by a collapse; then any edge between its neighbors is re-evaluated.)
       // An edge near a collapse of this sweep is skipped, to be re-evaluated for the next sweep.  To approximate
-      // the greedy order of a priority queue, the sweep stops at the first candidate whose criterion exceeds twice
-      // that of the first skipped one.  (Stopping at the first skipped candidate took up to 8018 sweeps, on lucy;
-      // this rule took 203, and changed the number of collapses by less than 1%, or 4, on 29 scanned meshes, Dec
-      // 2026.)
+      // the greedy order of a priority queue, the sweep ends once it has skipped 1% of the candidates, which all
+      // have a lower criterion than the subsequent ones.
       if (vertex_stamp[candidate.vid1] == stamp || vertex_stamp[candidate.vid2] == stamp) {
-        if (skipped_cost < 0.f) skipped_cost = candidate.cost;
+        if (++num_skipped >= max_skipped) break;
         continue;
       }
-      if (skipped_cost >= 0.f && candidate.cost > 2.f * skipped_cost) break;
       Edge e = mesh.query_edge(v1, v2);
       if (!e) continue;
       if (mesh.num_faces() <= nfaces) break;

@@ -109,6 +109,7 @@ void MeshSimplifier::simplify(const Options& options) {
   struct EdgeCost {
     EdgeHandle e;
     float cost;
+    float distance_sum;  // As in EcolResult, for maxqemdist.
     Vec2<int> vertices;  // The edge vertices, which remain valid even after a collapse destroys the edge.
   };
   const auto edge_less = [](const EdgeCost& ec1, const EdgeCost& ec2) {
@@ -157,11 +158,13 @@ void MeshSimplifier::simplify(const Options& options) {
         const int fn = mesh.opp_face(f, j);
         if (!(fn < 0 || f < fn)) continue;
         const Vec2<int> vertices(mesh.vertex(f, mod3(j + 1)), mesh.vertex(f, mod3(j + 2)));
-        if (is_changed(vertices)) edge_costs.push(EdgeCost{EdgeHandle{f, j}, 0.f, vertices});
+        if (is_changed(vertices)) edge_costs.push(EdgeCost{EdgeHandle{f, j}, 0.f, 0.f, vertices});
       }
     }
     parallel_for(edge_costs.slice(num_reused), [&](EdgeCost& edge_cost) {
-      edge_cost.cost = evaluate_ecol(mesh, edge_cost.e, options, context).cost;
+      const EcolResult result = evaluate_ecol(mesh, edge_cost.e, options, context);
+      edge_cost.cost = result.cost;
+      edge_cost.distance_sum = float(result.distance_sum);
     });
     // We prepare a sorted prefix of num_prefix edges with lowest costs to be considered by the commit loop below.
     // The remaining edges are sorted only if the loop fails to collapse an edge in this prefix.
@@ -171,9 +174,19 @@ void MeshSimplifier::simplify(const Options& options) {
     // sweeps become shorter and we behave more like a (high-quality) greedy sequential algorithm.
     const float k_fraction_edges = 0.15f;
     const int num_needed = min((num_live_faces - nfaces + 1) / 2, num_live_vertices - nvertices);
-    const int num_prefix = min({int(k_fraction_edges * edge_costs.num()), num_needed, edge_costs.num() - 1}) + 1;
+    int num_prefix = min({int(k_fraction_edges * edge_costs.num()), num_needed, edge_costs.num() - 1}) + 1;
     ranges::nth_element(edge_costs, edge_costs.begin() + num_prefix, edge_less);
     ranges::sort(edge_costs.begin(), edge_costs.begin() + num_prefix, edge_less);
+    if (maxqemdist) {
+      // The number of edge collapses needed to reach this target is unknown.  We estimate it as the number of
+      // edges, in order of increasing cost, whose collapses would together reach the maximum distance, and
+      // likewise cap the prefix to these edges.
+      double distance_sum = _distance_sum;
+      int num = 0;
+      while (num < num_prefix && distance(distance_sum) <= max_distance)
+        distance_sum += edge_costs[num++].distance_sum;
+      num_prefix = num;
+    }
     // Re-evaluate the prefix, retaining the best configurations.  The prefix is evaluated in chunks, each just
     // before it is reached; an edge whose vertices are unchanged by the preceding collapses of the sweep evaluates
     // as it would have at the start of the sweep, and the other edges are skipped.  Small chunks skip more edges.

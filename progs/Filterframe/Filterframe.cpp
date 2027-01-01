@@ -222,6 +222,8 @@ int main(int argc, const char** argv) {
   b_frame = frame;
   RFile fi(filename);
   // Do not write a header, as the output must remain a single line for -transf "$(Filterframe ...)".
+  // Scripts use the output frame as an argument, e.g., -transf "$(Filterframe file.s3d -inverse)".
+  if (!statistics) my_setenv("NO_DIAGNOSTICS_IN_STDOUT", "1");
   Timer::start_program_timer("Filterframe");
   process_frames(fi());
   return 0;

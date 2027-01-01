@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# The output on stdout must be just the frame, because scripts use it as an argument; the execution time (shown here
+# because SHOW_TIMES is not set) must go only to stderr.
+
+set -e -o pipefail
+unset SHOW_TIMES
+
+frame=$(echo 'F 0  0 1 0  -1 0 0  0 0 1  1 2 3  0' | Filterframe -inverse 2>Filterframe_test.err)
+echo "$frame"
+perl -ne 'BEGIN { binmode(STDOUT); } print "stderr: $1\n" if /\((Filterframe):/' Filterframe_test.err
+rm -f Filterframe_test.err
+
+# A transformation frame obtained in this way.
+echo 'F 0  1 0 0  0 1 0  0 0 1  4 5 6  0' | Filterframe -transf "$frame" 2>/dev/null

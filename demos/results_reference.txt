@@ -60,4 +60,5 @@ bunny_postfit.simplified.ply 307735
 bunny_postfit.charts.pm 287285
 bunny_postfit.atlas.ply 446094
 bunny_postfit.charts.ply 391746
-bunny_postfit.normals.png 126.99 67.55 128.20 74.46 127.99 78.42
+# The packing of the charts, and thus the mean color, varies across compilers and sanitizers.
+bunny_postfit.normals.png 126.99 67.55 128.20 74.46 127.99 78.42 tol=0.05

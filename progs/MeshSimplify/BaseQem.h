@@ -26,9 +26,6 @@ template <typename T> class BaseQem : noncopyable {
   virtual bool compute_minp(float* minp) const = 0;
   virtual bool compute_minp_constr_first(float* minp, int nfixed) const = 0;
   virtual bool compute_minp_constr_lf(float* minp, const float* lf) const = 0;
-  virtual bool fast_minp_constr_lf(float* minp, const float* lf) const = 0;
-  [[nodiscard]] virtual bool ar_compute_minp(CArrayView<type*> ar_q, MatrixView<float> minp) const = 0;
-  virtual bool ar_compute_minp_constr_lf(CArrayView<type*> ar_q, MatrixView<float> minp, const float* lf) const = 0;
   virtual void ar_compute_minp_regularized(CArrayView<type*> ar_q, MatrixView<float> minp, const float* lf) const = 0;
   [[nodiscard]] virtual bool check_type(int ptsize, int pn) const = 0;
   friend std::ostream& operator<<(std::ostream& os, const type& qem) {
@@ -64,23 +61,6 @@ template <typename T, int n> class QemOfDim : public BaseQem<T> {
   }
   bool compute_minp_constr_lf(float* minp, const float* lf) const override {
     return _q.compute_minp_constr_lf(minp, lf);
-  }
-  bool fast_minp_constr_lf(float* minp, const float* lf) const override { return _q.fast_minp_constr_lf(minp, lf); }
-  [[nodiscard]] bool ar_compute_minp(CArrayView<base*> ar_q, MatrixView<float> minp) const override {
-    CArrayView<type*> ar_qv(reinterpret_cast<type* const*>(ar_q.data()), ar_q.num());
-    ASSERTX(ar_qv[0] == this);
-    InlinedArray<Qem<T, n>*, 20> ar_q2(ar_q.num());
-    for_int(i, ar_q.num()) ar_q2[i] = &ar_qv[i]->_q;
-    ASSERTX(ar_q2[0] == &_q);
-    return _q.ar_compute_minp(ar_q2, minp);
-  }
-  bool ar_compute_minp_constr_lf(CArrayView<base*> ar_q, MatrixView<float> minp, const float* lf) const override {
-    CArrayView<type*> ar_qv(reinterpret_cast<type* const*>(ar_q.data()), ar_q.num());
-    ASSERTX(ar_qv[0] == this);
-    InlinedArray<Qem<T, n>*, 20> ar_q2(ar_q.num());
-    for_int(i, ar_q.num()) ar_q2[i] = &ar_qv[i]->_q;
-    ASSERTX(ar_q2[0] == &_q);
-    return _q.ar_compute_minp_constr_lf(ar_q2, minp, lf);
   }
   void ar_compute_minp_regularized(CArrayView<base*> ar_q, MatrixView<float> minp, const float* lf) const override {
     CArrayView<type*> ar_qv(reinterpret_cast<type* const*>(ar_q.data()), ar_q.num());

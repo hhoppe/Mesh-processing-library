@@ -3954,45 +3954,7 @@ EcolResult try_ecol(Edge e, bool commit, const EcolResult* prior = nullptr) {
         constr.head<3>() = lfvol.v;
         constr[qems] = lfvol.offset;
         const bool use_constr = qemvolume && lfvol_ok;
-        if (!qemgh98) {
-          nn.ar_wq[0]->ar_compute_minp_regularized(nn.ar_wq, minp, use_constr ? constr.data() : nullptr);
-        } else {  // The attributes are coupled, so use the general solvers, with an attraction only if they fail.
-          const float small_constr_cweight = 1e-3f;
-          float cweight = small_constr_cweight;
-          // if (qemweight) cweight *= square(gdiam * .05f);
-          auto up_qbu0 = make_qem();
-          AnyQem& qbu0 = *up_qbu0;
-          qbu0.copy(*nn.ar_wq[0]);
-          int ncwi = 0;
-          for (;; ncwi++) {
-            bool success;
-            if (use_constr) {
-              if (1 && nw == 1) {
-                success = nn.ar_wq[0]->fast_minp_constr_lf(minp[0].data(), constr.data());
-                // 2005-10-19 sometimes never returns success if qemvolume == 1 and mesh has boundaries.
-              } else {
-                success = nn.ar_wq[0]->ar_compute_minp_constr_lf(nn.ar_wq, minp, constr.data());
-              }
-            } else {
-              success = nn.ar_wq[0]->ar_compute_minp(nn.ar_wq, minp);
-            }
-            if (success) break;
-            auto up_qpd2 = make_qem();
-            AnyQem& qpd2 = *up_qpd2;
-            qpd2.set_d2_from_point(minp[0].data());
-            qpd2.scale(cweight);
-            nn.ar_wq[0]->add(qpd2);
-            cweight *= 10.f;
-            if (ncwi >= 20) {
-              Warning("Assuming current attributes are just fine");
-              break;
-            }
-          }
-          if (ncwi) {
-            SSTATV2(Sncwi, ncwi);
-            nn.ar_wq[0]->copy(qbu0);
-          }
-        }
+        nn.ar_wq[0]->ar_compute_minp_regularized(nn.ar_wq, minp, use_constr ? constr.data() : nullptr);
         {
           WedgeInfo dummy_wi;
           extract_qem_vector(minp[0].data(), newp, dummy_wi);

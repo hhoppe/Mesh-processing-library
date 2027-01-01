@@ -30,20 +30,12 @@ template <typename T, int n> class Qem {
   [[nodiscard]] bool compute_minp_constr_first(float* minp, int nfixed) const;
   // Linear functional constraint: lf[0 .. n - 1] * x + lf[n] == 0.
   [[nodiscard]] bool compute_minp_constr_lf(float* minp, const float* lf) const;
-  // Sparse version w/ independent attribs and lf constr only on geom.
-  [[nodiscard]] bool fast_minp_constr_lf(float* minp, const float* lf) const;
 
-  // Special versions for wedge-based mesh simplification:
-  // They take multiple quadrics (*this == ar_q[0]) and assume that the first 3 rows of matrix variables are shared.
-  // Regular version.
-  [[nodiscard]] bool ar_compute_minp(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp) const;
-  // Linear functional constraint must be volumetric!
-  [[nodiscard]] bool ar_compute_minp_constr_lf(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp,
-                                               const float* lf) const;
-  // Regularized version, always successful: on input, minp[0] contains an initial position, toward which a weak
-  // attraction selects the solution if it is not unique (e.g., in a planar neighborhood).  The constraint lf is
-  // optional.  Requires that in each quadric, the matrix block of the attributes be a multiple of the identity, as
-  // is the case with set_distance_hh99().
+  // Special version for wedge-based mesh simplification: minimize the sum of multiple quadrics (*this == ar_q[0]),
+  // one per wedge, which share the position (the first 3 variables) but not the attributes (the remaining ones).
+  // On input, minp[0] contains an initial position, toward which a weak attraction selects the solution if it is
+  // not unique (e.g., in a planar neighborhood); thus it always succeeds.  If lf is not nullptr, it is a linear
+  // functional constraint on the position, as above.
   void ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp, const float* lf) const;
 
   friend std::ostream& operator<<(std::ostream& os, const Qem<T, n>& qem) {

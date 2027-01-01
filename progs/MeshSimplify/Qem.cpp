@@ -372,327 +372,83 @@ template <typename T, int n> bool Qem<T, n>::compute_minp_constr_lf(float* minp,
   return true;
 }
 
-// Note: minp is unchanged if unsuccessful!
-template <typename T, int n> bool Qem<T, n>::fast_minp_constr_lf(float* minp, const float* lf) const {
-  const int ngeom = 3, nattrib = n - ngeom;
-  assertx(nattrib >= 0);
-  // lf has n + 1 entries.  lf[0 .. n - 1] is the vector g_vol, lf[n] is d_vol
-  // This function only works when the QEM matrix A is diagonal beyond
-  // the leading 3x3 block.  The solution is based on the block structure:
-  // [   C   g_v     B   ] [ p  ]    [  b1  ]
-  // [ g_v^T  0      0   ] [ gm ] == [ -d_v ]
-  // [  B^T   0   al * I ] [ s  ]    [  b2  ]
-  // (g_v, d_v, and gm are the volume-preservation constraint)
-  // (b is [-b1; -b2])
-  // The procedure is:
-  //   C1 = C - B * B^T / al;
-  //   [p; gm] = [C1 g; g^T 0]^(-1) * [b1 - B * b2 / al; -d_v];
-  //   s = (b2 - B^T * p) / al;
-  static thread_local Matrix<double> c;
-  if (!c.ysize()) c.init(ngeom, ngeom);
-  static thread_local Matrix<double> b;
-  if (!b.ysize() && nattrib) b.init(ngeom, nattrib);
-  double alinv;  // Equals 1.0 / al.
-  {
-    const T* pa = _a.data();
-    for_int(i, ngeom) {
-      c[i, i] = *pa;
-      pa++;
-      for_intL(j, i + 1, ngeom) {
-        c[i, j] = *pa;
-        c[j, i] = *pa;
-        pa++;
-      }
-      for_int(j, nattrib) {
-        b[i, j] = *pa;
-        pa++;
-      }
-    }
-    const double al = nattrib ? double{*pa} : 1.;  // Without attributes, it is not used.
-    alinv = 1. / al;
-    if (0) {
-      for_intL(i, ngeom, n) {
-        assertx(*pa == al);
-        pa++;
-        for_intL(j, i + 1, n) {
-          assertx(*pa == 0);
-          pa++;
-        }
-        assertx(lf[i] == 0);
-      }
-    }
-    if (0) print_matrix(c);
-    if (0) print_matrix(b);
-  }
-  static thread_local SvdDoubleLls lls(ngeom + 1, ngeom + 1, 1);
-  lls.clear();
-  for_int(i, ngeom) {
-    for_int(j, ngeom) {
-      // Enter C - B * B^T / al.
-      double x = 0.;
-      for_int(k, nattrib) x += b[i, k] * b[j, k];
-      lls.enter_a_rc(i, j, float(c[i, j] - alinv * x));
-    }
-    // Enter b1 - B * b2 / al.
-    double x = 0.;
-    for_int(k, nattrib) x += b[i, k] * -_b[ngeom + k];
-    lls.enter_b_rc(i, 0, float(-_b[i] - alinv * x));
-    lls.enter_a_rc(ngeom, i, lf[i]);
-    lls.enter_a_rc(i, ngeom, lf[i]);
-  }
-  // Enter -d_v.
-  lls.enter_b_rc(ngeom, 0, -lf[n]);
-  if (!lls.solve()) return false;
-  for_int(i, ngeom) minp[i] = lls.get_x_rc(i, 0);
-  for_int(i, nattrib) {
-    double v = -_b[ngeom + i];
-    for_int(k, ngeom) v -= b[k, i] * minp[k];
-    minp[ngeom + i] = float(alinv * v);
-  }
-  return true;
-}
-
-// Note: minp is unchanged if unsuccessful!
-template <typename T, int n>
-bool Qem<T, n>::ar_compute_minp(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp) const {
-  assertx(ar_q[0] == this);
-  const int nw = ar_q.num();
-  assertx(minp.ysize() >= nw && minp.xsize() >= n);
-  const int ngeom = 3, nattrib = n - ngeom;
-  assertx(nattrib >= 0);
-  const int msize = ngeom + nattrib * nw;
-  // Cache the previous size.
-  static thread_local unique_ptr<SvdDoubleLls> plls;
-  static thread_local int psize;
-  if (msize != psize) {
-    plls = make_unique<SvdDoubleLls>(msize, msize, 1);
-    psize = msize;
-  }
-  SvdDoubleLls& lls = *plls;
-  lls.clear();
-  SGrid<double, ngeom, ngeom> msum;
-  fill(msum.grid_view(), 0.);
-  Vec<double, ngeom> vsum;
-  fill(vsum, 0.);
-  for_int(wi, nw) {
-    const Qem<T, n>& qem = *ar_q[wi];  // Be careful never to use *this!
-    const int inc = nattrib * wi;
-    {
-      const T* pa = qem._a.data();
-      for_int(i, ngeom) {
-        msum[i, i] += *pa;
-        pa++;
-        for_intL(j, i + 1, ngeom) {
-          msum[i, j] += *pa;
-          msum[j, i] += *pa;
-          pa++;
-        }
-        for_intL(j, ngeom, n) {
-          lls.enter_a_rc(i, inc + j, float(*pa));
-          lls.enter_a_rc(inc + j, i, float(*pa));
-          pa++;
-        }
-      }
-      for_intL(i, ngeom, n) {
-        lls.enter_a_rc(inc + i, inc + i, float(*pa));
-        pa++;
-        for_intL(j, i + 1, n) {
-          lls.enter_a_rc(inc + i, inc + j, float(*pa));
-          lls.enter_a_rc(inc + j, inc + i, float(*pa));
-          pa++;
-        }
-      }
-    }
-    for_int(i, ngeom) vsum[i] += qem._b[i];
-    for_intL(i, ngeom, n) lls.enter_b_rc(inc + i, 0, float(-qem._b[i]));
-  }
-  for_int(i, ngeom) for_int(j, ngeom) lls.enter_a_rc(i, j, float(msum[i, j]));
-  for_int(i, ngeom) lls.enter_b_rc(i, 0, float(-vsum[i]));
-  if (!lls.solve()) return false;
-  for_int(wi, nw) {
-    const int inc = nattrib * wi;
-    for_int(i, ngeom) minp[wi, i] = lls.get_x_rc(i, 0);
-    for_intL(i, ngeom, n) minp[wi, i] = lls.get_x_rc(inc + i, 0);
-  }
-  return true;
-}
-
-#define DEF_LAGRANGE
-
-// Note: minp is unchanged if unsuccessful!
-template <typename T, int n>
-bool Qem<T, n>::ar_compute_minp_constr_lf(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp, const float* lf) const {
-  assertx(ar_q[0] == this);
-  const int nw = ar_q.num();
-  assertx(minp.ysize() >= nw && minp.xsize() >= n);
-  const int ngeom = 3, nattrib = n - ngeom;
-  assertx(nattrib >= 0);
-  const int msize = ngeom + nattrib * nw;
-  static thread_local Matrix<double> a;
-  if (a.ysize() != msize) a.init(msize, msize);
-  fill(a, 0.);
-  static thread_local Array<double> b;
-  if (b.num() != msize) b.init(msize);
-  fill(b, 0.);
-  for_int(wi, nw) {
-    const Qem<T, n>& qem = *ar_q[wi];  // Be careful never to use *this!
-    const int inc = nattrib * wi;
-    {
-      const T* pa = qem._a.data();
-      for_int(i, ngeom) {
-        a[i, i] += *pa;
-        pa++;
-        for_intL(j, i + 1, ngeom) {
-          a[i, j] += *pa;
-          a[j, i] += *pa;
-          pa++;
-        }
-        for_intL(j, ngeom, n) {
-          a[i, inc + j] = *pa;
-          a[inc + j, i] = *pa;
-          pa++;
-        }
-      }
-      for_intL(i, ngeom, n) {
-        a[inc + i, inc + i] = *pa;
-        pa++;
-        for_intL(j, i + 1, n) {
-          a[inc + i, inc + j] = *pa;
-          a[inc + j, inc + i] = *pa;
-          pa++;
-        }
-      }
-    }
-    for_int(i, ngeom) b[i] += qem._b[i];
-    for_intL(i, ngeom, n) b[inc + i] = qem._b[i];
-  }
-#if defined(DEF_LAGRANGE)
-  const int msize1 = msize + 1;
-#else
-  const int msize1 = msize;
-#endif
-  // Cache the previous size.
-  static thread_local unique_ptr<SvdDoubleLls> plls;
-  static thread_local int psize1;
-  if (msize1 != psize1) {
-    plls = make_unique<SvdDoubleLls>(msize1, msize1, 1);
-    psize1 = msize1;
-  }
-  SvdDoubleLls& lls = *plls;
-  lls.clear();
-#if defined(DEF_LAGRANGE)
-  for_int(i, msize) for_int(j, msize) lls.enter_a_rc(i, j, float(a[i, j]));
-  for_int(i, msize) lls.enter_b_rc(i, 0, float(-b[i]));
-  // At present only handle extremely restricted case.
-  for_intL(i, 3, n) assertx(lf[i] == 0.f);
-  for_int(j, ngeom) lls.enter_a_rc(msize, j, lf[j]);
-  for_int(j, ngeom) lls.enter_a_rc(j, msize, lf[j]);
-  lls.enter_b_rc(msize, 0, -lf[n]);
-#else
-  static thread_local Matrix<double> zt;
-  zt.init(msize - 1, msize);  // (No-op if the dims are unchanged.)
-  {
-    // Note: at present only handle extremely restricted case.
-    for_intL(i, 3, n) assertx(lf[i] == 0.f);
-    for_int(i, msize - 1) for_int(j, msize) zt[i, j] = 0.f;
-    Vec2<Vector> voa;
-    {
-      Vector vlf(lf[0], lf[1], lf[2]);
-      voa[0] = orthogonal_vector(vlf);
-      // Instead of normalizing, could just scale max(abs) to 1.
-      assertx(voa[0].normalize());
-      voa[1] = cross(voa[0], vlf);
-      assertx(voa[1].normalize());
-    }
-    for_int(i, 2) for_int(c, 3) zt[i, c] = voa[i, c];
-    for_intL(i, 3, msize) zt[i - 1, i] = 1.f;
-  }
-  for_int(i, msize - 1) for_int(j, msize) {
-    // Row i of Z^T times column j of A.
-    double v = 0.;
-    for_int(k, msize) v += zt[i, k] * a[k, j];
-    lls.enter_a_rc(i, j, v);
-  }
-  for_int(i, msize - 1) {
-    // Row i of Z^T times -b.
-    double v = 0.;
-    for_int(k, msize) v += -zt[i, k] * b[k];
-    lls.enter_b_rc(i, 0, v);
-  }
-  for_int(j, ngeom) lls.enter_a_rc(msize - 1, j, lf[j]);
-  lls.enter_b_rc(msize - 1, 0, -lf[n]);
-#endif  // defined(DEF_LAGRANGE)
-  if (!lls.solve()) return false;
-  for_int(wi, nw) {
-    const int inc = nattrib * wi;
-    for_int(i, ngeom) minp[wi, i] = lls.get_x_rc(i, 0);
-    for_intL(i, ngeom, n) minp[wi, i] = lls.get_x_rc(inc + i, 0);
-  }
-  return true;
-}
-
-// This is the same computation as FitSystem in progs/MeshToPm/EcolEval.cpp.  For any fixed position, the best
-// attributes of each wedge are linear functions of the position; substituting them leaves a quadratic function of
-// the position alone, whose minimum is the solution of a 3x3 linear system.  The coordinates are relative to the
-// initial position, because the matrix is nearly singular along a planar surface, so with world coordinates the
-// rounding errors of the right-hand side could exceed the attraction.
+// The n x n linear system of each wedge (e.g., 6 x 6 with normals, or 9 x 9 with normals and colors) is reduced to
+// a 3 x 3 system for the position by eliminating the attributes.  These 3 x 3 systems are summed over the wedges,
+// which share the position, and the sum is solved for the optimal position.  Finally, back-substitution into the
+// system of each wedge gives its optimal attributes.
+// With set_distance_hh99(), the attributes are independent: their block of the matrix is a multiple of the
+// identity, so eliminating an attribute affects only the equations of the position.  (For this special case,
+// FitSystem in progs/MeshToPm/EcolEval.cpp does not form the n x n matrices.)  With set_distance_gh98(), they are
+// coupled.
+// The coordinates are relative to the initial position, because the 3 x 3 matrix is nearly singular along a planar
+// surface, so with world coordinates the rounding errors of the right-hand side could exceed the attraction.
 template <typename T, int n>
 void Qem<T, n>::ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp,
                                             const float* lf) const {
   assertx(ar_q[0] == this);
   const int nw = ar_q.num();
   assertx(minp.ysize() >= nw && minp.xsize() >= n);
-  constexpr int ngeom = 3, nattrib = n - ngeom;
+  constexpr int ngeom = 3;
   constexpr double k_attraction = 1e-6;  // Fraction of the trace of the matrix; anything from 1e-9 to 1e-3 works.
-  const auto index = [](int i, int j) { return i * n - i * (i - 1) / 2 + (j - i); };  // In _a, for i <= j.
   const Vec3<double> origin(minp[0, 0], minp[0, 1], minp[0, 2]);
-  // Accumulate the symmetric matrix and the right-hand side, eliminating the attributes.
+  // The n equations of each wedge, which set the gradient of its quadric to zero; column n is the right-hand side.
+  InlinedArray<SGrid<double, n, n + 1>, 4> systems(nw);
   Vec3<Vec3<double>> mat;
   fill(mat, Vec3<double>(0., 0., 0.));
   Vec3<double> rhs(0., 0., 0.);
-  for (const Qem<T, n>* qem : ar_q) {
-    for_int(i, ngeom) {
-      rhs[i] -= double(qem->_b[i]);
-      for_int(j, ngeom) mat[i][j] += double(qem->_a[index(min(i, j), max(i, j))]);
-      for_int(j, ngeom) rhs[i] -= double(qem->_a[index(min(i, j), max(i, j))]) * origin[j];
+  for_int(wi, nw) {
+    const Qem<T, n>& qem = *ar_q[wi];
+    auto& a = systems[wi];
+    const T* pa = qem._a.data();
+    for_int(i, n) for_intL(j, i, n) a[i, j] = a[j, i] = double(*pa++);
+    for_int(i, n) {
+      a[i, n] = -double(qem._b[i]);
+      for_int(j, ngeom) a[i, n] -= a[i, j] * origin[j];
     }
-    if constexpr (nattrib > 0) {
-      const double weight = double(qem->_a[index(ngeom, ngeom)]);
-      if (!weight) continue;  // All the faces of the wedge are degenerate.
-      for_intL(k, ngeom, n) {
-        const Vec3<double> grad(qem->_a[index(0, k)], qem->_a[index(1, k)], qem->_a[index(2, k)]);
-        const double value = double(qem->_b[k]) + dot(grad, origin);
-        rhs += grad * (value / weight);
-        for_int(i, ngeom) mat[i] -= grad * (grad[i] / weight);
+    // Eliminate each attribute k from the equations of the position and of the subsequent attributes.
+    Vec<double, n> diagonal;
+    for_int(k, n) diagonal[k] = a[k, k];
+    for_intL(k, ngeom, n) {
+      if (a[k, k] <= 1e-12 * diagonal[k]) {  // The attribute is undetermined (e.g., all the faces are degenerate).
+        a[k, k] = 0.;
+        continue;
       }
+      for_int(i, n) {
+        if ((i >= ngeom && i <= k) || !a[i, k]) continue;  // (Zero if independent attributes.)
+        const double factor = a[i, k] / a[k, k];
+        for_int(j, n + 1) a[i, j] -= factor * a[k, j];
+      }
+    }
+    for_int(i, ngeom) {
+      for_int(j, ngeom) mat[i][j] += a[i, j];
+      rhs[i] += a[i, n];
     }
   }
   const double attraction = k_attraction * (mat[0][0] + mat[1][1] + mat[2][2]);
   for_int(i, ngeom) mat[i][i] += attraction;
   const Vec3<Vec3<double>> adjugate(cross(mat[1], mat[2]), cross(mat[2], mat[0]), cross(mat[0], mat[1]));
   const double det = dot(mat[0], adjugate[0]);
-  Vec3<double> pos = origin;
-  if (det > 0.) {  // Else all the faces are degenerate.
+  Vec3<double> offset(0., 0., 0.);  // The position relative to origin.
+  if (det > 0.) {                   // Else all the faces are degenerate.
     const auto apply_inverse = [&](const Vec3<double>& v) {
       return Vec3<double>(dot(adjugate[0], v), dot(adjugate[1], v), dot(adjugate[2], v)) / det;
     };
-    pos += apply_inverse(rhs);
+    offset = apply_inverse(rhs);
     if (lf) {
       const Vec3<double> nor(lf[0], lf[1], lf[2]);
       const Vec3<double> u = apply_inverse(nor);
-      pos -= u * ((dot(nor, pos) + lf[n]) / dot(nor, u));
+      offset -= u * ((dot(nor, offset + origin) + lf[n]) / dot(nor, u));
     }
   }
   for_int(wi, nw) {
-    const Qem<T, n>& qem = *ar_q[wi];
-    for_int(i, ngeom) minp[wi, i] = float(pos[i]);
-    if constexpr (nattrib > 0) {
-      const double weight = double(qem._a[index(ngeom, ngeom)]);
-      if (!weight) continue;  // Keep the initial attributes.
-      for_intL(k, ngeom, n) {
-        const Vec3<double> grad(qem._a[index(0, k)], qem._a[index(1, k)], qem._a[index(2, k)]);
-        minp[wi, k] = float(-(double(qem._b[k]) + dot(grad, pos)) / weight);
-      }
+    const auto& a = systems[wi];
+    for_int(i, ngeom) minp[wi, i] = float(origin[i] + offset[i]);
+    for (int k = n - 1; k >= ngeom; k--) {  // Back-substitution.
+      if (!a[k, k]) continue;               // Keep the initial attribute.
+      double value = a[k, n];
+      for_int(j, ngeom) value -= a[k, j] * offset[j];
+      for_intL(j, k + 1, n) value -= a[k, j] * minp[wi, j];
+      minp[wi, k] = float(value / a[k, k]);
     }
   }
 }

@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# Check MeshSimplify with both types of quadrics on a tilted planar grid.  There the quadrics are singular, so
+# unless the solution is regularized, the optimized vertex positions are far away and most edge collapses are
+# illegal.
+# The scratch directory is relative, so that native Windows programs can open its files.
+
+set -e -o pipefail
+export SHOW_TIMES=-1
+
+tmp=MeshSimplify_test.tmp
+rm -rf "$tmp" && mkdir "$tmp" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+
+perl -e 'BEGIN { binmode(STDOUT); }
+  my $n = 20; my $f = 0;
+  sub vertex { my ($x, $y) = @_; return $y * ($n + 1) + $x + 1; }
+  for my $y (0..$n) {
+    for my $x (0..$n) { printf "Vertex %d  %g %g %g\n", vertex($x, $y), $x / $n, $y / $n, .3 * ($x + 2 * $y) / $n; }
+  }
+  for my $y (0..$n-1) {
+    for my $x (0..$n-1) {
+      printf "Face %d  %d %d %d\n", ++$f, vertex($x, $y), vertex($x + 1, $y), vertex($x + 1, $y + 1);
+      printf "Face %d  %d %d %d\n", ++$f, vertex($x, $y), vertex($x + 1, $y + 1), vertex($x, $y + 1);
+    }
+  }' >$tmp/grid.m
+
+for args in "-qemgh98 0" "-qemgh98 1"; do
+  echo "$args:"
+  MeshSimplify $tmp/grid.m -minqem $args -count_legal -nooutput 2>&1 |
+    perl -ne 'BEGIN { binmode(STDOUT); } print "  $1\n" if /(legal edges: .*)/;'
+  MeshSimplify $tmp/grid.m -minqem $args -nfaces 2 -simplify 2>/dev/null |
+    perl -ne 'BEGIN { binmode(STDOUT); } $n++ if /^Face/; END { print "  simplified to $n faces\n"; }'
+done

@@ -395,11 +395,12 @@ Meshfit -fi nefertiti.points.ply -mf nefertiti.half.ply -estimatevspring
 
 ### Run times
 
-Wall-clock times in seconds of the five steps of the [Overview](#overview), on an AMD Ryzen 9 5900X
-(12 cores, 24 threads) under Ubuntu 26.04 in WSL, with this library built in release mode by clang 21.1
-(`CONFIG=unix`) and the Windows executable of PoissonRecon 18.76 (followed by SurfaceTrimmer for the eagle);
-Faces counts the PoissonRecon mesh, which postfit simplifies to half
-(the script [`time_postfit.py`](time_postfit.py) measures them):
+Wall-clock times in seconds of the five steps of the [Overview](#overview),
+as measured by [`time_postfit.py`](time_postfit.py),
+on an AMD Ryzen 9 5900X (12 cores, 24 threads),
+using clang 21.1 (`CONFIG=unix`) and the Windows executable of PoissonRecon 18.76
+(followed by SurfaceTrimmer for the eagle);
+Faces counts the PoissonRecon mesh.
 
 | Model | Points | Faces | 1. PoissonRecon | 2. MeshToPm | 3. Estimate | 4. Meshfit | 5. MeshToPm | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

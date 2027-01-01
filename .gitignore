@@ -110,12 +110,13 @@ RCS/
 
 /test/*_test
 
-/demos/results/*
-!/demos/results/.gitignore
 /demos/atlas/original/*
 !/demos/atlas/original/.gitignore
 /demos/atlas/results/
-/demos/recon/results/
 /demos/postfit/data/
 /demos/postfit/results/*
 !/demos/postfit/results/.gitignore
+/demos/recon/results/*
+!/demos/recon/results/.gitignore
+/demos/results/*
+!/demos/results/.gitignore

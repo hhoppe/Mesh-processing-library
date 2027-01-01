@@ -16,6 +16,18 @@ END_USAGE_EXAMPLES
 
 if [[ $1 == --help ]]; then echo "$usage"; exit 0; fi
 
+log=${2:-$(dirname "${BASH_SOURCE[0]}")/results}/create_postfit_all.log
+
+if [[ ${TIMED_MODE-} != "$(basename "${BASH_SOURCE[0]}")" ]]; then
+  # Rerun the script under `time` to report the total execution time at the end, and copy its output to a log file.
+  # (Compare only the base name, because _initdemos.sh may itself rerun the script using a different path.)
+  export TIMED_MODE=$(basename "${BASH_SOURCE[0]}")
+  mkdir -p "$(dirname "$log")"
+  echo "Writing to $log"
+  { time bash "${BASH_SOURCE[0]}" "$@"; } 2>&1 | tee "$log"
+  exit ${PIPESTATUS[0]}
+fi
+
 source "$(dirname "${BASH_SOURCE[0]}")/../_initdemos.sh"  # Set PATH to use the programs of this repository.
 
 set -e -o pipefail

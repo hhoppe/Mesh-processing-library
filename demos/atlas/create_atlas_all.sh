@@ -12,6 +12,20 @@ END_USAGE
 
 if [[ $1 == --help ]]; then echo "$usage"; exit 0; fi
 
+# (A relative path $OUT is relative to the directory of this script, as in create_atlas.sh.)
+out=${OUT:-results}
+log=$(cd "$(dirname "${BASH_SOURCE[0]}")" && mkdir -p "$out" && cd "$out" && pwd)/create_atlas_all.log
+
+if [[ ${TIMED_MODE-} != "$(basename "${BASH_SOURCE[0]}")" ]]; then
+  # Rerun the script under `time` to report the total execution time at the end, and copy its output to a log file.
+  # (Compare only the base name, because _initdemos.sh may itself rerun the script using a different path.)
+  export TIMED_MODE=$(basename "${BASH_SOURCE[0]}")
+  mkdir -p "$(dirname "$log")"
+  echo "Writing to $log"
+  { time bash "${BASH_SOURCE[0]}" "$@"; } 2>&1 | tee "$log"
+  exit ${PIPESTATUS[0]}
+fi
+
 set -e -o pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 original_dir=${ORIGINAL_DIR:-original}

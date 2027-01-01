@@ -8,6 +8,18 @@ results_reference.txt.  Each command below may also be run by itself in this dir
 ./create_recon_all.sh
 END_USAGE_EXAMPLES
 
+log=$(dirname "${BASH_SOURCE[0]}")/results/create_recon_all.log
+
+if [[ ${TIMED_MODE-} != "$(basename "${BASH_SOURCE[0]}")" ]]; then
+  # Rerun the script under `time` to report the total execution time at the end, and copy its output to a log file.
+  # (Compare only the base name, because _initdemos.sh may itself rerun the script using a different path.)
+  export TIMED_MODE=$(basename "${BASH_SOURCE[0]}")
+  mkdir -p "$(dirname "$log")"
+  echo "Writing to $log"
+  { time bash "${BASH_SOURCE[0]}" "$@"; } 2>&1 | tee "$log"
+  exit ${PIPESTATUS[0]}
+fi
+
 # The parameters and comments come from the "dorecon" invocations in the author's notes (Recon.Notes.txt) on the
 # reconstructions of 1993-1994, whose arguments were: name npoints samplingd grid fillholes crep angle
 # [subdivfit_crep], where a grid of 0 used the default of Recon.  Parameters equal to the defaults of

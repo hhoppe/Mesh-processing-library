@@ -745,6 +745,25 @@ Press <kbd>pageup</kbd>/<kbd>pagedown</kbd> to quickly browse through the videos
 Audio is not currently supported.
 
 
+## Diagnostics
+
+The programs (other than the viewers) report their progress and execution times on `stderr`, and also at the start of
+their output file if its format allows comments.  Each timer line shows the CPU time of a single thread, the effective
+number of cores (if more than one), and the elapsed time, in seconds.  The total time of a program generally excludes
+writing its output.  These environment variables select what is shown:
+
+| Variable            | Value | Effect                                                                |
+| ------------------- | ----- | --------------------------------------------------------------------- |
+| `SHOW_TIMES`        | -2    | no times                                                              |
+|                     | -1    | only the total time of each program                                   |
+|                     | 0     | (default) also the main steps, and a summary if any step is repeated  |
+|                     | 1     | also more detailed steps, and always a summary                        |
+|                     | 2     | every start and end of every timer (possibly many thousands of lines) |
+| `SHOW_STATS`        | -2    | no statistics                                                         |
+|                     | -1    | statistics only in the output file                                    |
+| `HH_HIDE_SUMMARIES` | 1     | summaries of times, statistics, and warnings only in the output file  |
+
+
 ## Other programs
 
 ### <a id="prog_Filterply"></a>Filterply

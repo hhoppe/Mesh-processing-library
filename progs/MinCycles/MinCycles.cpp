@@ -38,10 +38,10 @@ int main(int argc, const char** argv) {
   RFile fi(filename);
   GMeshInput input(fi());
   showff("%s", args.header().c_str());
+  Timer::start_program_timer("MinCycles");
   args.parse();
   GMesh mesh;
   {
-    HH_TIMER("MinCycles");
     {
       HH_TIMER("_readmesh");
       input.read(mesh);

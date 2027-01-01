@@ -1,7 +1,7 @@
 #!/bin/bash
 
 set -e -o pipefail
-export SHOW_TIMES=-1
+export SHOW_TIMES=-2
 export NO_CONSOLE_PROGRESS=1
 
 tmp=MeshChartify_test.tmp  # (Relative, so that native Windows programs can open its files.)

@@ -220,7 +220,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(blocks, "n : block size (num_vertices - 1 per side)");
   HH_ARGSD(stitch, ": stitch the PM's together");
   g_header = args.header();
-  HH_TIMER("StitchPM");
+  Timer::start_program_timer("StitchPM");
   args.parse();
   show_header();
   return 0;

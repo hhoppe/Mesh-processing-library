@@ -5054,7 +5054,7 @@ int main(int argc, const char** argv) {
   RFile fi(filename);
   GMeshInput input(fi());
   showff("%s", args.header().c_str());
-  Timer timer("MeshSimplify", Timer::EMode::always);
+  Timer& timer = Timer::start_program_timer("MeshSimplify");
   {
     HH_TIMER("_readmesh");
     input.read(mesh);
@@ -5066,7 +5066,6 @@ int main(int argc, const char** argv) {
   timer.stop();
   showdf("Rate: %.0f faces/sec\n", (orig_nf - mesh.num_faces()) / max(timer.real(), 0.001));
   timer.start();
-  timer.terminate();
   hh_clean_up();
   if (!nooutput) write_mesh(std::cout);
   if (original_indices != "") write_original_indices();

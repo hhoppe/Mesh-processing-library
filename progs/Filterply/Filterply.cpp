@@ -1275,6 +1275,7 @@ int main(int argc, const char** argv) {
       const Array<string> header_lines = read_ply_header(fi());
       for (const string& comment : ply_header_comments(header_lines)) showff("|%s\n", comment.c_str());
       showff("%s", args.header().c_str());
+      Timer::start_program_timer("Filterply");
       HH_TIMER("_readply");
       g_ply = PlyMesh::read_ply_body(fi(), header_lines);
       keep_wedges = g_ply._wedge_vertex.num() > 0;
@@ -1282,6 +1283,7 @@ int main(int argc, const char** argv) {
       for (string line; fi().peek() == '#' && my_getline(fi(), line, false);)
         if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
       showff("%s", args.header().c_str());
+      Timer::start_program_timer("Filterply");
       HH_TIMER("_readmesh");
       g_ply = read_obj_or_m(fi(), keep_wedges);
     }
@@ -1295,12 +1297,11 @@ int main(int argc, const char** argv) {
     }
     max_vertex_label = g_ply.max_vertex_label();
     max_face_label = g_ply.max_face_label();
-    HH_TIMER("Filterply_postread");
     args.parse();
   }
+  if (!nooutput) canonicalize(g_ply, keep_wedges, g_adjacency.get());
   hh_clean_up();
   if (!nooutput) {
-    canonicalize(g_ply, keep_wedges, g_adjacency.get());
     if (tomesh) {
       GMesh gmesh = GMesh::from_ply(g_ply);
       if (!keep_wedges) {

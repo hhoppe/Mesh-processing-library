@@ -126,7 +126,7 @@ void test_search_on_sphere() {
 
 int main() {
   my_setenv("SHOW_STATS", "-2");
-  my_setenv("SHOW_TIMES", "-1");
+  my_setenv("SHOW_TIMES", "-2");
   {
     GMesh mesh;
     Vertex v1 = mesh.create_vertex();

@@ -1442,7 +1442,7 @@ int main(int argc, const char** argv) {
   RFile fi(filename);
   GMeshInput input(fi());
   showff("%s", args.header().c_str());
-  Timer timer("MeshChartify", Timer::EMode::always);
+  Timer::start_program_timer("MeshChartify");
   args.parse();
   assertx(num_charts >= (method == "lloyd" ? 0 : 1) && normal_weight >= 0.f && compactness_weight >= 0.f);
   input.read(mesh);
@@ -1472,7 +1472,6 @@ int main(int argc, const char** argv) {
   straighten_boundaries();
   visualize_current_charts(0.f);
   verify_charts();
-  timer.terminate();
   hh_clean_up();
   write_charts();
   return 0;

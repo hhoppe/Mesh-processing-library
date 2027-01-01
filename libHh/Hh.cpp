@@ -254,7 +254,9 @@ class CleanUp {
   using Function = void (*)();
   static void register_function(Function function) { instance()._functions.push_back(function); }
   static void flush() {
-    for (auto function : instance()._functions) function();
+    // A function may register another one, e.g., the first Timer to terminate registers the summary of timers.
+    auto& functions = instance()._functions;
+    for (size_t i = 0; i < functions.size(); i++) functions[i]();  // NOLINT(modernize-loop-convert)
   }
   ~CleanUp() = delete;
 

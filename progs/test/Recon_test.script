@@ -4,7 +4,7 @@
 # earlier diagnostics vary slightly among platforms.
 
 set -e -o pipefail
-export SHOW_TIMES=-1
+export SHOW_TIMES=-2
 
 contouring_statistics() { perl -ne 'BEGIN { binmode(STDOUT); } print if /March:/..eof'; }
 

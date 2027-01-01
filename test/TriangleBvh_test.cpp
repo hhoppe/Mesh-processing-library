@@ -171,7 +171,7 @@ void test_triangle_list() {
 
 int main() {
   my_setenv("SHOW_STATS", "-2");
-  Timer::set_show_times(-1);
+  Timer::set_show_times(-2);
   {
     // A mesh with a single triangle.
     GMesh mesh;

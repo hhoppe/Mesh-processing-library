@@ -4459,19 +4459,27 @@ int main(int argc, const char** argv) {
       RFile fi(filename);
       GMeshInput input(fi());
       showff("%s", args.header().c_str());
+      Timer::start_program_timer("Filtermesh");
       HH_TIMER("_readmesh");
       input.read(mesh);
     } else {
       showff("%s", args.header().c_str());
+      Timer::start_program_timer("Filtermesh");
     }
-    HH_TIMER("Filtermesh_postread");
     args.parse();
+  }
+  PlyMesh ply;
+  if (!nooutput && toply) {  // Converted here so that the total time includes it.
+    HH_TIMER("_toply");
+    ply = mesh.to_ply();
   }
   hh_clean_up();
   if (!nooutput) {
     if (toply) {
-      HH_TIMER("_toply");
-      mesh.to_ply().write_ply(std::cout);
+      ply._comments.init(0);
+      ply.add_comment_lines(diagnostics_transcript());  // Include the output of hh_clean_up().
+      HH_TIMER("_writeply");
+      ply.write_ply(std::cout);
     } else {
       mesh.write(std::cout);
     }

@@ -1382,7 +1382,7 @@ bool conflicts(const Footprint& fp, const Set<int>& written_vertices, const Set<
 }
 
 void stoc_init() {
-  HH_DTIMER("_initial_fit");
+  HH_TIMER("_initial_fit");
   for (Face f : gmesh.faces()) mfpts.enter(f, Set<int>());
   {
     for (Vertex v : gmesh.vertices()) gmesh.flags(v).flag(SubMesh::vflag_variable) = false;
@@ -1661,7 +1661,7 @@ int main(int argc, const char** argv) {
   HH_ARGSC("");
   HH_ARGSC("Examples: Subdivfit -mf - -outn");
   HH_ARGSC("          Subdivfit -mf v.m -fi v.pts  -gfit 10  -ecol -stoc >v");
-  Timer timer("Subdivfit");
+  Timer::start_program_timer("Subdivfit");
   g_header = args.header();
   args.parse();
   show_header();
@@ -1673,11 +1673,9 @@ int main(int argc, const char** argv) {
     SubMesh smesh(gmesh);
     subdivide(smesh, false);
     smesh.update_vertex_positions();
-    timer.terminate();
     hh_clean_up();
     if (!nooutput) write_mesh(smesh.mesh());
   } else {
-    timer.terminate();
     hh_clean_up();
     if (!nooutput) write_mesh(gmesh);
   }

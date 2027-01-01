@@ -15,6 +15,7 @@
 #include "libHh/Polygon.h"  // for -intersect
 #include "libHh/Random.h"   // for -noise
 #include "libHh/Stat.h"
+#include "libHh/Timer.h"
 #include "libHh/Vec.h"
 using namespace hh;
 
@@ -858,6 +859,7 @@ int main(int argc, const char** argv) {
     if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
   }
   showff("%s", args.header().c_str());
+  Timer::start_program_timer("Filtera3d");
   RSA3dStream ia3d(fi());
   process(ia3d);
   return 0;

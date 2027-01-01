@@ -281,7 +281,7 @@ int main(int argc, const char** argv) {
   HH_ARGSD(distance, ": compute inter-mesh distances");
   HH_ARGSC("");
   HH_ARGSC("Example command: MeshDistance -mf mesh1.m -mf mesh2.m -maxerror 1 -distance");
-  HH_TIMER("MeshDistance");
+  Timer::start_program_timer("MeshDistance");
   showff("%s", args.header().c_str());
   args.parse();
   hh_clean_up();

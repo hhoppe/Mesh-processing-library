@@ -3,6 +3,7 @@
 using namespace hh;
 
 int main() {
+  Timer::start_program_timer("Timer_test");
   HH_TIMER("total");
   Timer timer_firsthalf("firsthalf");
   {
@@ -35,14 +36,13 @@ int main() {
   }
   for_int(i, 10) { HH_TIMER("t7"); }
   {
-    HH_DTIMER("t8");
+    HH_TIMER("t8");
   }
   {
     HH_CTIMER("t9_conditional", true);
     HH_CTIMER("should_not_print_conditional", false);
     HH_STIMER("t10_summary_only");
-    HH_PTIMER("should_not_print_possibly");
-    const Timer timer_always("t11_always", Timer::EMode::always);
+    HH_DTIMER("t11_diagnostic");
   }
   {
     // An unnamed timer is not started and never prints, but it may be started and stopped explicitly.

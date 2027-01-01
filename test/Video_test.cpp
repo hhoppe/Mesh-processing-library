@@ -92,7 +92,7 @@ void test_write_and_read() {
 }  // namespace
 
 int main() {
-  Timer::set_show_times(-1);
+  Timer::set_show_times(-2);
   ConsoleProgress::set_all_silent(true);
   test_resize();
   test_write_failure();

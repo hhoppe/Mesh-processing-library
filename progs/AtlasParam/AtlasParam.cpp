@@ -203,7 +203,7 @@ int main(int argc, const char** argv) {
     if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
   }
   showff("%s", args.header().c_str());
-  Timer timer("AtlasParam", Timer::EMode::always);
+  Timer::start_program_timer("AtlasParam");
   args.parse();
   if (!nopack && !texture_size) assertnever("-texture_size is required to size the gutters between packed charts");
 
@@ -280,7 +280,6 @@ int main(int argc, const char** argv) {
         showdf("Signal texture efficiency=%.6g\n", statistics.signal_efficiency * packing_efficiency);
     }
   }
-  timer.terminate();
   hh_clean_up();
 
   if (!nooutput) write_parameterized_mesh(pmi, wedge_uvs, toply, std::cout);

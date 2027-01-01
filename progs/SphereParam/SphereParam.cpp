@@ -891,7 +891,7 @@ int main(int argc, const char** argv) {
     if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());
   }
   showff("%s", args.header().c_str());
-  Timer timer("SphereParam");
+  Timer::start_program_timer("SphereParam");
   args.parse();
   if (toply && to != "mesh" && to != "original_mesh") assertnever("-toply requires -to mesh or original_mesh");
 
@@ -933,7 +933,6 @@ int main(int argc, const char** argv) {
   Array<Point> sphmap{mapper.compute(base_sphmap)};
 
   if (options.verbose >= 1) mapper.show_total_stretch();
-  timer.terminate();
   hh_clean_up();
 
   if (!nooutput) {

@@ -174,7 +174,7 @@ class Timers {
     if (_vec_timer_info.empty()) return;
     for (const auto& timer_info : _vec_timer_info)
       if (timer_info.stat_cpu_times.num() > 1) _have_some_mult = true;
-    if (_have_some_mult || Timer::get_show_times() > 0) {
+    if (Timer::get_show_times() >= 0 && (_have_some_mult || Timer::get_show_times() > 0)) {
       const auto show_local = getenv_bool("HH_HIDE_SUMMARIES") ? showff : showdf;
       show_local("Summary of timers (%s):\n", timing_host().c_str());
       const int precision = getenv_int("HH_TIMER_PRECISION", 2, false);  // Number of fractional decimal digits.
@@ -192,7 +192,7 @@ class Timers {
                    sform("%.19s:", stat.name().c_str()).c_str(), ln, s_min.c_str(), s_max.c_str(), precision,
                    stat.avg(), precision, sum_cpu_time, s_parallel.c_str(), precision, sum_real_time);
         if (stat.num() > 1000 && stat.num() * 1e-6 > sum_process_time)
-          showdf("**Timer '%s' created more overhead than measured!\n", stat.name().c_str());
+          show_local("**Timer '%s' created more overhead than measured!\n", stat.name().c_str());
       }
       _have_some_mult = false;
     }
@@ -225,20 +225,34 @@ Timer::Timer(string name_, EMode mode) : _name(std::move(name_)), _mode(mode) {
   if (_name == "") {
     _mode = EMode::noprint;
   } else {
-    if (_s_show >= 2) showf(" (%-20.20s started)\n", sform("%.19s:", _name.c_str()).c_str());
+    if (_s_show >= 2 && effective_mode() != EMode::noprint)
+      showf("%s (%-20.20s started)\n", g_comment_prefix_string, sform("%.19s:", _name.c_str()).c_str());
     start();
   }
 }
 
+Timer& Timer::start_program_timer(string name) {
+  static Timer* timer = nullptr;  // Never destroyed, because it may terminate during program exit.
+  assertx(!timer);
+  timer = new Timer(std::move(name), EMode::program);
+  hh_at_clean_up([] { timer->terminate(); });
+  return *timer;
+}
+
+// Returns how the timer reports, given SHOW_TIMES: one of normal, abbrev, summary, or noprint.
+Timer::EMode Timer::effective_mode() const {
+  if (_mode == EMode::noprint) return EMode::noprint;
+  if (_mode == EMode::program) return _s_show >= -1 ? EMode::normal : EMode::noprint;
+  if (_s_show < 0) return EMode::noprint;
+  if (_s_show >= 2) return EMode::normal;
+  if (_mode == EMode::diagnostic) return _s_show >= 1 ? EMode::normal : EMode::noprint;
+  return _mode;
+}
+
 void Timer::terminate() {
-  if (_s_show > 0 && _mode != EMode::noprint) _mode = EMode::normal;
-  if (_mode == EMode::always)
-    _mode = EMode::normal;
-  else if (_s_show < 0)
-    _mode = EMode::noprint;
-  const EMode cmode = _mode;
+  const EMode cmode = effective_mode();
   _mode = EMode::noprint;
-  if (cmode == EMode::possibly || cmode == EMode::noprint || _name == "" || !_ever_started) return;
+  if (cmode == EMode::noprint || _name == "" || !_ever_started) return;
   if (!_started) {
     Warning("Timer not restarted");
   } else {

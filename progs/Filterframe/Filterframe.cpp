@@ -6,6 +6,7 @@
 #include "libHh/Quaternion.h"  // pow(Frame, float)
 #include "libHh/RangeOp.h"
 #include "libHh/Stat.h"
+#include "libHh/Timer.h"
 using namespace hh;
 
 namespace {
@@ -221,6 +222,7 @@ int main(int argc, const char** argv) {
   b_frame = frame;
   RFile fi(filename);
   // Do not write a header, as the output must remain a single line for -transf "$(Filterframe ...)".
+  Timer::start_program_timer("Filterframe");
   process_frames(fi());
   return 0;
 }

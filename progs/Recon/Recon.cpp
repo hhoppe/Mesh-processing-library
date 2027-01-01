@@ -713,7 +713,6 @@ void process_contour() {
 }
 
 void process() {
-  HH_TIMER("Recon");
   process_read();
   compute_xform();
   if (!gridsize) gridsize = int(1.f / samplingd_cube + .5f);
@@ -772,6 +771,7 @@ int main(int argc, const char** argv) {
     if (args.num() && (arg0 == "-" || arg0[0] != '-')) filename = args.get_filename();
   }
   g_header = args.header();
+  Timer::start_program_timer("Recon");
   args.parse();
   assertx(samplingd);
   assertx((what.size() > 1) == (rootname != ""));

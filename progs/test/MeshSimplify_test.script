@@ -6,7 +6,7 @@
 # The scratch directory is relative, so that native Windows programs can open its files.
 
 set -e -o pipefail
-export SHOW_TIMES=-1
+export SHOW_TIMES=-2
 
 tmp=MeshSimplify_test.tmp
 rm -rf "$tmp" && mkdir "$tmp" || exit 1

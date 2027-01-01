@@ -1365,7 +1365,7 @@ void analyze_strips(int& pnverts, int& pnstrips) {
 // Analyze the bandwidth of the mesh under the transparent vertex caching framework,
 //  using the current cache type and size.
 void do_tvc_analyze() {
-  HH_PTIMER("_tvc_analyze");
+  HH_DTIMER("_tvc_analyze");
   showdf("Mesh analysis (%s)\n", VertexCache::type_string(cache_type).c_str());
   const int nmiss = analyze_mesh(cache_size);
   int nverts, nstrips;
@@ -1542,7 +1542,7 @@ int main(int argc, const char** argv) {
     return 0;
   }
   {
-    HH_TIMER("FilterPM");
+    Timer::start_program_timer("FilterPM");
     for (string line; fi().peek() == '#';) {
       assertx(my_getline(fi(), line));
       if (line.size() > 1) showff("|%s\n", line.substr(line[1] == ' ' ? 2 : 1).c_str());

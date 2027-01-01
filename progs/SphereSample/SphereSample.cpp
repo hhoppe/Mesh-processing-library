@@ -1822,7 +1822,7 @@ int main(int argc, const char** argv) {
   HH_ARGSF(nooutput, ": do not print mesh at program end");
   {
     g_header = args.header();
-    HH_TIMER("SphereSample");
+    Timer::start_program_timer("SphereSample");
     args.parse();
     show_header();
   }

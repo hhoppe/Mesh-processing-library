@@ -2555,7 +2555,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(fliter, "factor : modify # local iters done in stoc");
   HH_ARGSP(feswaasym, "f : set drss threshold (fraction of crep)");
   {
-    HH_TIMER("Meshfit");
+    Timer::start_program_timer("Meshfit");
     g_header = args.header();
     args.parse();
     show_header();

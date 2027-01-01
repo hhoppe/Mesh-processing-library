@@ -281,7 +281,7 @@ void test_read_m() {
 }  // namespace
 
 int main() {
-  Timer::set_show_times(-1);
+  Timer::set_show_times(-2);
   test_adjacency();
   test_vertex_lists();
   test_remove_illegal_elements();

@@ -3,7 +3,7 @@
 # Close the short cycles of a mesh of genus 50.  The omitted statistics of the search vary among platforms.
 
 set -e -o pipefail
-export SHOW_TIMES=-1
+export SHOW_TIMES=-2
 
 # Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".
 warnings() { grep -v '^# ' || true; }

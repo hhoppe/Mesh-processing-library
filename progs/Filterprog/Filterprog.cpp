@@ -1524,7 +1524,7 @@ int main(int argc, const char** argv) {
   HH_ARGSF(use_silhouette, ": selective refinement based on silhouette");
   HH_ARGSF(use_area, ": selective refinement based on face area");
   HH_ARGSP(splitcorners, "b : split corners into vertices");
-  // HH_TIMER("Filterprog");
+  Timer::start_program_timer("Filterprog");
   g_header = args.header();
   args.parse();
   fi_prog.reset();

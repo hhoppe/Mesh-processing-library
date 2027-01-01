@@ -214,7 +214,7 @@ void extract_mesh() {
 
 // Use the two (modified) global arrays to reorder the faces in GMesh.
 void replace_mesh() {
-  HH_PTIMER("_replace_mesh");
+  HH_DTIMER("_replace_mesh");
   if (0) {  // The simplest version.
     assertx(!color_forder && !color_fmiss && !color_corners);
     assertx(reorder_vertices);
@@ -319,7 +319,7 @@ void replace_mesh() {
       mesh.update_string(f, "rgb", csform_vec(str, rgb));
     }
   } else if (color_fmiss && cache_type != VertexCache::EType::notype) {
-    HH_PTIMER("__color_fmiss");
+    HH_DTIMER("__color_fmiss");
     auto up_vcache = VertexCache::make(cache_type, 1 + mesh.num_vertices(), cache_size);
     VertexCache& vcache = *up_vcache;
     const Vec<const char*, 4> color_nmiss = {
@@ -345,7 +345,7 @@ void replace_mesh() {
     for (Face f : mesh.faces())
       for (Corner c : mesh.corners(f)) mesh.update_string(c, "rgb", nullptr);
   } else if (color_corners && cache_type != VertexCache::EType::notype) {
-    HH_PTIMER("__color_corners");
+    HH_DTIMER("__color_corners");
     auto up_vcache = VertexCache::make(cache_type, 1 + mesh.num_vertices(), cache_size);
     VertexCache& vcache = *up_vcache;
     const char* color_miss = "(.8 .0 .0)";
@@ -448,7 +448,7 @@ void analyze_strips(int& pnverts, int& pnstrips) {
 // Analyze the bandwidth of the mesh under the transparent vertex caching framework,
 //  using the current cache type and size.
 void do_analyze() {
-  HH_PTIMER("_analyze");
+  HH_DTIMER("_analyze");
   showdf("Mesh analysis (%s)\n", VertexCache::type_string(cache_type).c_str());
   const int nmiss = analyze_mesh(cache_size);
   int nverts, nstrips;
@@ -465,7 +465,7 @@ void do_analyze() {
 
 // Analyze the bandwidth of the mesh under the traditional triangle strip framework (without vertex caching).
 void do_strip_analyze() {
-  HH_PTIMER("_strip_analyze");
+  HH_DTIMER("_strip_analyze");
   showdf("Strip analysis\n");
   int nverts, nstrips;
   analyze_strips(nverts, nstrips);
@@ -580,7 +580,7 @@ void do_fixup_indices() {
 
 // Print basic information on current face ordering.
 void do_info() {
-  HH_PTIMER("_info");
+  HH_DTIMER("_info");
   analyze_mesh(cache_size);
 }
 
@@ -1527,7 +1527,7 @@ int main(int argc, const char** argv) {
     RFile fi(filename);
     GMeshInput input(fi());
     showff("%s", args.header().c_str());
-    HH_TIMER("MeshReorder");
+    Timer::start_program_timer("MeshReorder");
     {
       HH_TIMER("_readmesh");
       input.read(mesh);

@@ -196,7 +196,7 @@ int main(int argc, const char** argv) {
   RFile fi(filename);
   GMeshInput input(fi());  // Just to read the header; we actually read into a WorkMesh below.
   showff("%s", args.header().c_str());
-  Timer timer("MeshToPm", Timer::EMode::always);
+  Timer::start_program_timer("MeshToPm");
   {
     WorkMesh mesh;
     {
@@ -226,7 +226,6 @@ int main(int argc, const char** argv) {
     g_simplifier->make_pmesh(pmesh);
     check_round_trip(pmesh, *roundtrip_reference, pm_labels);
   }
-  timer.terminate();
   hh_clean_up();  // Write the diagnostics before the progressive mesh, so that nothing follows it on stdout.
   if (!nooutput) {
     if (toply) {

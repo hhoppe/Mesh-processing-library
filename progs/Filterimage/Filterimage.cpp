@@ -3544,6 +3544,7 @@ int main(int argc, const char** argv) {
   const string arg0 = args.num() ? args.peek_string() : "";
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
   showff("%s", args.header().c_str());
+  Timer::start_program_timer("Filterimage");
   const bool from_other = contains(
       V<std::string_view>("-nostdin", "-create", "-as_fit", "-as_cropsides", "-assemble", "-fromtxt", "-invideo"),
       arg0);
@@ -3553,7 +3554,7 @@ int main(int argc, const char** argv) {
   }
   g_parseargs = &args;
   args.parse();
-  hh_clean_up();
   if (!nooutput) image.write_file("-");
+  hh_clean_up();  // After writing, whose time is significant; with an image, no diagnostics are written to stdout.
   return 0;
 }

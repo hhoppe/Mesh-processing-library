@@ -264,6 +264,6 @@ void test_srmesh() {
 
 int main() {
   my_setenv("SHOW_STATS", "-2");
-  Timer::set_show_times(-1);
+  Timer::set_show_times(-2);
   test_srmesh();
 }

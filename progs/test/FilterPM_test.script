@@ -3,7 +3,7 @@
 # Check the statistics of a progressive mesh at several levels of detail, and those of its compression.
 
 set -e -o pipefail
-export SHOW_TIMES=-1
+export SHOW_TIMES=-2
 
 mesh=../../demos/data/spheretext.pm
 

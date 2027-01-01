@@ -2227,7 +2227,7 @@ void do_frameinfo() {
 
 int main(int argc, const char** argv) {
   my_setenv("NO_DIAGNOSTICS_IN_STDOUT", "1");
-  HH_TIMER("Filtervideo");
+  Timer::start_program_timer("Filtervideo");
   ParseArgs args(argc, argv);
   HH_ARGSC("(Video coordinates: (x = 0, y = 0) at (left, top).)");
   HH_ARGSC("A video is read from stdin or first arg except with the following arguments:");
@@ -2359,12 +2359,12 @@ int main(int argc, const char** argv) {
     read_video(filename, false);
   }
   args.parse();
-  hh_clean_up();
   if (!nooutput) {
     if (video.size())
       video.write_file("-");
     else if (video_nv12.size())
       video_nv12.write_file("-", video.attrib());
   }
+  hh_clean_up();  // After writing, whose time is significant; the diagnostics are not written to stdout.
   return 0;
 }

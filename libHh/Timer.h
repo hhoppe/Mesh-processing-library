@@ -23,10 +23,17 @@
     timer.terminate();  // Shows timing up to here.
     more_statements;
   }
-  // getenv_int("SHOW_TIMES") == -1 : all -> noprint.
-  // getenv_int("SHOW_TIMES") == 1  : all but noprint -> normal.
-  Timer::set_show_times(-1);  // Disable printing of all timers.
-  // getenv_bool("HH_HIDE_SUMMARIES") : if true, omit summary of timers.
+  int main() {
+    Timer::start_program_timer("Program");  // Its time is shown by hh_clean_up().
+  }
+  // getenv_int("SHOW_TIMES"), where each level adds to the previous one:
+  //  -2: show nothing.
+  //  -1: show only the total time of the program.
+  //   0: also show the normal timers, the first call of each abbrev timer, and a summary if any timer is repeated.
+  //   1: also show the diagnostic timers, and always a summary.
+  //   2: show every call of every timer (except noprint), both when it starts and when it ends.
+  Timer::set_show_times(-2);  // Disable printing of all timers.
+  // getenv_bool("HH_HIDE_SUMMARIES") : if true, show the summary of timers only in showff().
 }
 #endif
 
@@ -41,14 +48,13 @@ namespace hh {
 // main_thread_cpu_time is not meaningful.
 class Timer : noncopyable {
  public:
-  enum class EMode { normal, diagnostic, abbrev, summary, possibly, noprint, always };
+  enum class EMode { program, normal, abbrev, summary, diagnostic, noprint };
+  // program:         showdf() unless SHOW_TIMES <= -2; see start_program_timer().
   // normal:          showdf() every time.
-  // diagnostic:      showf() every time.
   // abbrev:          showf() first time.
   // summary:         only print in summary.
-  // possibly:        never print, do not keep stats (except if SHOW_TIMES).
+  // diagnostic:      like normal if SHOW_TIMES >= 1, else like noprint.
   // noprint:         never print, do not keep stats.
-  // always:          showdf() every time even if SHOW_TIMES == -1.
 
   // If a name is given in the constructor, the timer is automatically started.
   // Otherwise, mode is overridden to EMode::noprint and the timer is not started.
@@ -62,6 +68,9 @@ class Timer : noncopyable {
   [[nodiscard]] double cpu() const;   // Simulated "single-thread" "user + system" CPU time, in seconds.
   // Effective number of cores that multiply cpu() to obtain the total process CPU time.
   [[nodiscard]] double parallelism() const;
+
+  // Time the whole program, until the first call to hh_clean_up() or else the program exit.  Call it once, in main().
+  static Timer& start_program_timer(string name);
 
   [[nodiscard]] static int get_show_times();
   static void set_show_times(int val) { _s_show = val; }
@@ -77,6 +86,7 @@ class Timer : noncopyable {
   static int _s_show;
   friend class Timers;
   void update_counters(int delta_sign);
+  [[nodiscard]] EMode effective_mode() const;
 };
 
 #define HH_TIMER_AUX(name, mode) hh::Timer HH_UNIQUE_ID(timer)(name, mode)
@@ -85,7 +95,6 @@ class Timer : noncopyable {
 #define HH_DTIMER(name) HH_TIMER_AUX(name, hh::Timer::EMode::diagnostic)
 #define HH_ATIMER(name) HH_TIMER_AUX(name, hh::Timer::EMode::abbrev)
 #define HH_STIMER(name) HH_TIMER_AUX(name, hh::Timer::EMode::summary)
-#define HH_PTIMER(name) HH_TIMER_AUX(name, hh::Timer::EMode::possibly)
 
 }  // namespace hh
 

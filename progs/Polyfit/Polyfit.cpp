@@ -690,7 +690,7 @@ int main(int argc, const char** argv) {
   HH_ARGSP(fliter, "factor : modify # local iters done in stoc");
   HH_ARGSP(verb, "i : verbosity level (1=avg, 2=more, 3=lots, 4=huge)");
   {
-    HH_TIMER("Polyfit");
+    Timer::start_program_timer("Polyfit");
     showff("%s", args.header().c_str());
     args.parse();
     perhaps_initialize();

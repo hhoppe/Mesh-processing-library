@@ -319,10 +319,8 @@ int main(int argc, const char** argv) {
   if (ParseArgs::special_arg(arg0)) args.parse(), exit(0);
   mesh_filename = args.num() && (arg0 == "-" || arg0[0] != '-') ? args.get_filename() : "-";
   showff("%s", args.header().c_str());
-  {
-    Timer timer("AtlasSample", Timer::EMode::always);
-    args.parse();
-  }
+  Timer::start_program_timer("AtlasSample");
+  args.parse();
   hh_clean_up();
   return 0;
 }

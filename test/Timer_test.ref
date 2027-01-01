@@ -16,10 +16,10 @@
 #  (t7:
 #  (t7:
 #  (t8:
-#  (t11_always:
 #  (t9_conditional:
 #  (secondhalf:
 #  (total:
+#  (Timer_test:
 # Summary of timers (...):
 #  t1:                 (1     )        :         av=
 #  t2:                 (1     )        :         av=
@@ -29,11 +29,11 @@
 #  firsthalf:          (1     )        :         av=
 #  t7:                 (10    )
 #  t8:                 (1     )        :         av=
-#  t11_always:         (1     )        :         av=
 #  t10_summary_only:   (1     )        :         av=
 #  t9_conditional:     (1     )        :         av=
 #  secondhalf:         (1     )        :         av=
 #  total:              (1     )        :         av=
+#  Timer_test:         (1     )        :         av=
 ** cout:
 # (Timing on ...)
 #  (t1:
@@ -51,10 +51,11 @@
 #  (t7:
 #  (t7:
 #  (t7:
-#  (t11_always:
+#  (t8:
 #  (t9_conditional:
 #  (secondhalf:
 #  (total:
+#  (Timer_test:
 # Summary of timers (...):
 #  t1:                 (1     )        :         av=
 #  t2:                 (1     )        :         av=
@@ -64,8 +65,137 @@
 #  firsthalf:          (1     )        :         av=
 #  t7:                 (10    )
 #  t8:                 (1     )        :         av=
-#  t11_always:         (1     )        :         av=
 #  t10_summary_only:   (1     )        :         av=
 #  t9_conditional:     (1     )        :         av=
 #  secondhalf:         (1     )        :         av=
 #  total:              (1     )        :         av=
+#  Timer_test:         (1     )        :         av=
+** cerr with SHOW_TIMES=-2:
+** cerr with SHOW_TIMES=-1:
+#  (Timer_test:
+** cerr with SHOW_TIMES=1:
+#  (t1:
+#  (t2:
+#  (t3:
+#  (oneabbrev:
+#  (abbrev:
+#  (firsthalf:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t8:
+#  (t11_diagnostic:
+#  (t9_conditional:
+#  (secondhalf:
+#  (total:
+#  (Timer_test:
+# Summary of timers (...):
+#  t1:                 (1     )        :         av=
+#  t2:                 (1     )        :         av=
+#  t3:                 (1     )        :         av=
+#  oneabbrev:          (3     )
+#  abbrev:             (1     )        :         av=
+#  firsthalf:          (1     )        :         av=
+#  t7:                 (10    )
+#  t8:                 (1     )        :         av=
+#  t11_diagnostic:     (1     )        :         av=
+#  t10_summary_only:   (1     )        :         av=
+#  t9_conditional:     (1     )        :         av=
+#  secondhalf:         (1     )        :         av=
+#  total:              (1     )        :         av=
+#  Timer_test:         (1     )        :         av=
+** cerr with SHOW_TIMES=2:
+#  (Timer_test:          started)
+#  (total:               started)
+#  (firsthalf:           started)
+#  (t1:                  started)
+#  (t1:
+#  (t2:                  started)
+#  (t3:                  started)
+#  (t2:
+#  (t3:
+#  (abbrev:              started)
+#  (oneabbrev:           started)
+#  (oneabbrev:
+#  (oneabbrev:           started)
+#  (oneabbrev:
+#  (oneabbrev:           started)
+#  (oneabbrev:
+#  (abbrev:
+#  (firsthalf:
+#  (secondhalf:          started)
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t7:                  started)
+#  (t7:
+#  (t8:                  started)
+#  (t8:
+#  (t9_conditional:      started)
+#  (t10_summary_only:    started)
+#  (t11_diagnostic:      started)
+#  (t11_diagnostic:
+#  (t10_summary_only:
+#  (t9_conditional:
+#  (secondhalf:
+#  (total:
+#  (Timer_test:
+# Summary of timers (...):
+#  t1:                 (1     )        :         av=
+#  t2:                 (1     )        :         av=
+#  t3:                 (1     )        :         av=
+#  oneabbrev:          (3     )
+#  abbrev:             (1     )        :         av=
+#  firsthalf:          (1     )        :         av=
+#  t7:                 (10    )
+#  t8:                 (1     )        :         av=
+#  t11_diagnostic:     (1     )        :         av=
+#  t10_summary_only:   (1     )        :         av=
+#  t9_conditional:     (1     )        :         av=
+#  secondhalf:         (1     )        :         av=
+#  total:              (1     )        :         av=
+#  Timer_test:         (1     )        :         av=
+** cerr with HH_HIDE_SUMMARIES=1:
+#  (t1:
+#  (t2:
+#  (t3:
+#  (oneabbrev:
+#  (abbrev:
+#  (firsthalf:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t7:
+#  (t8:
+#  (t9_conditional:
+#  (secondhalf:
+#  (total:
+#  (Timer_test:

@@ -11,7 +11,7 @@ tmp=Filterply_test.tmp
 rm -rf "$tmp" && mkdir "$tmp" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 export PLY_BINARY=0
-export SHOW_TIMES=-1
+export SHOW_TIMES=-2
 export NO_CONSOLE_PROGRESS=1
 
 # Omit the diagnostics (which vary slightly among platforms) but not the warnings and errors, which lack the "# ".

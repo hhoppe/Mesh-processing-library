@@ -21,5 +21,16 @@ cat $cerr | "${perlcmd[@]}"
 echo '** cout:'
 cat $cout | "${perlcmd[@]}"
 
+# The other levels; few calls suffice, because level 2 shows each one.
+export TTIMER_COUNT=3
+for level in -2 -1 1 2; do
+  echo "** cerr with SHOW_TIMES=$level:"
+  SHOW_TIMES=$level Timer_test 2>$cerr >$cout || status=$?
+  cat $cerr | "${perlcmd[@]}"
+done
+echo '** cerr with HH_HIDE_SUMMARIES=1:'
+HH_HIDE_SUMMARIES=1 Timer_test 2>$cerr >$cout || status=$?
+cat $cerr | "${perlcmd[@]}"
+
 rm -f $cout $cerr
 exit $status

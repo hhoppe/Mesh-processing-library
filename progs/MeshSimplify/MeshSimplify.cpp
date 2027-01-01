@@ -4462,6 +4462,13 @@ int parallel_optimize() {
     int min_ii{-1};
     Vec2<int> vids{0, 0};  // Vertex ids of the edge, which stay valid even after a collapse destroys the edge.
   };
+  // Ties (e.g., in planar regions) are broken by vertex ids, so that the result is well defined.
+  const auto by_increasing_cost = [&](const EdgeCost& ec1, const EdgeCost& ec2) {
+    if (ec1.cost != ec2.cost) return ec1.cost < ec2.cost;
+    const auto [v1a, v1b] = std::minmax(ec1.vids[0], ec1.vids[1]);
+    const auto [v2a, v2b] = std::minmax(ec2.vids[0], ec2.vids[1]);
+    return v1a != v2a ? v1a < v2a : v1b < v2b;
+  };
   Array<EdgeCost> ar_edgecost;
   // A collapse changes the cost of every edge incident to a vertex adjacent to v1 or v2 (and destroys some of
   // these edges), so it marks those vertices, and an edge with a marked vertex is skipped for the rest of the
@@ -4482,45 +4489,38 @@ int parallel_optimize() {
     num_sweeps++;
 
     if (!can_reuse_costs) fill(vertex_changed, true);
-    // Remove the edges with a marked vertex, because a collapse may have destroyed them.  The others stay sorted.
+    // Remove the edges with a marked vertex, because a collapse may have destroyed them.
     ar_edgecost.resize(ar_edgecost.num() - int(ranges::remove_if(ar_edgecost, is_changed, &EdgeCost::vids).size()));
     // Place first the edges whose costs are reused, then those to evaluate: the illegal ones if they cannot be
     // reused, and the current edges with a marked vertex.
     const auto can_reuse = [&](const EdgeCost& ec) { return can_reuse_illegal || ec.cost != k_bad_cost; };
-    const int num_reused = ar_edgecost.num() - int(ranges::stable_partition(ar_edgecost, can_reuse).size());
+    const int num_reused = ar_edgecost.num() - int(ranges::partition(ar_edgecost, can_reuse).size());
     for (Edge e : mesh.edges()) {
       const Vec2<int> vids(mesh.vertex_id(mesh.vertex1(e)), mesh.vertex_id(mesh.vertex2(e)));
       if (is_changed(vids)) ar_edgecost.push(EdgeCost{e, 0.f, -1, vids});
     }
-    ArrayView<EdgeCost> ar_to_evaluate = ar_edgecost.slice(num_reused);
 
     {
       HH_STIMER("__opt_cost");
-      parallel_for(ar_to_evaluate, [&](EdgeCost& edge_cost) {
+      parallel_for(ar_edgecost.slice(num_reused), [&](EdgeCost& edge_cost) {
         const EcolResult ecol_result = try_ecol(edge_cost.e, false);
         edge_cost.cost = ecol_result.cost;
         edge_cost.min_ii = ecol_result.min_ii;
       });
     }
-    {
-      HH_STIMER("__opt_sort");
-      // Ties (e.g., in planar regions) are broken by vertex ids, so that the result is well defined.
-      const auto by_increasing_cost = [&](const EdgeCost& ec1, const EdgeCost& ec2) {
-        if (ec1.cost != ec2.cost) return ec1.cost < ec2.cost;
-        const auto [v1a, v1b] = std::minmax(ec1.vids[0], ec1.vids[1]);
-        const auto [v2a, v2b] = std::minmax(ec2.vids[0], ec2.vids[1]);
-        return v1a != v2a ? v1a < v2a : v1b < v2b;
-      };
-      ranges::sort(ar_to_evaluate, by_increasing_cost);
-      ranges::inplace_merge(ar_edgecost, ar_to_evaluate.begin(), by_increasing_cost);
-    }
-
-    // Evaluate again the prefix of edges that the commit loop below can reach once it has collapsed an edge, now
-    // retaining their best configurations (and edge orientations), so that the serial commits need not repeat
-    // them.  The prefix is evaluated in chunks, each just before it is reached, to skip the edges that have
-    // changed by then.
+    // Sort only the prefix of edges that the commit loop below can reach once it has collapsed an edge.  (The rest
+    // is sorted only if needed.)
     const float k_fraction_edges = 0.15f;
     const int num_prefix = min(int(k_fraction_edges * ar_edgecost.num()) + 1, ar_edgecost.num());
+    {
+      HH_STIMER("__opt_sort");
+      ranges::nth_element(ar_edgecost, ar_edgecost.begin() + num_prefix, by_increasing_cost);
+      ranges::sort(ar_edgecost.slice(0, num_prefix), by_increasing_cost);
+    }
+
+    // Evaluate again the edges of the prefix, now retaining their best configurations (and edge orientations), so
+    // that the serial commits need not repeat them.  The prefix is evaluated in chunks, each just before it is
+    // reached, to skip the edges that have changed by then.
     constexpr int k_chunk_size = 1 << 12;
     Array<EcolResult> chunk_results;
     int chunk_start = 0;
@@ -4543,6 +4543,7 @@ int parallel_optimize() {
     fill(vertex_changed, false);
     for_int(index, ar_edgecost.num()) {
       if (num_edges_collapsed > 0 && index >= num_prefix) break;
+      if (index == num_prefix) ranges::sort(ar_edgecost.slice(num_prefix), by_increasing_cost);
       const auto& [e, cost, min_ii, vids] = ar_edgecost[index];
       if (cost == k_bad_cost) break;
       if (mesh.num_faces() <= nfaces || mesh.num_vertices() <= nvertices) break;

@@ -27,12 +27,22 @@ constexpr std::string_view k_fragment_shader = R"(#version 120  // Using GLSL ve
       vec4 color = vec4(gl_FrontMaterial.diffuse.rgb, 1.);
       if (has_color) color *= texture2D(color_map, gl_TexCoord[0].st);
       vec3 vnorm = normalize(texture2D(normal_map, gl_TexCoord[0].st).xyz * 2. - 1.);
-      if (twolights > 0 && dot(vnorm, lightdirmodel) < 0.) vnorm = -vnorm;
-      float vdot1 = max(0., dot(vnorm, lightdirmodel) * lightsource);
+      float ldot = dot(vnorm, lightdirmodel);
+      vec3 diffuse = vec3(ambient + max(0., ldot) * lightsource);
+      if (twolights > 0) {
+        // The normals may face away from the viewer, e.g., if the surface is mapped onto a sphere or a square.  As
+        // they turn away, blend to the shading of a second light, which comes from behind, at the upper left.
+        diffuse += ambient * .6 * min(0., ldot);  // Show some relief in the shadows, too.
+        vec3 side = normalize(lightdirmodel - dot(lightdirmodel, eyedirmodel) * eyedirmodel);
+        vec3 reardir = normalize(cross(eyedirmodel, side) - eyedirmodel);
+        vec3 rearcolor = twolights > 1 ? vec3(.6, .9, 1.5) : vec3(1.);  // Optionally bluish.
+        float wrap = .5 + .5 * dot(vnorm, reardir);  // It has no abrupt boundary ("half-Lambert").
+        vec3 rear = ambient * .4 + 1.5 * lightsource * (wrap * wrap) * rearcolor;
+        diffuse = mix(diffuse, rear, smoothstep(0., .6, -dot(vnorm, eyedirmodel)));
+      }
       vec3 vhalf = normalize(lightdirmodel + eyedirmodel);
       float vdot2 = max(0., dot(vnorm, vhalf));
-      gl_FragColor.rgb = (color.rgb * (ambient + vdot1) +
-                          gl_FrontMaterial.specular.rgb * pow(vdot2, phong) * lightsource);
+      gl_FragColor.rgb = color.rgb * diffuse + gl_FrontMaterial.specular.rgb * pow(vdot2, phong) * lightsource;
       gl_FragColor.a = color.a;
     }
     )";

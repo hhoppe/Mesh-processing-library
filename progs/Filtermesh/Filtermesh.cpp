@@ -2645,9 +2645,7 @@ void do_analyzestretch() {
   // The L2 efficiency is dominated by a few sliver faces with extreme stretch, so also report it without the faces
   // of highest stretch that make up 0.1% of the surface area, and the number of faces whose stretch exceeds 10x
   // rms.
-  sort(face_stretches, [](const FaceStretch& fs1, const FaceStretch& fs2) {
-    return fs1.l2_stretch > fs2.l2_stretch;  // Decreasing stretch.
-  });
+  sort(face_stretches, ranges::greater{}, &FaceStretch::l2_stretch);
   const double max_trimmed_surfarea = 0.001 * double(surfarea);
   double trimmed_surfarea = 0., kept_surfarea = 0., kept_starea = 0., kept_integ_stretch = 0.;
   int num_trimmed = 0, num_outliers = 0;
@@ -3102,8 +3100,7 @@ void do_swapdegendiag() {
       for (Edge e : mesh.edges(f)) set_bad_edges.add(e);
   Array bad_edges(set_bad_edges);
   showdf("swapdegendiag: found %d bad edges to swap\n", bad_edges.num());
-  const auto by_decreasing_length = [&](Edge e1, Edge e2) { return mesh.length2(e1) > mesh.length2(e2); };
-  sort(bad_edges, by_decreasing_length);
+  sort(bad_edges, ranges::greater{}, [&](Edge e) { return mesh.length2(e); });
   for (Edge e : bad_edges)
     if (ranges::any_of(mesh.faces(e), &is_degenerate) && assertw(mesh.legal_edge_swap(e))) mesh.swap_edge(e);
 }

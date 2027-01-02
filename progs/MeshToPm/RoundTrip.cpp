@@ -24,9 +24,7 @@ RFace normalized_face(const Vec3<int>& labels, const Vec3<PmWedgeAttrib>& attrib
   return face;
 }
 
-void sort_faces(Array<RFace>& faces) {
-  sort(faces, [](const RFace& f1, const RFace& f2) { return f1.labels < f2.labels; });
-}
+void sort_faces(Array<RFace>& faces) { sort(faces, {}, &RFace::labels); }
 
 float max_abs_diff(const PmWedgeAttrib& a1, const PmWedgeAttrib& a2) {
   return max(

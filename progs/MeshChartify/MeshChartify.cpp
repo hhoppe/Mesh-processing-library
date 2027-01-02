@@ -1118,7 +1118,7 @@ void relocate_seeds() {
     } else if (seed_rule != "interior") {
       assertnever("Unknown seed_rule '" + seed_rule + "'");
     }
-    clusters[k].seed = *ranges::max_element(faces, [&](int t1, int t2) { return interior[t1] < interior[t2]; });
+    clusters[k].seed = *ranges::max_element(faces, {}, [&](int t) { return interior[t]; });
   }
 }
 

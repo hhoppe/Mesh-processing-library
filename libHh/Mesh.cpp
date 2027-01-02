@@ -1058,13 +1058,11 @@ void Mesh::valid(Corner c) const {
 // *** Iterators
 
 Mesh::OrderedVertices_range::OrderedVertices_range(const Mesh& mesh) : _vertices(mesh.vertices()) {
-  const auto by_increasing_vertex_id = [&](Vertex v1, Vertex v2) { return mesh.vertex_id(v1) < mesh.vertex_id(v2); };
-  sort(_vertices, by_increasing_vertex_id);
+  sort(_vertices, {}, [&](Vertex v) { return mesh.vertex_id(v); });
 }
 
 Mesh::OrderedFaces_range::OrderedFaces_range(const Mesh& mesh) : _faces(mesh.faces()) {
-  const auto by_increasing_face_id = [&](Face f1, Face f2) { return mesh.face_id(f1) < mesh.face_id(f2); };
-  sort(_faces, by_increasing_face_id);
+  sort(_faces, {}, [&](Face f) { return mesh.face_id(f); });
 }
 
 // *** Mesh protected

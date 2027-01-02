@@ -667,7 +667,7 @@ class SphereMapper::Implementation {
     if (ranges::any_of(faces, [](const auto& face) { return face.is_hole; }))
       show_efficiency_without("faces marked as holes", [&](int i) { return faces[i].is_hole; });
     // A few faces may dominate the total stretch, so also omit those of highest stretch.
-    sort(faces, [](const auto& face1, const auto& face2) { return face1.density > face2.density; });
+    sort(faces, ranges::greater{}, [](const auto& face) { return face.density; });
     int num_trimmed = 0;
     for (double sum_area = 0.; num_trimmed < faces.num(); num_trimmed++)
       if ((sum_area += faces[num_trimmed].surface_area) > .001 * _surface_area) break;

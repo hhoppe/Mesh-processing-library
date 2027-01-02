@@ -160,8 +160,7 @@ class SimplicialComplex : noncopyable {
   struct OrderedSimplices_range {
     using Container = Array<Simplex>;
     OrderedSimplices_range(const SimplicialComplex& sc, int dim) : _simplices(sc.simplices_dim(dim)) {
-      const auto by_increasing_id = [&](Simplex s1, Simplex s2) { return s1->getId() < s2->getId(); };
-      sort(_simplices, by_increasing_id);
+      sort(_simplices, {}, [](Simplex s) { return s->getId(); });
     }
     [[nodiscard]] auto begin(this auto&& self) noexcept { return self._simplices.begin(); }
     [[nodiscard]] auto end(this auto&& self) noexcept { return self._simplices.end(); }

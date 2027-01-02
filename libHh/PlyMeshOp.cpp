@@ -67,7 +67,7 @@ void remove_illegal_faces(PlyMesh& ply) {
       InlinedArray<int, 16> ks;
       for (const int k : corners[v])
         if (dest[k] >= 0) ks.push(k);
-      sort(ks, [&](int k1, int k2) { return dest[k1] < dest[k2]; });
+      sort(ks, {}, [&](int k) { return dest[k]; });
       for_intL(i, 1, ks.num()) if (dest[ks[i]] == dest[ks[i - 1]]) duplicated[ks[i]] = duplicated[ks[i - 1]] = 1;
     });
   }

@@ -348,13 +348,9 @@ class DirMediaFilenames {
   static Array<string> sort_dir(const string& directory, Array<string> filenames) {
     switch (g_sort) {
       case ESort::name: sort(filenames); break;
-      case ESort::date: {
-        const auto by_increasing_modification_time = [&](const string& s1, const string& s2) {
-          return (get_path_modification_time(directory + '/' + s1) < get_path_modification_time(directory + '/' + s2));
-        };
-        sort(filenames, by_increasing_modification_time);
+      case ESort::date:  // By increasing modification time.
+        ranges::sort(filenames, {}, [&](const string& s) { return get_path_modification_time(directory + '/' + s); });
         break;
-      }
       default: assertnever("");
     }
     return filenames;

@@ -1517,7 +1517,7 @@ Array<int> order_by_id(CArrayView<int> ids, const char* element) {
   Array<int> order;
   if (!ranges::is_sorted(ids)) {
     order = Array<int>(range(ids.num()));
-    sort(order, [&](int i1, int i2) { return ids[i1] < ids[i2]; });
+    sort(order, {}, [&](int i) { return ids[i]; });
   }
   int previous_id = 0;
   for_int(i, ids.num()) {

@@ -295,6 +295,18 @@ int main() {
     assertx(sort(Array<int>{}).empty() && reverse(Array<int>{7}) == V(7).view());
   }
   {
+    // sort() with a projection, which is a function or a data member.
+    Array<int> ar{-3, 1, -2, 4};
+    assertx(sort(ar, {}, [](int i) { return abs(i); }) == V(1, -2, -3, 4).view());
+    assertx(sort(ar, ranges::greater{}, [](int i) { return abs(i); }) == V(4, -3, -2, 1).view());
+    struct S {
+      int key, value;
+    };
+    Array<S> ar_s{{3, 10}, {1, 20}, {2, 30}};
+    sort(ar_s, {}, &S::key);
+    assertx(ar_s[0].value == 20 && ar_s[1].value == 30 && ar_s[2].value == 10);
+  }
+  {
     // swap_elements() on sized ranges and on a range that is not sized.
     Array<int> ar1{1, 2, 3}, ar2{4, 5, 6};
     swap_elements(ar1, ar2);

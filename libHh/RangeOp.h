@@ -186,9 +186,13 @@ template <ranges::random_access_range R> R rotate(R&& range, ranges::iterator_t<
 }
 
 // Sort the elements in a range (by default using std::less(a, b)); return the range for chaining.
-template <ranges::random_access_range R, typename Comp = std::less<>>
-requires std::sortable<ranges::iterator_t<R>, Comp> R sort(R&& range, Comp comp = Comp{}) {
-  ranges::sort(range, comp);
+// The optional projection maps each element to the key that is compared, e.g.: sort(people, {}, &Person::age);
+// (If the element type is from namespace std, like string or std::pair, such a call with "{}" fails to compile
+// because it also finds std::sort(first, last, comp) by argument-dependent lookup; write hh::sort() or
+// ranges::sort() instead.)
+template <ranges::random_access_range R, typename Comp = std::less<>, typename Proj = std::identity>
+requires std::sortable<ranges::iterator_t<R>, Comp, Proj> R sort(R&& range, Comp comp = Comp{}, Proj proj = Proj{}) {
+  ranges::sort(range, comp, proj);
   return std::forward<R>(range);
 }
 

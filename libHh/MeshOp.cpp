@@ -113,8 +113,7 @@ Array<Array<Face>> gather_components(const Mesh& mesh) {
         if (!mesh2.flags(f2).flag(fflag_visited).set(true)) component.push(f2);
     components.push(std::move(component));
   }
-  const auto by_increasing_size = [](const Array<Face>& a, const Array<Face>& b) { return a.num() < b.num(); };
-  sort(components, by_increasing_size);
+  sort(components, {}, [](const Array<Face>& component) { return component.num(); });
   return components;
 }
 
@@ -1130,8 +1129,7 @@ float project_point_neighborhood(const GMesh& mesh, const Point& p, Face& pf, Ba
       ar.push(S{f, d2});
     }
     nvis += ar.num();
-    const auto by_increasing_distance = [](const S& s1, const S& s2) { return s1.d2 < s2.d2; };
-    sort(ar, by_increasing_distance);
+    sort(ar, {}, &S::d2);  // By increasing distance.
     for (const auto& pa : ar) {
       if (pa.d2 >= mind2) break;
       Face f = pa.f;

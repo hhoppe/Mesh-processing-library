@@ -271,9 +271,7 @@ void clip_line_interval_to_left_halfplane(const Uvd& origin, const Uvd& directio
   if (!(twice_area > 0.)) return {};
   // Find the vertices on the convex hull (Andrew's monotone chain, excluding collinear vertices).
   Array<int> sorted(range(n));
-  sort(sorted, [&](int i, int j) {
-    return points[i][0] < points[j][0] || (points[i][0] == points[j][0] && points[i][1] < points[j][1]);
-  });
+  sort(sorted, {}, [&](int i) { return points[i]; });  // (In lexicographic order.)
   Array<int> hull;
   for (const int pass : {0, 1}) {
     const int start = hull.num();
@@ -1992,9 +1990,7 @@ class AtlasMapper::Implementation {
     Array<double> ar_param(_options.straight_boundaries ? _pmi._vertices.num() : 0);  // New seam parameters.
     Array<float> ar_displacement(ncv);
     Array<int> ar_cv(range(ncv));
-    const auto by_decreasing_displacement = [&](int cv1, int cv2) {
-      return ar_displacement[cv1] > ar_displacement[cv2];
-    };
+    const auto get_displacement = [&](int cv) { return ar_displacement[cv]; };
 
     for_int(iter, _optim_global_iter) {
       fill(ar_displacement, BIGFLOAT);  // Some value larger than any tolerance.
@@ -2026,7 +2022,7 @@ class AtlasMapper::Implementation {
         for (const int cv : active_cvs)
           ar_displacement[cv] = min(ar_displacement[cv], BIGFLOAT / 2.f) + float(dist(ar_uv[cv], _uv[cv]));
 
-        sort(active_cvs, by_decreasing_displacement);
+        sort(active_cvs, ranges::greater{}, get_displacement);
 
         // Commit the moves of a subset of chart vertices with disjoint rings, so that each move remains valid.
         Array<bool> locked(ncv, false);
@@ -2087,7 +2083,7 @@ class AtlasMapper::Implementation {
         recompute_chart_totals();
         if (_options.verbose >= 2 && update_iter % 10 == 0) std::cerr << "." << std::flush;
 
-        sort(ar_cv, by_decreasing_displacement);
+        sort(ar_cv, ranges::greater{}, get_displacement);
         num_active = 0;
         while (num_active < ncv && ar_displacement[ar_cv[num_active]] > movetol[_cv_chart[ar_cv[num_active]]])
           num_active++;

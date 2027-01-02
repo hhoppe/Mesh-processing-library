@@ -15,7 +15,7 @@ using Uvd = Vec2<double>;
 
 // Returns the convex hull of the points in ccw order, using Andrew's monotone chain algorithm.
 [[nodiscard]] Array<Uvd> convex_hull(Array<Uvd> points) {
-  sort(points, [](const Uvd& p1, const Uvd& p2) { return p1[0] < p2[0] || (p1[0] == p2[0] && p1[1] < p2[1]); });
+  sort(points);  // (In lexicographic order.)
   if (points.num() < 3) return points;
   Array<Uvd> hull;
   for (const int pass : {0, 1}) {
@@ -144,7 +144,7 @@ ChartPackingResult pack_charts(CArrayView<Array<Uv>> chart_points, CArrayView<do
       }
       if (!ranges::any_of(new_skyline, [&](const SkylineSegment& segment) { return segment.x == best_x; }))
         new_skyline.push({best_x, width, best_top});
-      sort(new_skyline, [](const SkylineSegment& s1, const SkylineSegment& s2) { return s1.x < s2.x; });
+      sort(new_skyline, {}, &SkylineSegment::x);
       skyline = std::move(new_skyline);
     }
     return max(max_x, max_y);

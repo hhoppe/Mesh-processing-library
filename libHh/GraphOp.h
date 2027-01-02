@@ -98,8 +98,7 @@ template <typename T, invocable_r<float, const T&, const T&> Func>
       tedges.push(tedge{v1, v2, fdist(v1, v2)});
     }
   }
-  const auto by_increasing_weight = [](const tedge& a, const tedge& b) { return a.w < b.w; };
-  sort(tedges, by_increasing_weight);
+  sort(tedges, {}, &tedge::w);  // By increasing weight.
   UnionFind<T> uf;
   int neconsidered = 0, neadded = 0;
   for (const tedge& t : tedges) {

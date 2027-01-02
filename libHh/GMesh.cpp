@@ -982,9 +982,7 @@ PlyMesh GMesh::to_ply() const {
       if (vertices[0] > vertices[1]) std::swap(vertices[0], vertices[1]);
       string_edges.push({vertices, e});
     }
-    sort(string_edges, [](const auto& p1, const auto& p2) {
-      return p1.first[0] != p2.first[0] ? p1.first[0] < p2.first[0] : p1.first[1] < p2.first[1];
-    });
+    ranges::sort(string_edges, {}, &std::pair<Vec2<int>, Edge>::first);  // (In lexicographic order.)
     const Array<string> edge_record_keys =
         edge_table.layout([](const string&, int) { return true; }, dropped_edge_keys);
     const int stride = edge_table.record_size();

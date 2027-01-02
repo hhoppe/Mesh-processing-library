@@ -53,7 +53,7 @@ void Buffer::expand() {
 // loop waits on together with messages in MsgWaitForMultipleObjectsEx().  (Verified on Windows 10 22H2, 2026.)
 
 extern HANDLE g_buf_event_data_available;
-HANDLE g_buf_event_data_available;  // Manual-reset; used in libHwWindows/Hw.cpp.
+HANDLE g_buf_event_data_available;  // Manual-reset; used in libHwWindows/HwWindows.cpp.
 
 namespace {
 

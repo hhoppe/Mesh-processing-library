@@ -23,7 +23,7 @@ for program in xset XWin flock; do
   type -P $program >/dev/null || { echo "ensure_cygwin_x_server: $program is not installed." >&2; exit 1; }
 done
 # Under Cygwin (the only system that gets here), any X client such as xset occasionally hangs as it connects, due
-# to a race in the Cygwin DLL (see libHwX/Hw.cpp).  So first look for the socket and the lock file (containing a
+# to a race in the Cygwin DLL (see libHwX/HwX.cpp).  So first look for the socket and the lock file (containing a
 # process id) of a local server, and run xset only if these do not show a running server.
 server_is_up() {
   local n=${DISPLAY#:}; n=${n%%.*}

@@ -360,7 +360,7 @@ CPPFLAGS = $(strip $(cppinc) $(includes))
 CXXFLAGS = $(strip $(cxxall) $(if $(release:0=),$(cxxrel),$(cxxdbg)))
 CFLAGS = $(strip $(c-all) $(if $(release:0=),$(crel),$(cdbg)))
 
-# Note: lib$(Hw) must be added as prefix to LDLIBS because lib$(Hw)/Hw.cpp references Image and Buffer in libHh.
+# Note: lib$(Hw) must be added as prefix to LDLIBS because lib$(Hw)/$(Hw).cpp references Image and Buffer in libHh.
 ifeq ($(is_win32:0=),1)
   Hw = HwWindows
 else

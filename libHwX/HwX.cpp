@@ -892,7 +892,7 @@ void Hw::draw_it() {
         hard_flush();
       }
       // With HW_GL_FINISH, wait until the GPU completes the frame, e.g., so that timings include the GPU work (as
-      //  in libHwWindows/Hw.cpp, where it also evens out the frame rates of the g3d_cmp windows).
+      //  in libHwWindows/HwWindows.cpp, where it also evens out the frame rates of the g3d_cmp windows).
       static const bool gl_finish = getenv_bool("HW_GL_FINISH");
       if (gl_finish) glFinish();
     }

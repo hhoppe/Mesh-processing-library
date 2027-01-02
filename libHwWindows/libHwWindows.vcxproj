@@ -32,7 +32,7 @@
     <OutDir>$(Platform)\$(Configuration)\</OutDir>
   </PropertyGroup>
   <ItemGroup>
-    <ClCompile Include="Hw.cpp" />
+    <ClCompile Include="HwWindows.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Hw.h" />

@@ -751,7 +751,7 @@ void DerivedHw::wheel_turn(float v) { fwheel(v); }
 
 void DerivedHw::draw_window(const Vec2<int>& dims) {
   // With HH_TIMELINE, stamp the drawing of the first two frames, each completed by the GPU.  (Environment variable
-  // HW_GL_FINISH instead completes every frame, after presenting it; see libHw*/Hw.cpp.)
+  // HW_GL_FINISH instead completes every frame, after presenting it; see libHw*/Hw*.cpp.)
   static const bool timeline_enabled = getenv_bool("HH_TIMELINE");
   static int nframes = 0;
   const bool stamp = timeline_enabled && nframes++ < 2;

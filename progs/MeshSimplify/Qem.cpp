@@ -1,30 +1,11 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "progs/MeshSimplify/Qem.h"
 
-#include "libHh/Lls.h"
 #include "libHh/MatrixOp.h"  // invert()
-#include "libHh/Polygon.h"   // orthogonal_vector()
 #include "libHh/RangeOp.h"
 #include "libHh/Vec.h"
 
 namespace hh {
-
-namespace {
-
-void print_matrix(CMatrixView<double> m) {
-  std::cerr << "Matrix{\n";
-  for_int(i, m.ysize()) {
-    std::cerr << " ";
-    for_int(j, m.xsize()) std::cerr << sform(" %-12g", m[i, j]);
-    std::cerr << "\n";
-  }
-  std::cerr << "} EndMatrix\n";
-}
-
-}  // namespace
-
-// The scratch solvers and matrices below are thread_local, so that parallel_optimize() in MeshSimplify.cpp can
-// evaluate edge collapses concurrently.
 
 template <typename T, int n> void Qem<T, n>::set_zero() {
   fill(_a, T{0});
@@ -49,24 +30,6 @@ template <typename T, int n> void Qem<T, n>::set_d2_from_plane(const float* dir,
   }
   for_int(i, n) _b[i] = T{d} * dir[i];
   _c = square(T{d});
-}
-
-template <typename T, int n> void Qem<T, n>::set_d2_from_point(const float* p0) {
-  // Qem = \Sum (x[i] - p0[i]) ^ 2  =  (x - p0)^T * (x - p0)
-  // A = I
-  // b = -p0
-  // c = mag2(p0)
-  {
-    T* pa = _a.data();
-    for_int(i, n) {
-      *pa++ = T{1};
-      for_intL(j, i + 1, n) { *pa++ = T{0}; }
-    }
-  }
-  for_int(i, n) _b[i] = -T{p0[i]};
-  T a = T{0};
-  for_int(i, n) a += square(p0[i]);
-  _c = a;
 }
 
 template <typename T, int n> void Qem<T, n>::set_distance_gh98(const float* p0, const float* p1, const float* p2) {
@@ -242,134 +205,6 @@ template <typename T, int n> float Qem<T, n>::evaluate(const float* p) const {
   sum1 += _c;
   T sum = sum1 + sum2 * 2;
   return float(sum);
-}
-
-// Note: minp is unchanged if unsuccessful!
-template <typename T, int n> bool Qem<T, n>::compute_minp(float* minp) const {
-  // minp = - A^-1 b        or     A * minp = -b
-  static thread_local SvdDoubleLls lls(n, n, 1);
-  lls.clear();
-  {
-    const T* pa = _a.data();
-    for_int(i, n) {
-      lls.enter_a_rc(i, i, float(*pa));
-      pa++;
-      for_intL(j, i + 1, n) {
-        lls.enter_a_rc(i, j, float(*pa));
-        lls.enter_a_rc(j, i, float(*pa));
-        pa++;
-      }
-    }
-  }
-  for_int(i, n) lls.enter_b_rc(i, 0, float(-_b[i]));
-  if (!lls.solve()) return false;
-  lls.get_x_c(0, ArrayView(minp, n));
-  return true;
-}
-
-// Note: minp is unchanged if unsuccessful!
-template <typename T, int n> bool Qem<T, n>::compute_minp_constr_first(float* minp, int nfixed) const {
-  const int nf = nfixed;
-  assertx(nf > 0 && nf < n);
-  // Given fixed minp[0 .. nf - 1], optimize for minp[nf .. n - 1] .
-  //  A_22 * x_2 = (-b_2 - A_21 * x_1)    (A_21 = A_12^T)
-  static thread_local unique_ptr<SvdDoubleLls> plls;
-  static thread_local int prev_nf;
-  if (!plls || prev_nf != nf) {
-    plls = make_unique<SvdDoubleLls>(n - nf, n - nf, 1);
-    prev_nf = nf;
-  }
-  SvdDoubleLls& lls = *plls;
-  Vec<double, n> b;
-  for_int(i, n - nf) b[i] = -_b[nf + i];
-  {
-    const T* pa = _a.data();
-    for_int(i, n) {
-      for_intL(j, i, n) {
-        if (i >= nf && j >= nf) {
-          lls.enter_a_rc(i - nf, j - nf, float(*pa));
-          lls.enter_a_rc(j - nf, i - nf, float(*pa));
-        }
-        if (i < nf && j >= nf) b[j - nf] -= *pa * minp[i];
-        pa++;
-      }
-    }
-  }
-  for_int(i, n - nf) lls.enter_b_rc(i, 0, float(b[i]));
-  if (!lls.solve()) return false;
-  lls.get_x_c(0, ArrayView(&minp[nf], n - nf));
-  return true;
-}
-
-// Note: minp is unchanged if unsuccessful!
-template <typename T, int n> bool Qem<T, n>::compute_minp_constr_lf(float* minp, const float* lf) const {
-  // Constraint: lf[0 .. n - 1] * x + lf[n] == 0
-  //  here special case of constraint A' * x == b'
-  // Let (columns of) Z span the null space of A'
-  //  so in this case n - 1 vectors orthogonal to lf.
-  // Then want gradient to be orthogonal to Z:
-  //  Z^T * (A * x + b) == 0
-  //  (Z^T * A) * x == (-Z^T * b)
-  // These form n - 1 additional constraints -> solve n x n linear system.
-  // Note: when number m of constraints is large, it is better to
-  //  set up a new m x m linear system:
-  //  x = x0 + Z * w
-  //  (Z^T * A * Z) * w = (-Z^T * (A * x0 + b))
-  assertx(n >= 2);
-  static thread_local Matrix<double> a;
-  if (!a.ysize()) a.init(n, n);
-  {
-    const T* pa = _a.data();
-    for_int(i, n) {
-      a[i, i] = *pa;
-      pa++;
-      for_intL(j, i + 1, n) {
-        a[i, j] = *pa;
-        a[j, i] = *pa;
-        pa++;
-      }
-    }
-    if (0) print_matrix(a);
-  }
-  static thread_local Matrix<double> zt;
-  if (!zt.ysize()) zt.init(n - 1, n);
-  {
-    assertx(n >= 3);
-    // Note: at present only handle extremely restricted case.
-    for_intL(i, 3, n) assertx(lf[i] == 0.f);
-    for_int(i, n - 1) for_int(j, n) zt[i, j] = 0.;
-    Vec2<Vector> voa;
-    {
-      const Vector vlf(lf[0], lf[1], lf[2]);
-      voa[0] = orthogonal_vector(vlf);
-      // Instead of normalizing, could just scale max(abs) to 1.
-      assertx(voa[0].normalize());
-      voa[1] = cross(voa[0], vlf);
-      assertx(voa[1].normalize());
-    }
-    for_int(i, 2) for_int(c, 3) zt[i, c] = voa[i][c];
-    for_intL(i, 3, n) zt[i - 1, i] = 1.;
-    if (0) print_matrix(zt);
-  }
-  static thread_local SvdDoubleLls lls(n, n, 1);
-  lls.clear();
-  for_int(i, n - 1) for_int(j, n) {
-    // Row i of Z^T times column j of A.
-    double v = 0.;
-    for_int(k, n) v += zt[i, k] * a[k, j];
-    lls.enter_a_rc(i, j, float(v));
-  }
-  for_int(i, n - 1) {
-    // Row i of Z^T times -b.
-    double v = 0.;
-    for_int(k, n) v += -zt[i, k] * _b[k];
-    lls.enter_b_rc(i, 0, float(v));
-  }
-  lls.enter_a_r(n - 1, CArrayView(lf, n));
-  lls.enter_b_rc(n - 1, 0, -lf[n]);
-  if (!lls.solve()) return false;
-  lls.get_x_c(0, ArrayView(minp, n));
-  return true;
 }
 
 // The n x n linear system of each wedge (e.g., 6 x 6 with normals, or 9 x 9 with normals and colors) is reduced to

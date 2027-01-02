@@ -16,26 +16,20 @@ template <typename T, int n> class Qem {
 
   // Create:
   void set_d2_from_plane(const float* dir, float d);  // Requires: dir * p + d == 0 !
-  void set_d2_from_point(const float* p0);
+  // [Garland and Heckbert.  Simplifying surfaces with color and texture using quadric error metrics.  1998]
   void set_distance_gh98(const float* p0, const float* p1, const float* p2);
+  // [Hoppe.  New quadric metric for simplifying meshes with appearance attributes.  1999]
   void set_distance_hh99(const float* p0, const float* p1, const float* p2);
 
   // Evaluate:
   float evaluate(const float* p) const;
 
-  // Find min.  All these return "success"; minp unchanged if unsuccessful:
-  // Regular version.
-  [[nodiscard]] bool compute_minp(float* minp) const;
-  // First nfixed variables are fixed as given; solve for remainder.
-  [[nodiscard]] bool compute_minp_constr_first(float* minp, int nfixed) const;
-  // Linear functional constraint: lf[0 .. n - 1] * x + lf[n] == 0.
-  [[nodiscard]] bool compute_minp_constr_lf(float* minp, const float* lf) const;
-
-  // Special version for wedge-based mesh simplification: minimize the sum of multiple quadrics (*this == ar_q[0]),
-  // one per wedge, which share the position (the first 3 variables) but not the attributes (the remaining ones).
+  // Find the minimum:
+  // For wedge-based mesh simplification, minimize the sum of multiple quadrics (*this == ar_q[0]), one per wedge,
+  // which share the position (the first 3 variables) but not the attributes (the remaining ones).
   // On input, minp[0] contains an initial position, toward which a weak attraction selects the solution if it is
   // not unique (e.g., in a planar neighborhood); thus it always succeeds.  If lf is not nullptr, it is a linear
-  // functional constraint on the position, as above.
+  // functional constraint on the position x: dot(lf[0 .. 2], x) + lf[n] == 0.
   void ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp, const float* lf) const;
 
   friend std::ostream& operator<<(std::ostream& os, const Qem<T, n>& qem) {

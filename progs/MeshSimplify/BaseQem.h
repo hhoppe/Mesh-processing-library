@@ -19,13 +19,9 @@ template <typename T> class BaseQem : noncopyable {
   virtual void add(const type& qem) = 0;
   virtual void scale(float f) = 0;
   virtual void set_d2_from_plane(const float* dir, float d) = 0;
-  virtual void set_d2_from_point(const float* p0) = 0;
   virtual void set_distance_gh98(const float* p0, const float* p1, const float* p2) = 0;
   virtual void set_distance_hh99(const float* p0, const float* p1, const float* p2) = 0;
   virtual float evaluate(const float* p) const = 0;
-  virtual bool compute_minp(float* minp) const = 0;
-  virtual bool compute_minp_constr_first(float* minp, int nfixed) const = 0;
-  virtual bool compute_minp_constr_lf(float* minp, const float* lf) const = 0;
   virtual void ar_compute_minp_regularized(CArrayView<type*> ar_q, MatrixView<float> minp, const float* lf) const = 0;
   [[nodiscard]] virtual bool check_type(int ptsize, int pn) const = 0;
   friend std::ostream& operator<<(std::ostream& os, const type& qem) {
@@ -47,7 +43,6 @@ template <typename T, int n> class QemOfDim : public BaseQem<T> {
   void add(const base& qem) override { ASSERTXX(check(qem)), _q.add(static_cast<const type&>(qem)._q); }
   void scale(float f) override { _q.scale(f); }
   void set_d2_from_plane(const float* dir, float d) override { _q.set_d2_from_plane(dir, d); }
-  void set_d2_from_point(const float* p0) override { _q.set_d2_from_point(p0); }
   void set_distance_gh98(const float* p0, const float* p1, const float* p2) override {
     _q.set_distance_gh98(p0, p1, p2);
   }
@@ -55,13 +50,6 @@ template <typename T, int n> class QemOfDim : public BaseQem<T> {
     _q.set_distance_hh99(p0, p1, p2);
   }
   float evaluate(const float* p) const override { return _q.evaluate(p); }
-  bool compute_minp(float* minp) const override { return _q.compute_minp(minp); }
-  bool compute_minp_constr_first(float* minp, int nfixed) const override {
-    return _q.compute_minp_constr_first(minp, nfixed);
-  }
-  bool compute_minp_constr_lf(float* minp, const float* lf) const override {
-    return _q.compute_minp_constr_lf(minp, lf);
-  }
   void ar_compute_minp_regularized(CArrayView<base*> ar_q, MatrixView<float> minp, const float* lf) const override {
     CArrayView<type*> ar_qv(reinterpret_cast<type* const*>(ar_q.data()), ar_q.num());
     ASSERTX(ar_qv[0] == this);

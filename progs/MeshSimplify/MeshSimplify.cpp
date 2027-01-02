@@ -316,7 +316,7 @@ struct NewMeshNei : noncopyable {
   Array<int> ar_eptv;            // For ar_epts[], index in va of sharp edge.
 
   InlinedArray<AnyQem*, 4> ar_wq;  // qem for each nwid (new'ed); not unique_ptr<AnyQem> because
-  //  QemOfDim<T>::compute_minp*() recasts arg type from BaseQem<T>::compute_minp*().
+  //  QemOfDim::ar_compute_minp_regularized() recasts its argument ar_q from BaseQem*.
 };
 
 // Parameterization of face points on would-be neighborhood.

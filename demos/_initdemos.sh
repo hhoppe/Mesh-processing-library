@@ -63,7 +63,7 @@ PATH=$bin_dir:$PATH
 PATH=.:$PATH
 
 # The Cygwin builds of the viewers draw through X11, so start an X server if none is running.
-if [[ $(type -P G3dOGL) == */bin/cygwin/* ]]; then ensure_x11_server; fi
+if [[ $(type -P G3dOGL) == */bin/cygwin/* ]]; then ensure_cygwin_x_server; fi
 
 # Define the default window geometry of the viewers, doubled on a screen of at least 2560x1600 pixels (if the viewer
 # can report it).  It is not given to g3d_cmp, which arranges its own windows.  Only the view demos with visible

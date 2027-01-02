@@ -1,6 +1,11 @@
 // -*- C++ -*-  Copyright (c) Microsoft Corporation; see LICENSE.
 #include "Hw.h"
 
+#if defined(__CYGWIN__)
+#include <poll.h>        // poll()
+#include <sys/socket.h>  // socketpair()
+#include <unistd.h>      // close()
+#endif
 #include <sys/select.h>  // fd_set, select()
 #include <sys/time.h>    // setitimer(), struct itimerval, struct timeval.
 
@@ -64,6 +69,23 @@ namespace hh {
 namespace {
 string from_nullptr_or_cstring(const char* s) { return !s ? "" : s; }
 const char* to_nullptr_or_cstring(const string& s) { return s == "" ? nullptr : s.c_str(); }
+
+#if defined(__CYGWIN__)
+// Work around a race in the thread pool of the Cygwin DLL (version 3.6.12), which made XOpenDisplay() occasionally
+//  hang when many viewers started at once.  As a client connects, XWin reads its /proc/PID/cmdline, for which the
+//  DLL runs a brief thread within the client.  If this is the first use of a slot of the pool, the thread may end
+//  before its handle is recorded; the wait for the reply of the server then creates a second thread in the same
+//  slot, and the signal that it has finished may be lost.  Waiting on a socket beforehand creates the thread of
+//  the first slot.
+void work_around_cygwin_thread_race() {
+  int fds[2];
+  if (socketpair(AF_UNIX, SOCK_STREAM, 0, fds)) return;
+  pollfd pfd{fds[0], POLLIN, 0};
+  (void)poll(&pfd, 1, 1);  // There is no data, so it times out after 1 millisecond.
+  close(fds[0]);
+  close(fds[1]);
+}
+#endif
 }  // namespace
 
 void set_keyintr(Hw& hw) { hw.set_keyintr(); }
@@ -198,6 +220,9 @@ bool Hw::init_aux(Array<string>& aargs) {
     _pwmhints->initial_state = IconicState;
     _pwmhints->flags |= StateHint;
   }
+#if defined(__CYGWIN__)
+  work_around_cygwin_thread_race();
+#endif
   if (!(_display = XOpenDisplay(to_nullptr_or_cstring(display_name)))) {
     showf("Hw: cannot connect to X server '%s'\n", XDisplayName(to_nullptr_or_cstring(display_name)));
     _state = EState::uninit;

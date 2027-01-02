@@ -18,4 +18,4 @@ built by Visual Studio.
 - `check_reference_values` checks generated files against reference values (statistics of images and videos,
   MeshDistance errors, spring weights, sizes of other files) within tolerances; it checks the demo results
   (`demos/check_created_outputs.sh`) and the screenshots and images of the README pages.
-- `ensure_x11_server` starts an X server under Cygwin, for the viewers of the `cygwin` build.
+- `ensure_cygwin_x_server` starts an X server under Cygwin, for the viewers of the `cygwin` build.

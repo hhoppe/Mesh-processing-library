@@ -208,7 +208,10 @@ string ply_genus_string(const PlyAdjacency& adj) {
   int nc;
   (void)face_components(adj, nc);
   const int nb = num_boundaries(adj);
-  const int ec = nv - ne + nf;  // Euler characteristic.
+  Array<bool> has_face(nv, false);
+  for (const int w : ply._face_vertices) has_face[ply.mesh_vertex(w)] = true;
+  const int num_isolated = narrow_cast<int>(ranges::count(has_face, false));
+  const int ec = nv - num_isolated - ne + nf;  // Euler characteristic, ignoring any isolated vertices.
   const float genus = (nc * 2 - ec - nb) / 2.f;
   int nse = 0;
   if (const std::optional<PlyMesh::Key> sharp = ply.get_attribute(EElement::edge, "sharp")) {

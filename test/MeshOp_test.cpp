@@ -83,6 +83,12 @@ void test_topology() {
     SHOW(mesh_genus_string(tm.mesh), mesh_genus(tm.mesh));
   }
   {
+    // An isolated vertex does not affect the genus.
+    TestMesh tm = torus(5, 4);
+    tm.mesh.set_point(tm.mesh.create_vertex(), Point(9.f, 0.f, 0.f));
+    SHOW(mesh_genus_string(tm.mesh), mesh_genus(tm.mesh));
+  }
+  {
     const TestMesh tm = grid_patch(3);
     SHOW(mesh_genus_string(tm.mesh));
     const Edge e = tm.edge(0, 1);

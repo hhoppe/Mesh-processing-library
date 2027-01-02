@@ -6,6 +6,7 @@
 #include <sstream>     // std::ostringstream
 
 #include "libHh/GMesh.h"
+#include "libHh/MeshOp.h"
 #include "libHh/Timer.h"
 using namespace hh;
 
@@ -77,6 +78,14 @@ void test_adjacency() {
   seam._points[3] = seam._points[1], seam._points[4] = seam._points[2];
   seam._wedge_vertex = {0, 1, 2, 1, 2, 3};
   check_adjacency("seam", seam);
+}
+
+void test_genus_string() {
+  // The two isolated vertices do not affect the genus.
+  const PlyMesh ply = create_mesh(6, V(Array{0, 1, 2}, Array{0, 2, 3}, Array{0, 3, 1}, Array{1, 3, 2}));
+  const string s = ply_genus_string(PlyAdjacency(ply));
+  SHOW(s);
+  assertx(s == mesh_genus_string(GMesh::from_ply(ply)));
 }
 
 void test_vertex_lists() {
@@ -283,6 +292,7 @@ void test_read_m() {
 int main() {
   Timer::set_show_times(-2);
   test_adjacency();
+  test_genus_string();
   test_vertex_lists();
   test_remove_illegal_elements();
   test_canonicalize();

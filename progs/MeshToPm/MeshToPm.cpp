@@ -71,16 +71,17 @@ string genus_string() {
       on_boundary[v1] = on_boundary[v2] = true;
     }
   }
-  int nv = 0, nc = 0, nb = 0;
+  int nv = 0, nc = 0, nb = 0, num_isolated = 0;
   for_int(v, num_vertices) {
     if (!mesh.vertex_alive(v)) continue;
     nv++;
+    if (!has_face[v]) num_isolated++;
     if (has_face[v] && find(component, v) == v) nc++;  // (As mesh_stat_components(), counting faces.)
     if (on_boundary[v] && find(loop, v) == v) nb++;
   }
   assertx((3 * nf + num_boundary_edges) % 2 == 0);
   const int ne = (3 * nf + num_boundary_edges) / 2;
-  const float genus = (nc * 2 - (nv - ne + nf) - nb) / 2.f;
+  const float genus = (nc * 2 - (nv - num_isolated - ne + nf) - nb) / 2.f;  // Ignoring isolated vertices.
   return sform("Genus: c=%d b=%d  v=%d f=%d e=%d  genus=%g", nc, nb, nv, nf, ne, genus);
 }
 

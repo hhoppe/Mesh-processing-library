@@ -161,10 +161,14 @@ Stat mesh_stat_components(const Mesh& mesh) {
   return Scompf;
 }
 
+// Returns the Euler characteristic of the mesh, ignoring any isolated vertices.
+static int euler_characteristic(const Mesh& mesh) {
+  const auto is_isolated = [&](Vertex v) { return mesh.faces(v).empty(); };
+  const int num_isolated = narrow_cast<int>(ranges::count_if(mesh.vertices(), is_isolated));
+  return mesh.num_vertices() - num_isolated - mesh.num_edges() + mesh.num_faces();
+}
+
 float mesh_genus(const Mesh& mesh) {
-  const int nv = mesh.num_vertices();
-  const int nf = mesh.num_faces();
-  const int ne = mesh.num_edges();
   // Notes:
   //  For a mesh without boundary, nf = nv * 2 + (genus - 1) * 4.
   //  For a mesh without boundary, ec = 2 - 2 * genus.
@@ -172,7 +176,7 @@ float mesh_genus(const Mesh& mesh) {
   const int nb = Sbound.inum();
   const Stat Scompf = mesh_stat_components(mesh);
   const int nc = Scompf.inum();
-  const int ec = nv - ne + nf;  // Euler characteristic.
+  const int ec = euler_characteristic(mesh);
   const float genus = (nc * 2 - ec - nb) / 2.f;
   return genus;
 }
@@ -188,7 +192,7 @@ string mesh_genus_string(const Mesh& mesh) {
   const int nb = Sbound.inum();
   const Stat Scompf = mesh_stat_components(mesh);
   const int nc = Scompf.inum();
-  const int ec = nv - ne + nf;  // Euler characteristic.
+  const int ec = euler_characteristic(mesh);
   const float genus = (nc * 2 - ec - nb) / 2.f;
   int nse = 0, ncv = 0;
   for (Edge e : mesh.edges())

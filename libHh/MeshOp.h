@@ -31,10 +31,11 @@ namespace hh {
 // Returns statistics on the number of faces in each gather_component() group.
 [[nodiscard]] Stat mesh_stat_components(const Mesh& mesh);
 
-// Returns the genus value (accounting for the number of components and boundaries).
+// Returns the genus value (accounting for the number of components and boundaries, and ignoring isolated vertices).
 [[nodiscard]] float mesh_genus(const Mesh& mesh);
 
-// Returns a string giving the basic topological characteristics of the mesh.
+// Returns a string giving the basic topological characteristics of the mesh.  Its number of vertices includes any
+// isolated vertices, but its genus ignores them.
 [[nodiscard]] string mesh_genus_string(const Mesh& mesh);
 
 // Returns a color (with components in [.3, 1.]) that identifies a material or chart; it is never close to gray,

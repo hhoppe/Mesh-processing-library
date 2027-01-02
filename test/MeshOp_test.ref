@@ -1,5 +1,6 @@
 mesh_genus_string(tm.mesh)=Genus: c=1 b=0  v=4 f=4 e=6  genus=0 mesh_genus(tm.mesh)=0
 mesh_genus_string(tm.mesh)=Genus: c=1 b=0  v=20 f=40 e=60  genus=1 mesh_genus(tm.mesh)=1
+mesh_genus_string(tm.mesh)=Genus: c=1 b=0  v=21 f=40 e=60  genus=1 mesh_genus(tm.mesh)=1
 mesh_genus_string(tm.mesh) = Genus: c=1 b=1  v=16 f=18 e=33  genus=0
 boundary.length() = 12
 stat.inum()=1 stat.avg()=12

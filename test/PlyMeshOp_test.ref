@@ -16,6 +16,7 @@ PlyAdjacency(polygons).release_opp() = Array<int>(12) {
   -1
 }
 seam: corners=6 boundary=4
+s = Genus: c=1 b=0  v=6 f=4 e=6  genus=0
 v=0 wedges[v]=Array<int>(2) {
   1
   3

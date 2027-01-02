@@ -450,7 +450,11 @@ GMesh geometric_merge(const GMesh& mo) {
   // Add edge info.
   for (Edge eo : mo.edges()) {
     Edge en = mn.query_edge(mvvn.get(mo.vertex1(eo)), mvvn.get(mo.vertex2(eo)));
-    if (!assertw(en)) continue;
+    if (!en) {
+      // The edge is absent as expected if all its faces were intentionally removed in the first pass.
+      assertw(ranges::all_of(mo.faces(eo), [&](Face fo) { return setbadof.contains(fo); }));
+      continue;
+    }
     mn.flags(en) = mo.flags(eo);
     mn.set_string(en, mo.get_string(eo));
     if (mo.is_boundary(eo)) {
@@ -475,6 +479,7 @@ GMesh geometric_merge(const GMesh& mo) {
     Vertex vn = mvvn.get(vo);
     for (Corner co : mo.corners(vo)) {
       Face fo = mo.corner_face(co);
+      if (setbadof.contains(fo)) continue;  // The face was intentionally removed in the first pass.
       Face fn = mffn.retrieve(fo);
       if (!fn) {
         Warning("corner no longer exists");

@@ -119,7 +119,7 @@ void remove_absent_edges(PlyMesh& ply) {
 }  // namespace
 
 void remove_illegal_elements(PlyMesh& ply) {
-  HH_TIMER("__remove_illegal");
+  HH_DTIMER("__remove_illegal");
   remove_illegal_faces(ply);
   remove_absent_edges(ply);
 }
@@ -127,7 +127,7 @@ void remove_illegal_elements(PlyMesh& ply) {
 // ** PlyAdjacency
 
 PlyAdjacency::PlyAdjacency(const PlyMesh& ply) : _ply(ply) {
-  HH_TIMER("__adjacency");
+  HH_DTIMER("__adjacency");
   const int nf = ply.num_faces(), nc = ply._face_vertices.num();
   if (!ranges::all_of(range(nf), [&](int f) { return ply.face(f).num() == 3; })) {
     _corner_face.init(nc);

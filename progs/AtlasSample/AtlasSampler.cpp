@@ -515,7 +515,7 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
     // The buffer rows [row0, row1) are those that lie within the image, i.e., whose sample rows are in [0, n).
     const int row0 = max(y_base, 0) - y_base, row1 = min(out_y1 * s + margin, n) - y_base;
     {
-      HH_TIMER("_atlas_rasterize");
+      HH_STIMER("_atlas_rasterize");
       fill(covered, uint8_t{0});
       if constexpr (k_debug) fill(face_ids, -1);
       for (const auto [row, x] : fold_samples) is_fold[row, x] = 0;
@@ -581,7 +581,7 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
       });
     }
     if (projection) {
-      HH_TIMER("_atlas_project");
+      HH_STIMER("_atlas_project");
       // Each texel row y accumulates its own Gram entries and right-hand side, from the sample rows whose bilinear
       // lookups involve it (those whose lower texel row is y - 1 or y), so that the rows are processed in parallel.
       parallel_for(range(out_y0, out_y1), [&](int y) {
@@ -613,7 +613,7 @@ void AtlasSampler::sample_supersampled(const FaceSignal& signal, const Filter& f
       });
     }
     {
-      HH_TIMER("_atlas_downscale");
+      HH_STIMER("_atlas_downscale");
       // A texel takes the filtered samples only if all the samples that its filter weighs are covered; otherwise
       // (near a chart boundary) it is point-sampled later, so that no value from outside the faces enters the
       // filter.

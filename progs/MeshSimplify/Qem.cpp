@@ -13,6 +13,20 @@ template <typename T, int n> void Qem<T, n>::set_zero() {
   _c = T{0};
 }
 
+template <typename T, int n> void Qem<T, n>::copy(const base& qem_) {
+  const type& qem = downcast(qem_);
+  _a = qem._a;
+  _b = qem._b;
+  _c = qem._c;
+}
+
+template <typename T, int n> void Qem<T, n>::add(const base& qem_) {
+  const type& qem = downcast(qem_);
+  _a += qem._a;
+  _b += qem._b;
+  _c += qem._c;
+}
+
 template <typename T, int n> void Qem<T, n>::scale(float f) {
   _a *= T{f};
   _b *= T{f};
@@ -218,9 +232,9 @@ template <typename T, int n> float Qem<T, n>::evaluate(const float* p) const {
 // The coordinates are relative to the initial position, because the 3 x 3 matrix is nearly singular along a planar
 // surface, so with world coordinates the rounding errors of the right-hand side could exceed the attraction.
 template <typename T, int n>
-void Qem<T, n>::ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixView<float> minp,
+void Qem<T, n>::ar_compute_minp_regularized(CArrayView<unique_ptr<base>> ar_q, MatrixView<float> minp,
                                             const float* lf) const {
-  assertx(ar_q[0] == this);
+  assertx(ar_q[0].get() == this);
   const int nw = ar_q.num();
   assertx(minp.ysize() >= nw && minp.xsize() >= n);
   constexpr int ngeom = 3;
@@ -232,7 +246,7 @@ void Qem<T, n>::ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixV
   fill(mat, Vec3<double>(0., 0., 0.));
   Vec3<double> rhs(0., 0., 0.);
   for_int(wi, nw) {
-    const Qem<T, n>& qem = *ar_q[wi];
+    const type& qem = downcast(*ar_q[wi]);
     auto& a = systems[wi];
     const T* pa = qem._a.data();
     for_int(i, n) for_intL(j, i, n) a[i, j] = a[j, i] = double(*pa++);
@@ -286,6 +300,19 @@ void Qem<T, n>::ar_compute_minp_regularized(CArrayView<Qem<T, n>*> ar_q, MatrixV
       minp[wi, k] = float(value / a[k, k]);
     }
   }
+}
+
+template <typename T, int n> void Qem<T, n>::write(std::ostream& os) const {
+  os << "Qem{\n a={\n";
+  const T* pa = _a.data();
+  for_int(i, n) {
+    for_int(j, i) os << "          ";
+    for_intL(j, i, n) os << sform(" %-9.3g", *pa++);
+    os << "\n";
+  }
+  os << "}\n b={\n";
+  for_int(i, n) os << sform(" %-9.3g", _b[i]);
+  os << "\n}\n c=" << sform(" %-9.3g", _c) << "\n}\n";
 }
 
 template class Qem<float, 3>;

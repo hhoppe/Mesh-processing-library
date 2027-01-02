@@ -26,7 +26,7 @@
 #include "libHh/Set.h"
 #include "libHh/Timer.h"
 #include "libHh/Vec.h"
-#include "progs/MeshSimplify/BaseQem.h"
+#include "progs/MeshSimplify/Qem.h"
 using namespace hh;
 
 namespace {
@@ -295,9 +295,6 @@ HH_SAC_ALLOCATE_FUNC(Mesh::MVertex, Point, v_sph);  // Spherical parameterizatio
 // Information relating to the mesh neighborhood following a speculative edge collapse.
 // Note that this information is independent of orientation of edge (v1, v2).
 struct NewMeshNei : noncopyable {
-  ~NewMeshNei() {
-    for (AnyQem* qemp : ar_wq) delete qemp;
-  }
   // The inline capacities cover most neighborhoods; the new vertex ring has on average about 9 faces.
   InlinedArray<Vertex, 24> va;                // CCW, va[0] repeated if closed (== #faces + 1).
   InlinedArray<int, 4> ar_vdisc;              // Sharp edges, indices into va[].
@@ -315,8 +312,7 @@ struct NewMeshNei : noncopyable {
   Array<eptinfo*> ar_eptretire;  // Edge points to retire.
   Array<int> ar_eptv;            // For ar_epts[], index in va of sharp edge.
 
-  InlinedArray<AnyQem*, 4> ar_wq;  // qem for each nwid (new'ed); not unique_ptr<AnyQem> because
-  //  QemOfDim::ar_compute_minp_regularized() recasts its argument ar_q from BaseQem*.
+  InlinedArray<unique_ptr<AnyQem>, 4> ar_wq;  // For each nwid, its qem.
 };
 
 // Parameterization of face points on would-be neighborhood.
@@ -692,9 +688,9 @@ int retrieve_nwid(const NewMeshNei& nn, Corner c) {
 
 unique_ptr<AnyQem> make_qem() {
   switch (qems) {
-    case 3: return make_unique<QemOfDim<QemPrecision, 3>>();
-    case 6: return make_unique<QemOfDim<QemPrecision, 6>>();
-    case 9: return make_unique<QemOfDim<QemPrecision, 9>>();
+    case 3: return make_unique<Qem<QemPrecision, 3>>();
+    case 6: return make_unique<Qem<QemPrecision, 6>>();
+    case 9: return make_unique<Qem<QemPrecision, 9>>();
     default: assertnever("");
   }
 }
@@ -844,7 +840,7 @@ void gather_nn_qem(Edge e, NewMeshNei& nn) {
   assertx(nw);
   nn.ar_wq.init(nw);
   for_int(i, nw) {
-    nn.ar_wq[i] = make_qem().release();  // (Qem not zero'ed) (deleted in ~NewMeshNei()).
+    nn.ar_wq[i] = make_qem();  // (Qem not zero'ed).
   }
   if (qemlocal) {
     for_int(i, nw) nn.ar_wq[i]->set_zero();
